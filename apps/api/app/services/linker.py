@@ -47,13 +47,12 @@ logger = logging.getLogger("ringlog.linker")
 class Candidate:
     goal: Goal
     company_title: str | None
-    role: str | None
 
 
 def candidate_goals(session: Session, journal: Journal) -> list[Candidate]:
     """이 일지에 연결할 수 있는 목표: 작성자가 참여자이고, 일지 날짜에 진행 중인 목표."""
     rows = session.execute(
-        select(Goal, CompanyGoal.title, GoalMember.role)
+        select(Goal, CompanyGoal.title)
         .join(GoalMember, GoalMember.goal_id == Goal.id)
         .join(Quarter, Quarter.id == Goal.quarter_id)
         .outerjoin(CompanyGoal, CompanyGoal.id == Goal.company_goal_id)
@@ -65,7 +64,7 @@ def candidate_goals(session: Session, journal: Journal) -> list[Candidate]:
         )
         .order_by(Goal.id)
     ).all()
-    return [Candidate(goal, company, role) for goal, company, role in rows]
+    return [Candidate(goal, company) for goal, company in rows]
 
 
 # ---------- 프롬프트 ----------
@@ -155,8 +154,6 @@ def _goals_block(candidates: list[Candidate]) -> str:
             parts.append(f"완료 기준: {g.done_criteria}")
         if c.company_title:
             parts.append(f"회사 목표: {c.company_title}")
-        if c.role:
-            parts.append(f"내 역할: {c.role}")
         lines.append("- " + " | ".join(parts))
     return "\n".join(lines)
 

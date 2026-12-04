@@ -1,7 +1,10 @@
+import json
 from datetime import date, datetime
 from typing import Any
 
 import pytest
+from langfuse import Langfuse
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -258,3 +261,28 @@ class TestSlackHook:
             j = s.scalar(select(Journal))
             assert j is not None and j.processed_at is None
             assert s.scalar(select(GoalLink.id)) is None
+
+
+def test_trace_records_items_and_rejections(session: Session, world: dict, monkeypatch) -> None:
+    exporter = InMemorySpanExporter()
+    lf = Langfuse(
+        public_key="pk-test", secret_key="sk-test", base_url="http://127.0.0.1:9",
+        span_exporter=exporter,
+    )  # fmt: skip
+    monkeypatch.setattr("app.services.linker.langfuse", lambda: lf)
+    guide = world["guide"].id
+    llm = FakeLLM(
+        {"items": [item("가이드 수정", "done", (guide, 0.9), (999, 0.9)), item("없는 말", "done")]}
+    )
+    process_journal(session, journal(session, world["me"], "오늘은 가이드 수정 했습니다."), llm)
+    lf.flush()
+
+    (span,) = [s for s in exporter.get_finished_spans() if s.name == "link-journal"]
+    attrs = span.attributes
+    assert attrs["langfuse.observation.level"] == "WARNING"
+    output = json.loads(attrs["langfuse.observation.output"])
+    assert output == [
+        {"text": "가이드 수정", "type": "done", "links": ["온보딩 가이드 리뉴얼 0.9 confirmed"]}
+    ]
+    rejected = json.loads(attrs["langfuse.observation.metadata.rejected"])
+    assert [r["reason"] for r in rejected] == ["후보가 아닌 목표", "원문에 없거나 중복된 인용문"]

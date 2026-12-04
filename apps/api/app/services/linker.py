@@ -17,10 +17,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from langfuse import propagate_attributes
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.tracing import langfuse
 from app.models import (
     CompanyGoal,
     Goal,
@@ -177,7 +179,13 @@ class Draft:
     goals: dict[int, float] = field(default_factory=dict)
 
 
-def _valid_goals(raw_goals: Any, allowed: set[int]) -> dict[int, float]:
+# 서버 검증에서 버린 것. Langfuse trace에 남겨 LLM이 무엇을 틀렸는지 본다.
+Rejected = list[dict[str, Any]]
+
+
+def _valid_goals(
+    raw_goals: Any, allowed: set[int], quote: str, rejected: Rejected
+) -> dict[int, float]:
     """후보에 없는 목표(존재하지 않거나 권한 없음)와 잘못된 확신도는 버린다."""
     goals: dict[int, float] = {}
     for g in raw_goals if isinstance(raw_goals, list) else []:
@@ -185,10 +193,10 @@ def _valid_goals(raw_goals: Any, allowed: set[int]) -> dict[int, float]:
             continue
         gid, conf = g.get("goal_id"), g.get("confidence")
         if not isinstance(gid, int) or isinstance(gid, bool) or gid not in allowed:
-            if gid is not None:
-                logger.info("후보가 아닌 목표 추천을 버림 goal_id=%s", gid)
+            rejected.append({"quote": quote, "goal_id": gid, "reason": "후보가 아닌 목표"})
             continue
         if not isinstance(conf, int | float) or isinstance(conf, bool):
+            rejected.append({"quote": quote, "goal_id": gid, "reason": f"잘못된 확신도 {conf!r}"})
             continue
         goals[gid] = max(goals.get(gid, 0.0), min(max(float(conf), 0.0), 1.0))
     return goals
@@ -212,7 +220,10 @@ def locate(raw: str, quote: str, taken: list[tuple[int, int]]) -> tuple[int, int
     return None
 
 
-def validate(raw: str, out: dict[str, Any], candidates: list[Candidate]) -> list[Draft]:
+def validate(
+    raw: str, out: dict[str, Any], candidates: list[Candidate], rejected: Rejected | None = None
+) -> list[Draft]:
+    rejected = [] if rejected is None else rejected
     allowed = {c.goal.id for c in candidates}
     drafts: list[Draft] = []
     taken: list[tuple[int, int]] = []
@@ -221,16 +232,15 @@ def validate(raw: str, out: dict[str, Any], candidates: list[Candidate]) -> list
             continue
         span = locate(raw, row["quote"], taken)
         if span is None:
-            logger.info("원문에 없는 인용문을 버림: %r", row["quote"])
+            rejected.append({"quote": row["quote"], "reason": "원문에 없거나 중복된 인용문"})
             continue
         try:
             item_type = ItemType(row.get("type"))
         except ValueError:
             item_type = ItemType.OTHER
         taken.append(span)
-        drafts.append(
-            Draft(raw[span[0] : span[1]], *span, item_type, _valid_goals(row.get("goals"), allowed))
-        )
+        goals = _valid_goals(row.get("goals"), allowed, row["quote"], rejected)
+        drafts.append(Draft(raw[span[0] : span[1]], *span, item_type, goals))
     return sorted(drafts, key=lambda d: d.start)
 
 
@@ -245,9 +255,11 @@ def link_status(confidence: float) -> LinkStatus | None:
 # ---------- 처리 ----------
 
 
-def classify(journal: Journal, candidates: list[Candidate], llm: LLM) -> list[Draft]:
+def classify(
+    journal: Journal, candidates: list[Candidate], llm: LLM, rejected: Rejected | None = None
+) -> list[Draft]:
     out = llm.complete_json(SYSTEM, build_prompt(journal.raw_text, candidates), SCHEMA)
-    return validate(journal.raw_text, out, candidates)
+    return validate(journal.raw_text, out, candidates, rejected)
 
 
 def save(session: Session, journal: Journal, drafts: list[Draft]) -> None:
@@ -278,8 +290,44 @@ def process_journal(session: Session, journal: Journal, llm: LLM, *, force: bool
     """일지 하나를 분류·연결한다. 이미 처리했으면 False. LLM 실패 시 LLMError."""
     if journal.processed_at is not None and not force:
         return False
-    drafts = classify(journal, candidate_goals(session, journal), llm)
-    save(session, journal, drafts)
+    # 일지 하나 = Langfuse trace 하나. 아래에 LLM 호출(generation)이 붙는다.
+    with (
+        langfuse().start_as_current_observation(
+            name="link-journal",
+            as_type="chain",
+            input={"journal_id": journal.id, "work_date": str(journal.work_date),
+                   "raw_text": journal.raw_text},
+        ) as span,
+        propagate_attributes(
+            user_id=str(journal.user_id), trace_name="link-journal", tags=["linker"]
+        ),
+    ):  # fmt: skip
+        candidates = candidate_goals(session, journal)
+        rejected: Rejected = []
+        try:
+            drafts = classify(journal, candidates, llm, rejected)
+        except LLMError as e:
+            span.update(level="ERROR", status_message=str(e))
+            raise
+        save(session, journal, drafts)
+        titles = {c.goal.id: c.goal.title for c in candidates}
+        span.update(
+            output=[
+                {
+                    "text": i.text,
+                    "type": i.item_type.value,
+                    "links": [
+                        f"{titles.get(link.goal_id, link.goal_id)} "
+                        f"{link.confidence} {link.status.value}"
+                        for link in i.links
+                    ],
+                }
+                for i in journal.items
+            ],
+            metadata={"candidates": list(titles.values()), "rejected": rejected},
+        )
+        if rejected:
+            span.update(level="WARNING", status_message=f"검증에서 {len(rejected)}건 버림")
     return True
 
 
@@ -309,6 +357,7 @@ def main() -> None:
     args = parser.parse_args()
     with SessionLocal() as session:
         ok, failed = process_pending(session, OllamaLLM(), force=args.all)
+    langfuse().flush()  # 끝나기 전에 남은 추적을 보낸다.
     print(f"처리 {ok}건, 실패 {failed}건")
 
 

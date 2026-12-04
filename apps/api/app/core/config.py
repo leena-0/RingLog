@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     link_confirm_threshold: float = 0.8
     link_pending_threshold: float = 0.5
 
+    # Langfuse (LLM 호출 추적). 키가 비어 있으면 추적하지 않는다.
+    langfuse_public_key: str = ""  # pk-lf-...
+    langfuse_secret_key: str = ""  # sk-lf-...
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+
     @field_validator("database_url")
     @classmethod
     def _anchor_sqlite_path(cls, url: str) -> str:

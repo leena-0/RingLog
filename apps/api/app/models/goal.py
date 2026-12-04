@@ -46,6 +46,5 @@ class GoalMember(Base):
 
     goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
-    role: Mapped[str | None] = mapped_column(String(200))  # 평가 근거 PDF의 '내 역할'
 
     goal: Mapped[Goal] = relationship(back_populates="members")

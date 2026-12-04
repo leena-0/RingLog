@@ -237,7 +237,7 @@ def make_goal(
     company: CompanyGoal,
     title: str,
     criteria: str,
-    members: list[tuple[User, str]],
+    members: list[User],
     *,
     completed: bool = False,
 ) -> Goal:
@@ -248,9 +248,9 @@ def make_goal(
         done_criteria=criteria,
         is_shared=len(members) > 1,
         status=GoalStatus.COMPLETED if completed else GoalStatus.IN_PROGRESS,
-        created_by_id=members[0][0].id,
+        created_by_id=members[0].id,
         completed_at=datetime.combine(quarter.end_date, datetime.min.time()) if completed else None,
-        members=[GoalMember(user_id=u.id, role=role) for u, role in members],
+        members=[GoalMember(user_id=u.id) for u in members],
     )
     session.add(goal)
     session.flush()
@@ -355,9 +355,7 @@ def seed(session: Session) -> None:
         company = CompanyGoal(quarter_id=quarter.id, title=company_title)
         session.add(company)
         session.flush()
-        goal = make_goal(
-            session, quarter, company, goal_title, criteria, [(nayoung, "담당")], completed=True
-        )
+        goal = make_goal(session, quarter, company, goal_title, criteria, [nayoung], completed=True)
         days = pick(rng, weekdays(quarter.start_date, quarter.end_date), n_days)
         fill_goal_days(diary, rng, nayoung, goal, days)
 
@@ -377,7 +375,7 @@ def seed(session: Session) -> None:
         onboarding_co,
         "온보딩 가이드 리뉴얼",
         "가이드 5장 완성 후 신규 입사자 3명 검토",
-        [(nayoung, "가이드 작성 담당")],
+        [nayoung],
     )
     payment = make_goal(
         session,
@@ -385,10 +383,10 @@ def seed(session: Session) -> None:
         payment_co,
         "결제 모듈 안정화",
         "결제 실패율 0.5% 이하 2주 유지",
-        [(nayoung, "에러 처리 개선"), (yerin, "PG 연동 담당")],
+        [nayoung, yerin],
     )
     inquiry = make_goal(
-        session, q4, onboarding_co, "고객 문의 자동 분류", "문의 80% 자동 분류", [(seoyeon, "담당")]
+        session, q4, onboarding_co, "고객 문의 자동 분류", "문의 80% 자동 분류", [seoyeon]
     )
     design = make_goal(
         session,
@@ -396,7 +394,7 @@ def seed(session: Session) -> None:
         onboarding_co,
         "사내 디자인 시스템 정리",
         "공통 컴포넌트 20개 문서화",
-        [(nayoung, "담당")],
+        [nayoung],
     )
 
     q4_days = weekdays(q4.start_date, TODAY)

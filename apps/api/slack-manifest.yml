@@ -1,0 +1,23 @@
+# api.slack.com/apps > Create New App > From a manifest 에 붙여넣는다.
+display_information:
+  name: RingLog
+  description: 업무일지를 목표와 연결해 성장 기록으로 남깁니다.
+features:
+  bot_user:
+    display_name: RingLog
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - channels:history   # 공개 채널 메시지 읽기
+      - groups:history     # 비공개 채널 메시지 읽기
+      - users:read         # 작성자 이름
+      - users:read.email   # 작성자 이메일 (사용자 매칭)
+settings:
+  event_subscriptions:
+    bot_events:
+      - message.channels
+      - message.groups
+  socket_mode_enabled: true
+  org_deploy_enabled: false
+  token_rotation_enabled: false

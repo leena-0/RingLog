@@ -4,17 +4,24 @@
     uv run python -m app.seed           # 비어 있는 DB에만 넣는다
     uv run python -m app.seed --reset   # 기존 데이터를 지우고 다시 넣는다
 
-- 사용자 3명. 시연은 김민지(id=1) 기준으로 본다.
+- 사용자 3명. 시연은 이나영(id=1) 기준으로 본다.
+  이나영·이예린은 실제 Slack 멤버와 같은 이름이다. Slack ID는 비워 두고,
+  처음 Slack 메시지가 오면 이메일 또는 이름으로 연결한다. (app/slack/ingest.py)
 - 2026년 1~4분기. 1~3분기는 나이테(과거 분기), 4분기가 현재 분기다.
 - 4분기에는 다음 상황이 모두 들어 있다.
   개인 목표, 공동 목표, 최근 7일 작업 없는 목표(크레인 멈춤),
   계획만 적은 항목, 우체통 확인 대상(PENDING), 목표 밖 업무.
+- 일지는 사람마다 하루 한 건이다.
+  이나영·이예린(HR팀)은 팀 형식(오늘 한 일 / 잘된 점 / 개선할 점 / 내일 계획)으로 쓰고
+  가끔 형식 없이 쓴다. 박서연(다른 팀)은 형식 없이 쓴다.
 """
 
 import argparse
 import random
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from enum import StrEnum
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -35,97 +42,169 @@ from app.models import (
     User,
 )
 
-# 시연 기준일. 4분기 일지는 이 날짜까지만 만든다.
-TODAY = date(2026, 12, 4)
+# 시연 기준일. 4분기 일지는 이 날짜까지 만든다.
+# 시드를 넣은 날 기준이라, 시연 전날 --reset 하면 '최근 7일 작업'이 살아 있다.
+TODAY = min(max(date.today(), date(2026, 12, 4)), date(2026, 12, 31))
 SEED = 42
+HR_TEAM = {"이나영", "이예린"}
 
 
 # ---------- 일지 원문 만들기 ----------
 
 
+class Section(StrEnum):
+    TODAY = "오늘 한 일"
+    GOOD = "잘된 점"
+    HARD = "개선할 점(어려웠던 점)"
+    PLAN = "내일 계획"
+
+
+SECTION_TYPE = {
+    Section.TODAY: ItemType.DONE,  # 목표 연결이 없으면 '목표 밖 업무'
+    Section.GOOD: ItemType.OTHER,
+    Section.HARD: ItemType.BLOCKER,
+    Section.PLAN: ItemType.PLAN,
+}
+
+
 @dataclass
 class Line:
     text: str
-    item_type: ItemType
+    section: Section
     goals: list[Goal] = field(default_factory=list)
     status: LinkStatus = LinkStatus.CONFIRMED
+    span: tuple[int, int] = (0, 0)  # 원문 위치. build_raw가 채운다.
+
+    @property
+    def item_type(self) -> ItemType:
+        return SECTION_TYPE[self.section]
 
 
-def _build_raw(lines: list[Line], style: str) -> tuple[str, list[tuple[int, int]]]:
-    """항목을 일지 원문으로 합치고, 각 항목의 원문 위치(start, end)를 돌려준다.
+class _Writer:
+    """원문을 이어 쓰면서 항목이 들어간 위치를 기록한다."""
 
-    형식이 있는 일지와 없는 일지를 섞어 실제 Slack 일지처럼 만든다.
-    """
-    done = [ln for ln in lines if ln.item_type != ItemType.PLAN]
-    plan = [ln for ln in lines if ln.item_type == ItemType.PLAN]
-    parts: list[str] = []
-    order: list[Line] = []
+    def __init__(self) -> None:
+        self.raw = ""
 
-    if style == "structured":
-        parts.append("[오늘 한 일]")
-        for ln in done:
-            parts.append(f"- {ln.text}")
-            order.append(ln)
-        if plan:
-            parts.append("[내일 할 일]")
-            for ln in plan:
-                parts.append(f"- {ln.text}")
-                order.append(ln)
-    else:  # 형식 없는 일지: 한 문단에 이어서 쓴다.
-        sentences = [f"{ln.text}." for ln in done] + [f"내일은 {ln.text}." for ln in plan]
-        order = done + plan
-        parts.append(" ".join(sentences))
+    def write(self, text: str) -> None:
+        self.raw += text
 
-    raw = "\n".join(parts)
-    spans: list[tuple[int, int]] = []
-    cursor = 0
-    for ln in order:
-        start = raw.index(ln.text, cursor)
-        end = start + len(ln.text)
-        spans.append((start, end))
-        cursor = end
-    # 원문 순서와 lines 순서를 맞춘다.
-    by_line = dict(zip(map(id, order), spans, strict=True))
-    return raw, [by_line[id(ln)] for ln in lines]
+    def item(self, line: Line) -> None:
+        start = len(self.raw)
+        self.raw += line.text
+        line.span = (start, len(self.raw))
 
 
-def add_journal(
-    session: Session, rng: random.Random, user: User, day: date, lines: list[Line]
-) -> Journal:
-    raw, spans = _build_raw(lines, rng.choice(["structured", "free"]))
-    # 같은 사람이 같은 날 여러 번 써도 Slack ts가 겹치지 않도록 1분씩 늦춘다.
-    n_today = session.info.setdefault("journal_count", {})
-    nth = n_today.get((user.id, day), 0)
-    n_today[(user.id, day)] = nth + 1
-    sent_at = datetime(day.year, day.month, day.day, 18) + timedelta(minutes=nth)
-    journal = Journal(
-        user_id=user.id,
-        slack_channel_id=f"D{user.id:04d}",
-        slack_ts=f"{sent_at.timestamp():.6f}",
-        raw_text=raw,
-        work_date=day,
-    )
-    for seq, (ln, (start, end)) in enumerate(zip(lines, spans, strict=True)):
-        item = JournalItem(
-            seq=seq, text=ln.text, start_offset=start, end_offset=end, item_type=ln.item_type
+def _render_hr(lines: list[Line], w: _Writer) -> None:
+    """HR팀 형식. 같은 목표 항목이 여럿이면 목표 이름 아래 하위 항목으로 묶는다."""
+    for i, section in enumerate(Section):
+        w.write(("\n" if i else "") + f"- {section}")
+        in_section = [ln for ln in lines if ln.section == section]
+        if not in_section:
+            w.write("\n  1.")  # 빈 칸으로 남겨 둔 섹션
+            continue
+        groups: dict[str, list[Line]] = defaultdict(list)
+        for ln in in_section:
+            # 목표가 분명한 항목만 목표 이름 아래로 묶는다. (애매한 항목에 답을 주지 않도록)
+            clear = len(ln.goals) == 1 and ln.status == LinkStatus.CONFIRMED
+            key = ln.goals[0].title if clear and section == Section.TODAY else ln.text
+            groups[key].append(ln)
+        for n, (title, group) in enumerate(groups.items(), start=1):
+            if len(group) == 1:
+                w.write(f"\n  {n}. ")
+                w.item(group[0])
+                continue
+            w.write(f"\n  {n}. {title}")
+            for ln in group:
+                w.write("\n     - ")
+                w.item(ln)
+
+
+def _render_free(lines: list[Line], w: _Writer) -> None:
+    """형식 없는 일지. 한 문단으로 이어 쓴다. (잘된 점은 보통 쓰지 않는다)"""
+
+    def join(items: list[Line], prefix: str, suffix: str) -> None:
+        if not items:
+            return
+        w.write(("" if not w.raw else " ") + prefix)
+        for i, ln in enumerate(items):
+            w.write(", " if i else "")
+            w.item(ln)
+        w.write(suffix)
+
+    by = {s: [ln for ln in lines if ln.section == s] for s in Section}
+    join(by[Section.TODAY], "오늘은 ", " 했습니다.")
+    join(by[Section.HARD], "", ".")
+    join(by[Section.PLAN], "내일은 ", " 할 예정입니다.")
+
+
+def build_raw(lines: list[Line], style: str) -> tuple[str, list[Line]]:
+    """일지 원문을 만들고, 원문에 실제로 들어간 항목만 원문 순서대로 돌려준다."""
+    if style == "free":
+        lines = [ln for ln in lines if ln.section != Section.GOOD]
+    w = _Writer()
+    (_render_hr if style == "hr" else _render_free)(lines, w)
+    return w.raw, sorted(lines, key=lambda ln: ln.span)
+
+
+class Diary:
+    """사람·날짜별로 항목을 모았다가 하루 한 건의 일지로 저장한다."""
+
+    def __init__(self, session: Session, rng: random.Random) -> None:
+        self.session, self.rng = session, rng
+        self.days: dict[tuple[int, date], list[Line]] = defaultdict(list)
+        self.users: dict[int, User] = {}
+
+    def add(self, user: User, day: date, lines: list[Line]) -> None:
+        self.users[user.id] = user
+        existing = self.days[(user.id, day)]
+        seen = {ln.text for ln in existing}
+        existing.extend(ln for ln in lines if ln.text not in seen)
+
+    def worked_days(self, user: User) -> set[date]:
+        return {day for uid, day in self.days if uid == user.id}
+
+    def flush(self) -> None:
+        for (uid, day), lines in sorted(self.days.items(), key=lambda kv: kv[0][::-1]):
+            user = self.users[uid]
+            if user.name in HR_TEAM:
+                style = "hr" if self.rng.random() < 0.85 else "free"
+            else:
+                style = "free"
+            self._save(user, day, lines, style)
+
+    def _save(self, user: User, day: date, lines: list[Line], style: str) -> None:
+        raw, items = build_raw(lines, style)
+        sent_at = datetime(day.year, day.month, day.day, 18, self.rng.randint(0, 59))
+        journal = Journal(
+            user_id=user.id,
+            slack_channel_id=f"SEED{user.id:04d}",
+            slack_ts=f"{sent_at.timestamp():.6f}",
+            raw_text=raw,
+            work_date=day,
         )
-        for goal in ln.goals:
-            item.links.append(
-                GoalLink(
-                    goal_id=goal.id,
-                    status=ln.status,
-                    source=LinkSource.AI,
-                    confidence=round(
-                        rng.uniform(0.85, 0.99)
-                        if ln.status == LinkStatus.CONFIRMED
-                        else rng.uniform(0.45, 0.65),
-                        2,
-                    ),
-                )
+        for seq, ln in enumerate(items):
+            start, end = ln.span
+            item = JournalItem(
+                seq=seq, text=ln.text, start_offset=start, end_offset=end, item_type=ln.item_type
             )
-        journal.items.append(item)
-    session.add(journal)
-    return journal
+            for goal in ln.goals:
+                confirmed = ln.status == LinkStatus.CONFIRMED
+                item.links.append(
+                    GoalLink(
+                        goal_id=goal.id,
+                        status=ln.status,
+                        source=LinkSource.AI,
+                        confidence=round(
+                            self.rng.uniform(0.85, 0.99)
+                            if confirmed
+                            else self.rng.uniform(0.45, 0.65),
+                            2,
+                        ),
+                    )
+                )
+            journal.items.append(item)
+        self.session.add(journal)
 
 
 # ---------- 기본 데이터 ----------
@@ -177,21 +256,21 @@ def make_goal(
     return goal
 
 
-# 목표별 일지 문장. 같은 목표라도 문장을 섞어 쓴다.
+# 목표별 일지 문장 (수행, 내일 계획)
 DONE_TEXTS: dict[str, list[str]] = {
     "온보딩 가이드 리뉴얼": [
-        "온보딩 가이드 1장 초안 작성",
-        "신규 입사자 인터뷰 내용 정리해서 가이드 목차에 반영",
+        "가이드 1장 '회사 소개' 초안 작성",
+        "신규 입사자 인터뷰 내용 목차에 반영",
         "가이드 스크린샷 최신 화면으로 교체",
-        "온보딩 체크리스트 항목 검토 후 중복 항목 정리",
-        "가이드 피드백 반영해서 2장 수정",
+        "온보딩 체크리스트 중복 항목 정리",
+        "리뷰 피드백 반영해서 2장 수정",
     ],
     "결제 모듈 안정화": [
         "결제 실패 재시도 로직 수정",
         "PG사 타임아웃 로그 분석",
         "결제 승인 API 에러 코드 매핑 정리",
         "결제 모듈 통합 테스트 케이스 추가",
-        "환불 처리 중복 호출 버그 수정",
+        "환불 중복 호출 버그 수정",
     ],
     "고객 문의 자동 분류": [
         "고객 문의 카테고리 기준 정리",
@@ -204,36 +283,49 @@ DONE_TEXTS: dict[str, list[str]] = {
     ],
     # 지난 분기
     "사내 위키 구조 개편": ["위키 카테고리 재분류", "오래된 위키 문서 정리", "위키 검색 태그 추가"],
-    "FAQ 페이지 개선": ["FAQ 질문 수집", "FAQ 답변 초안 작성", "FAQ 검색 기능 피드백 반영"],
+    "FAQ 페이지 개선": ["FAQ 질문 수집", "FAQ 답변 초안 작성", "FAQ 검색 피드백 반영"],
     "장애 대응 매뉴얼 작성": ["장애 유형 분류", "DB 장애 대응 절차 작성", "장애 훈련 결과 반영"],
 }
-PLAN_TEXTS = ["관련 문서 리뷰 요청 예정", "다음 스프린트 범위 논의 예정", "테스트 결과 공유 예정"]
-OTHER_TEXTS = ["팀 주간 회의 참석", "신규 입사자 노트북 세팅 도와줌", "분기 워크숍 장소 알아봄"]
+PLAN_TEXTS: dict[str, list[str]] = {
+    "온보딩 가이드 리뉴얼": ["가이드 3장 리뷰 요청", "신규 입사자 추가 인터뷰"],
+    "결제 모듈 안정화": ["재시도 로직 스테이징 배포", "결제 실패율 대시보드 확인"],
+    "고객 문의 자동 분류": ["라벨링 기준 팀 공유"],
+    "사내 디자인 시스템 정리": ["공통 컴포넌트 문서화"],
+}
+GOOD_TEXTS = ["리뷰어 피드백이 빨리 와서 바로 반영함", "회의 전에 자료를 미리 공유해 논의가 짧았음"]
+HARD_TEXTS = [
+    "테스트 서버 응답이 느려 확인이 오래 걸림",
+    "요구사항이 자주 바뀌어 일정 조정이 필요함",
+]
+OFF_GOAL_TEXTS = ["팀 주간 회의 참석", "신규 입사자 노트북 세팅 지원", "분기 워크숍 장소 조사"]
 # 어느 목표인지 애매한 문장 → 우체통 확인 대상
-AMBIGUOUS_TEXTS = ["가이드에 결제 오류 대응 방법 추가", "결제 화면 사용법 문서화"]
+AMBIGUOUS_TEXTS = ["결제 오류 발생 시 고객 안내 문서 작성", "결제 화면 사용법 문서화"]
 
 
 def fill_goal_days(
-    session: Session,
+    diary: Diary,
     rng: random.Random,
     user: User,
     goal: Goal,
     days: list[date],
-    *,
-    plan_ratio: float = 0.3,
 ) -> None:
-    """goal에 대해 days마다 일지를 하나씩 쓴다. 가끔 계획 항목이나 기타 업무를 섞는다."""
+    """days마다 goal 작업을 일지에 적는다. 계획, 잘된 점, 어려움, 목표 밖 업무도 섞는다."""
     for day in days:
         texts = DONE_TEXTS[goal.title]
-        lines = [Line(rng.choice(texts), ItemType.DONE, [goal])]
+        first = rng.choice(texts)
+        lines = [Line(first, Section.TODAY, [goal])]
         if rng.random() < 0.4:  # 같은 날 같은 목표에 여러 항목 → 작업일은 1일
-            extra = rng.choice([t for t in texts if t != lines[0].text])
-            lines.append(Line(extra, ItemType.DONE, [goal]))
-        if rng.random() < plan_ratio:
-            lines.append(Line(rng.choice(PLAN_TEXTS), ItemType.PLAN, [goal]))
+            second = rng.choice([t for t in texts if t != first])
+            lines.append(Line(second, Section.TODAY, [goal]))
         if rng.random() < 0.15:
-            lines.append(Line(rng.choice(OTHER_TEXTS), ItemType.OTHER))  # 목표 밖 업무
-        add_journal(session, rng, user, day, lines)
+            lines.append(Line(rng.choice(OFF_GOAL_TEXTS), Section.TODAY))
+        if rng.random() < 0.25:
+            lines.append(Line(rng.choice(GOOD_TEXTS), Section.GOOD))
+        if rng.random() < 0.2:
+            lines.append(Line(rng.choice(HARD_TEXTS), Section.HARD, [goal]))
+        if goal.title in PLAN_TEXTS and rng.random() < 0.5:
+            lines.append(Line(rng.choice(PLAN_TEXTS[goal.title]), Section.PLAN, [goal]))
+        diary.add(user, day, lines)
 
 
 def pick(rng: random.Random, days: list[date], n: int) -> list[date]:
@@ -242,11 +334,12 @@ def pick(rng: random.Random, days: list[date], n: int) -> list[date]:
 
 def seed(session: Session) -> None:
     rng = random.Random(SEED)
+    diary = Diary(session, rng)
 
-    minji = User(name="김민지", email="minji@ringlog.dev", slack_user_id="U0000MINJI")
-    junho = User(name="이준호", email="junho@ringlog.dev", slack_user_id="U0000JUNHO")
-    seoyeon = User(name="박서연", email="seoyeon@ringlog.dev", slack_user_id="U00SEOYEON")
-    session.add_all([minji, junho, seoyeon])
+    nayoung = User(name="이나영")
+    yerin = User(name="이예린")
+    seoyeon = User(name="박서연")  # Slack에 없는 다른 팀 동료
+    session.add_all([nayoung, yerin, seoyeon])
     session.flush()
 
     q1, q2, q3, q4 = make_quarters(session)
@@ -262,10 +355,10 @@ def seed(session: Session) -> None:
         session.add(company)
         session.flush()
         goal = make_goal(
-            session, quarter, company, goal_title, criteria, [(minji, "담당")], completed=True
+            session, quarter, company, goal_title, criteria, [(nayoung, "담당")], completed=True
         )
         days = pick(rng, weekdays(quarter.start_date, quarter.end_date), n_days)
-        fill_goal_days(session, rng, minji, goal, days, plan_ratio=0.2)
+        fill_goal_days(diary, rng, nayoung, goal, days)
 
     # ----- 현재 분기 -----
     onboarding_co = CompanyGoal(
@@ -283,7 +376,7 @@ def seed(session: Session) -> None:
         onboarding_co,
         "온보딩 가이드 리뉴얼",
         "가이드 5장 완성 후 신규 입사자 3명 검토",
-        [(minji, "가이드 작성 담당")],
+        [(nayoung, "가이드 작성 담당")],
     )
     payment = make_goal(
         session,
@@ -291,15 +384,10 @@ def seed(session: Session) -> None:
         payment_co,
         "결제 모듈 안정화",
         "결제 실패율 0.5% 이하 2주 유지",
-        [(minji, "에러 처리 개선"), (junho, "PG 연동 담당")],
+        [(nayoung, "에러 처리 개선"), (yerin, "PG 연동 담당")],
     )
     inquiry = make_goal(
-        session,
-        q4,
-        onboarding_co,
-        "고객 문의 자동 분류",
-        "문의 80% 자동 분류",
-        [(seoyeon, "담당")],
+        session, q4, onboarding_co, "고객 문의 자동 분류", "문의 80% 자동 분류", [(seoyeon, "담당")]
     )
     design = make_goal(
         session,
@@ -307,52 +395,42 @@ def seed(session: Session) -> None:
         onboarding_co,
         "사내 디자인 시스템 정리",
         "공통 컴포넌트 20개 문서화",
-        [(minji, "담당")],
+        [(nayoung, "담당")],
     )
 
     q4_days = weekdays(q4.start_date, TODAY)
     recent = [d for d in q4_days if d > TODAY - timedelta(days=7)]
     older = [d for d in q4_days if d not in recent]
+    october = [d for d in older if d.month == 10]
 
-    # 김민지: 온보딩 가이드 23일(4층), 결제 13일, 디자인 시스템 4일(10월 이후 멈춤)
-    fill_goal_days(session, rng, minji, guide, pick(rng, older, 20) + recent[:3])
-    minji_used = {j.work_date for j in session.new if isinstance(j, Journal)}
-    payment_days = pick(rng, [d for d in older if d not in minji_used], 11) + recent[3:4]
-    fill_goal_days(session, rng, minji, payment, payment_days)
-    october = [d for d in older if d.month == 10 and d not in minji_used | set(payment_days)]
-    fill_goal_days(session, rng, minji, design, pick(rng, october, 4))
+    # 이나영: 온보딩 가이드 23일(4층), 결제 13일, 디자인 시스템 4일(10월 이후 멈춤)
+    # 같은 날 여러 목표를 하면 한 일지에 같이 적힌다.
+    fill_goal_days(diary, rng, nayoung, guide, pick(rng, older, 20) + recent[:3])
+    fill_goal_days(diary, rng, nayoung, payment, pick(rng, older, 11) + recent[3:4])
+    fill_goal_days(diary, rng, nayoung, design, pick(rng, october, 4))
 
-    # 이준호: 결제 14일 → 공동 목표 합계 27일(5층)
-    fill_goal_days(session, rng, junho, payment, pick(rng, older, 13) + recent[-1:])
+    # 이예린: 결제 14일 → 공동 목표 합계 27일(5층)
+    fill_goal_days(diary, rng, yerin, payment, pick(rng, older, 13) + recent[-1:])
     # 박서연: 문의 분류 8일
-    fill_goal_days(session, rng, seoyeon, inquiry, pick(rng, older, 8))
+    fill_goal_days(diary, rng, seoyeon, inquiry, pick(rng, older, 8))
 
     # 한 항목이 개인·공동 목표 둘 다에 연결되는 경우
-    add_journal(
-        session,
-        rng,
-        minji,
+    diary.add(
+        nayoung,
         recent[0],
-        [Line("결제 오류 발생 시 고객 안내 문구를 가이드에 추가", ItemType.DONE, [guide, payment])],
+        [Line("결제 오류 고객 안내 문구를 가이드에 추가", Section.TODAY, [guide, payment])],
     )
     # 애매한 연결 → 우체통 확인 대상
     for text, day in zip(AMBIGUOUS_TEXTS, recent[1:3], strict=True):
-        add_journal(
-            session,
-            rng,
-            minji,
-            day,
-            [Line(text, ItemType.DONE, [guide, payment], status=LinkStatus.PENDING)],
+        diary.add(
+            nayoung, day, [Line(text, Section.TODAY, [guide, payment], status=LinkStatus.PENDING)]
         )
-    # 계획만 적은 날 → 작업일로 세지 않음
-    add_journal(
-        session,
-        rng,
-        minji,
-        recent[-1],
-        [Line("디자인 시스템 컴포넌트 목록 정리 예정", ItemType.PLAN, [design])],
+    # 계획만 적은 목표 → 작업일로 세지 않음
+    diary.add(
+        nayoung, recent[-1], [Line("디자인 시스템 컴포넌트 목록 정리", Section.PLAN, [design])]
     )
 
+    diary.flush()
     session.commit()
 
 

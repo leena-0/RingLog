@@ -1,7 +1,13 @@
+import os
+
+# .env에 Langfuse 키가 있어도 테스트는 추적을 보내지 않는다. (환경 변수가 .env보다 우선)
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+os.environ["LANGFUSE_SECRET_KEY"] = ""
+
 from collections.abc import Iterator
 from pathlib import Path
 
-import pytest
+import pytest  # noqa: E402
 from alembic import command
 from alembic.config import Config
 from sqlalchemy.engine import Engine

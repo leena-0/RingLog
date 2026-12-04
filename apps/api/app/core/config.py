@@ -21,6 +21,19 @@ class Settings(BaseSettings):
     slack_app_token: str = ""  # xapp-...
     slack_journal_channel_id: str = ""  # 업무일지 채널 ID (C...)
 
+    # 항목 분류·목표 추천 LLM (로컬 Ollama)
+    llm_base_url: str = "http://localhost:11434"
+    llm_model: str = "qwen3:8b"
+    llm_timeout: float = 120
+    # 확신도가 이 값 이상이면 연결 확정, pending 이상이면 우체통 확인 대상, 그 아래는 버린다.
+    link_confirm_threshold: float = 0.8
+    link_pending_threshold: float = 0.5
+
+    # Langfuse (LLM 호출 추적). 키가 비어 있으면 추적하지 않는다.
+    langfuse_public_key: str = ""  # pk-lf-...
+    langfuse_secret_key: str = ""  # sk-lf-...
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+
     @field_validator("database_url")
     @classmethod
     def _anchor_sqlite_path(cls, url: str) -> str:

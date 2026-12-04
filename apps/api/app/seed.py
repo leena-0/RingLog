@@ -182,6 +182,7 @@ class Diary:
             slack_ts=f"{sent_at.timestamp():.6f}",
             raw_text=raw,
             work_date=day,
+            processed_at=sent_at,
         )
         for seq, ln in enumerate(items):
             start, end = ln.span

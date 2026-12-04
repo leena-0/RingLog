@@ -33,6 +33,8 @@ class Journal(Base):
     raw_text: Mapped[str] = mapped_column(Text)
     work_date: Mapped[date]  # 작업일 계산 기준 날짜
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # 항목 분리·목표 연결을 마친 시각. None이면 아직 처리 전(또는 LLM 실패)이라 다시 처리한다.
+    processed_at: Mapped[datetime | None]
 
     items: Mapped[list["JournalItem"]] = relationship(
         back_populates="journal", cascade="all, delete-orphan", order_by="JournalItem.seq"

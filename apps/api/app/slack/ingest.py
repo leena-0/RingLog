@@ -108,6 +108,7 @@ def update_message(session: Session, channel_id: str, ts: str, text: str) -> Jou
         return None
     journal.raw_text = text
     journal.items.clear()  # cascade로 goal_links까지 삭제
+    journal.processed_at = None
     session.commit()
     return journal
 

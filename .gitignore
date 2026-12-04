@@ -30,3 +30,6 @@ htmlcov/
 # Build
 dist/
 build/
+
+# SQLite
+*.db

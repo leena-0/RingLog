@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_name: str = "RingLog API"
     environment: str = "local"
     cors_origins: list[str] = ["http://localhost:3000"]
+    database_url: str = "sqlite:///./ringlog.db"
 
 
 settings = Settings()

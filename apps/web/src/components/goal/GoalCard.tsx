@@ -1,0 +1,34 @@
+import Link from "next/link";
+import type { Goal } from "@/lib/api/types";
+import { shortDate } from "@/lib/format";
+import { Pill } from "../ui/Pill";
+import { colorFor } from "../village/palette";
+
+export function GoalCard({ goal, index }: { goal: Goal; index: number }) {
+  void index;
+  const c = colorFor(goal.id);
+  const stageText =
+    goal.stage === "completed" ? "완공" : goal.stage === "lot" ? "부지" : goal.floors === 0 ? "골조 공사 중" : `${goal.floors}층`;
+  return (
+    <Link
+      href={`/goals/${goal.id}`}
+      className="flex items-center gap-3 rounded-[24px] bg-paper border-2 border-line p-3.5 shadow-[var(--shadow-soft)] active:scale-[0.98] transition-transform"
+    >
+      <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink/10 font-[family-name:var(--font-display)] text-[15px]" style={{ background: c.wall }}>
+        {goal.stage === "lot" ? "부지" : goal.stage === "completed" ? "완공" : `${goal.floors}F`}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate font-[family-name:var(--font-display)] text-[17px]">{goal.title}</span>
+          {goal.isShared && <Pill tone="lavender">공동 {goal.members.length}명</Pill>}
+        </span>
+        <span className="block text-[13px] text-ink-soft mt-0.5">
+          {stageText} · 작업일 {goal.workDays}일{goal.lastWorkDate ? ` · 마지막 ${shortDate(goal.lastWorkDate)}` : ""}
+        </span>
+      </span>
+      {goal.stage !== "completed" && goal.stage !== "lot" && (
+        <Pill tone={goal.craneActive ? "lemon" : "gray"}>{goal.craneActive ? "크레인 가동" : "멈춤"}</Pill>
+      )}
+    </Link>
+  );
+}

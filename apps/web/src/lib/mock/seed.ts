@@ -1,0 +1,184 @@
+import type { CompanyGoal, ISODate, ItemType, LinkStatus, Quarter, User } from "../api/types";
+
+/**
+ * mock 모드 시드 데이터. 백엔드 시드(사용자 3명, 분기 4개, 회사 목표 5개, 목표 7개)와
+ * 같은 구성으로 맞췄다. 회사 목표 제목·일지 문장은 화면 확인용 예시다.
+ */
+
+export interface MockGoal {
+  id: number;
+  quarterId: number;
+  companyGoalId: number;
+  title: string;
+  doneCriteria: string;
+  memberIds: number[];
+  completedAt: ISODate | null;
+  /** 지난 분기 목표는 링크 대신 고정 작업일 */
+  staticWorkDays?: Record<number, number>;
+  staticLastWorkDate?: ISODate;
+}
+
+export interface MockLink {
+  id: number;
+  itemId: number;
+  journalId: number;
+  userId: number;
+  goalId: number | null; // null = 목표 밖 업무
+  date: ISODate;
+  text: string;
+  parentText: string | null;
+  type: ItemType;
+  confidence: number;
+  status: LinkStatus;
+  candidates?: { goalId: number; confidence: number }[];
+}
+
+export interface MockHelp {
+  id: number;
+  fromUserId: number;
+  toUserId: number;
+  topic: string;
+  status: "pending" | "accepted" | "declined" | "resolved";
+  createdAt: ISODate;
+}
+
+export interface MockFlower {
+  id: number;
+  ownerId: number; // 꽃이 피는 정원 = 도와준 사람
+  name: string; // 도움받은 사람 이름
+  date: ISODate;
+}
+
+export interface MockStore {
+  version: 1;
+  today: ISODate;
+  users: User[];
+  quarters: Quarter[];
+  companyGoals: CompanyGoal[];
+  goals: MockGoal[];
+  links: MockLink[];
+  help: MockHelp[];
+  flowers: MockFlower[];
+  postedScenarios: Record<string, number>; // scenarioId → journalId
+  journals: import("../api/types").JournalResult[];
+  nextId: number;
+}
+
+// 이나영은 프로필이 없어 처음 로그인하면 온보딩(캐릭터·땅 고르기)부터 시작한다
+export const USERS: User[] = [
+  { id: 1, name: "이나영", slackUserId: "U_NAYOUNG", color: "#FFB5CB", profile: null },
+  { id: 2, name: "이예린", slackUserId: null, color: "#B9E6D3", profile: { characterId: "mushroom", outfitId: "sky", landId: "beach", villageName: "예린의 바닷가" } },
+  { id: 3, name: "박서연", slackUserId: null, color: "#CDBFFF", profile: { characterId: "blossom", outfitId: "lavender", landId: "blossom", villageName: "서연의 꽃언덕" } },
+];
+
+const QUARTERS: Quarter[] = [
+  { id: 1, label: "2026 Q1", startDate: "2026-01-01", endDate: "2026-03-31", isCurrent: false },
+  { id: 2, label: "2026 Q2", startDate: "2026-04-01", endDate: "2026-06-30", isCurrent: false },
+  { id: 3, label: "2026 Q3", startDate: "2026-07-01", endDate: "2026-09-30", isCurrent: false },
+  { id: 4, label: "2026 Q4", startDate: "2026-10-01", endDate: "2026-12-31", isCurrent: true },
+];
+
+const COMPANY_GOALS: CompanyGoal[] = [
+  { id: 1, quarterId: 1, title: "사내 협업 도구 정비", kpi: null, source: "lemonbase" },
+  { id: 2, quarterId: 2, title: "고객 문의 대응 개선", kpi: "평균 응답 시간", source: "lemonbase" },
+  { id: 3, quarterId: 3, title: "결제 경험 개선", kpi: "결제 완료율", source: "lemonbase" },
+  { id: 4, quarterId: 4, title: "신규 입사자 경험 개선", kpi: null, source: "lemonbase" },
+  { id: 5, quarterId: 4, title: "결제·고객 대응 안정화", kpi: "결제 실패율, 문의 처리 시간", source: "lemonbase" },
+];
+
+const GOALS: MockGoal[] = [
+  // 지난 분기 (완공 3)
+  { id: 1, quarterId: 1, companyGoalId: 1, title: "팀 위키 구조 개편", doneCriteria: "팀 위키 새 목차 공개", memberIds: [1], completedAt: "2026-03-20", staticWorkDays: { 1: 22 }, staticLastWorkDate: "2026-03-20" },
+  { id: 2, quarterId: 2, companyGoalId: 2, title: "FAQ 자동 응답 초안", doneCriteria: "자주 묻는 질문 30개 답변 초안 완성", memberIds: [3], completedAt: "2026-06-18", staticWorkDays: { 3: 18 }, staticLastWorkDate: "2026-06-18" },
+  { id: 3, quarterId: 3, companyGoalId: 3, title: "결제 화면 리뉴얼", doneCriteria: "새 결제 화면 전체 배포", memberIds: [1, 2], completedAt: "2026-09-25", staticWorkDays: { 1: 14, 2: 16 }, staticLastWorkDate: "2026-09-25" },
+  // 이번 분기 (진행 중 4)
+  { id: 4, quarterId: 4, companyGoalId: 4, title: "온보딩 가이드 리뉴얼", doneCriteria: "신규 입사자 온보딩 가이드 5장 전체 공개", memberIds: [1], completedAt: null },
+  { id: 5, quarterId: 4, companyGoalId: 5, title: "결제 모듈 안정화", doneCriteria: "결제 실패 재시도·환불 중복 호출 문제 해결 후 운영 배포", memberIds: [1, 2], completedAt: null },
+  { id: 6, quarterId: 4, companyGoalId: 5, title: "고객 문의 자동 분류", doneCriteria: "문의 분류 모델을 상담 도구에 적용", memberIds: [3], completedAt: null },
+  { id: 7, quarterId: 4, companyGoalId: 4, title: "사내 디자인 시스템 정리", doneCriteria: "공통 컴포넌트 문서 사이트 공개", memberIds: [1], completedAt: null },
+];
+
+const TEXTS: Record<number, string[]> = {
+  4: ["1장 '회사 소개' 개편안 작성", "신규 입사자 설문 결과 정리", "2장 '도구 설치' 스크린샷 교체", "온보딩 체크리스트 초안 작성", "인사팀과 가이드 목차 리뷰", "3장 '첫 주 업무 세팅' 자료 수집"],
+  5: ["결제 실패 로그 패턴 분석", "PG사 오류 코드 정리", "재시도 로직 설계 리뷰", "결제 승인 타임아웃 모니터링 추가", "환불 API 응답 지연 원인 조사", "결제 모듈 단위 테스트 보강"],
+  6: ["문의 데이터 라벨링 기준 정리", "분류 모델 베이스라인 학습", "오분류 사례 분석", "상담 도구 연동 방식 조사"],
+  7: ["버튼 컴포넌트 현황 조사", "색상 팔레트 정리", "타이포그래피 규칙 초안", "디자인 토큰 도구 비교"],
+};
+const PARENT: Record<number, string> = { 4: "온보딩 가이드 리뉴얼", 5: "결제 모듈 안정화", 6: "고객 문의 자동 분류", 7: "사내 디자인 시스템 정리" };
+
+function weekdays(from: ISODate, to: ISODate): ISODate[] {
+  const out: ISODate[] = [];
+  for (let t = Date.parse(from); t <= Date.parse(to); t += 86_400_000) {
+    const d = new Date(t);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+/** (목표, 사람)마다 작업일 N일을 마지막 작업일까지 고르게 흩뿌린다 */
+const PLAN: { goalId: number; userId: number; days: number; last: ISODate }[] = [
+  { goalId: 4, userId: 1, days: 23, last: "2026-12-04" },
+  { goalId: 5, userId: 1, days: 15, last: "2026-12-04" },
+  { goalId: 5, userId: 2, days: 12, last: "2026-12-03" },
+  { goalId: 6, userId: 3, days: 8, last: "2026-11-18" },
+  { goalId: 7, userId: 1, days: 4, last: "2026-10-13" },
+];
+
+export function createSeed(): MockStore {
+  let id = 1000;
+  const links: MockLink[] = [];
+  let journalId = 1;
+  for (const p of PLAN) {
+    const pool = weekdays("2026-10-01", p.last);
+    const step = pool.length / p.days;
+    const dates = Array.from({ length: p.days }, (_, i) => pool[Math.max(0, Math.round(pool.length - 1 - i * step))]);
+    dates.reverse().forEach((date, i) => {
+      const texts = TEXTS[p.goalId];
+      links.push({
+        id: id++, itemId: id++, journalId: journalId++, userId: p.userId, goalId: p.goalId, date,
+        text: texts[i % texts.length], parentText: PARENT[p.goalId], type: "done",
+        confidence: 0.78 + ((i * 7) % 17) / 100, status: "confirmed",
+      });
+    });
+  }
+  // 12/5(금) 오늘: 이나영 일지 (마지막 작업 12/5)
+  links.push(
+    { id: id++, itemId: id++, journalId: journalId, userId: 1, goalId: 4, date: "2026-12-05", text: "3장 '첫 주 업무 세팅' 목차 확정", parentText: "온보딩 가이드 리뉴얼", type: "done", confidence: 0.91, status: "confirmed" },
+    { id: id++, itemId: id++, journalId: journalId++, userId: 1, goalId: 5, date: "2026-12-05", text: "결제 실패 알림 문구 수정", parentText: "결제 모듈 안정화", type: "done", confidence: 0.86, status: "confirmed" },
+  );
+  // 목표 밖 업무
+  for (const date of ["2026-11-23", "2026-11-30"]) {
+    links.push({ id: id++, itemId: id++, journalId: journalId++, userId: 1, goalId: null, date, text: "팀 주간 회의 참석", parentText: null, type: "done", confidence: 0.12, status: "confirmed" });
+  }
+  links.push({ id: id++, itemId: id++, journalId: journalId++, userId: 1, goalId: null, date: "2026-11-26", text: "신규 입사자 노트북 세팅 지원", parentText: null, type: "done", confidence: 0.31, status: "confirmed" });
+  // 확인 대기 4건 (우체통)
+  const pend = (userId: number, date: ISODate, text: string, candidates: { goalId: number; confidence: number }[]) =>
+    links.push({ id: id++, itemId: id++, journalId: journalId++, userId, goalId: candidates[0].goalId, date, text, parentText: null, type: "done", confidence: candidates[0].confidence, status: "pending", candidates });
+  pend(1, "2026-12-03", "온보딩 체크리스트에 결제 관리자 권한 신청 항목 추가", [{ goalId: 4, confidence: 0.52 }, { goalId: 5, confidence: 0.47 }]);
+  pend(1, "2026-12-02", "디자인 리뷰 회의에서 가이드 표지 시안 확인", [{ goalId: 4, confidence: 0.49 }, { goalId: 7, confidence: 0.44 }]);
+  pend(2, "2026-12-02", "결제 오류 고객 응대 매크로 수정", [{ goalId: 5, confidence: 0.55 }]);
+  pend(3, "2026-11-17", "상담 도구 태그 정리", [{ goalId: 6, confidence: 0.51 }]);
+
+  return {
+    version: 1,
+    today: "2026-12-05",
+    users: USERS,
+    quarters: QUARTERS,
+    companyGoals: COMPANY_GOALS,
+    goals: GOALS,
+    links,
+    help: [
+      { id: 1, fromUserId: 3, toUserId: 1, topic: "디자인 토큰 이름 규칙", status: "pending", createdAt: "2026-12-04" },
+      { id: 2, fromUserId: 1, toUserId: 2, topic: "PG사 테스트 서버 응답 지연", status: "accepted", createdAt: "2026-12-01" },
+    ],
+    flowers: [
+      { id: 1, ownerId: 1, name: "박서연", date: "2026-10-22" },
+      { id: 2, ownerId: 1, name: "이예린", date: "2026-11-12" },
+      { id: 3, ownerId: 1, name: "박서연", date: "2026-11-27" },
+      { id: 4, ownerId: 2, name: "이나영", date: "2026-09-10" },
+    ],
+    postedScenarios: {},
+    journals: [],
+    nextId: id + 10,
+  };
+}

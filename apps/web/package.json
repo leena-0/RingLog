@@ -10,9 +10,11 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.5",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "clsx": "^2.1.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

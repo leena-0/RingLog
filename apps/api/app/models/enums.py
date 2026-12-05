@@ -8,6 +8,24 @@ class GoalStatus(StrEnum):
     COMPLETED = "completed"
 
 
+class GoalKind(StrEnum):
+    """목표 종류. 진척을 무엇으로 판단하는지가 다르다."""
+
+    QUANTITATIVE = "quantitative"  # 정량: 연결 KPI의 실제 측정값
+    QUALITATIVE = "qualitative"  # 정성: 업무일지·산출물·완료 기준. 수치화하지 않는다.
+
+
+class KpiDirection(StrEnum):
+    INCREASE = "increase"  # 높을수록 좋음 (DAU, 매출)
+    DECREASE = "decrease"  # 낮을수록 좋음 (이탈률, 실패율)
+
+
+class CriterionStatus(StrEnum):
+    TODO = "todo"
+    IN_PROGRESS = "in_progress"
+    DONE = "done"
+
+
 class ItemType(StrEnum):
     """일지 항목 유형. 작업일로 세는 것은 DONE뿐이다."""
 

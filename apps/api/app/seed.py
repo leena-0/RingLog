@@ -4,6 +4,7 @@
     uv run python -m app.seed           # 비어 있는 DB에만 넣는다
     uv run python -m app.seed --reset   # 기존 데이터를 지우고 다시 넣는다
 
+- 부서 3개(사업부, R&D, 경영관리). 이나영·이예린은 경영관리, 박서연은 R&D.
 - 사용자 3명. 시연은 이나영(id=1) 기준으로 본다.
   이나영·이예린은 실제 Slack 멤버와 같은 이름이다. Slack ID는 비워 두고,
   처음 Slack 메시지가 오면 이메일 또는 이름으로 연결한다. (app/slack/ingest.py)
@@ -11,6 +12,9 @@
 - 4분기에는 다음 상황이 모두 들어 있다.
   개인 목표, 공동 목표, 최근 7일 작업 없는 목표(크레인 멈춤),
   계획만 적은 항목, 우체통 확인 대상(PENDING), 목표 밖 업무.
+- 분기마다 KPI와 주간 더미 측정값이 있고, 모든 목표가 KPI에 연결되어 있다.
+  정량 목표(결제 모듈 안정화, 고객 문의 자동 분류)는 KPI 측정값으로 진척을 보고,
+  정성 목표는 KPI를 기여 대상으로 두고 완료 기준(상태·산출물·근거 일지)으로 진척을 본다.
 - 일지는 사람마다 하루 한 건이다.
   이나영·이예린(HR팀)은 팀 형식(오늘 한 일 / 잘된 점 / 개선할 점 / 내일 계획)으로 쓰고
   가끔 형식 없이 쓴다. 박서연(다른 팀)은 형식 없이 쓴다.
@@ -29,13 +33,21 @@ from sqlalchemy.orm import Session
 from app.core.db import Base, SessionLocal
 from app.models import (
     CompanyGoal,
+    CriterionStatus,
+    Department,
     Goal,
+    GoalCriterion,
+    GoalKind,
+    GoalKpi,
     GoalLink,
     GoalMember,
     GoalStatus,
     ItemType,
     Journal,
     JournalItem,
+    Kpi,
+    KpiDirection,
+    KpiMeasurement,
     LinkSource,
     LinkStatus,
     Quarter,
@@ -231,6 +243,64 @@ def make_quarters(session: Session) -> list[Quarter]:
     return quarters
 
 
+def make_departments(session: Session) -> dict[str, Department]:
+    departments = {
+        code: Department(name=name, code=code)
+        for name, code in [("사업부", "biz"), ("R&D", "rnd"), ("경영관리", "mgmt")]
+    }
+    session.add_all(departments.values())
+    session.flush()
+    return departments
+
+
+@dataclass(frozen=True)
+class KpiSpec:
+    name: str
+    unit: str
+    direction: KpiDirection
+    baseline: float
+    target: float
+    reached: float  # 마지막 측정일까지 시작값→목표값 중 간 비율 (더미 값)
+    department: str  # 부서 code
+    digits: int = 1  # 측정값 소수 자릿수
+    description: str | None = None
+
+
+def mondays(start: date, end: date) -> list[date]:
+    first = start + timedelta(days=-start.weekday() % 7)
+    return [first + timedelta(weeks=i) for i in range((end - first).days // 7 + 1)]
+
+
+def make_kpi(
+    session: Session,
+    rng: random.Random,
+    quarter: Quarter,
+    departments: dict[str, Department],
+    spec: KpiSpec,
+    until: date,
+) -> Kpi:
+    """KPI와 매주 월요일 더미 측정값. 시작값에서 reached만큼 목표 쪽으로 움직이고 조금 흔들린다."""
+    kpi = Kpi(
+        quarter_id=quarter.id,
+        department_id=departments[spec.department].id,
+        name=spec.name,
+        unit=spec.unit,
+        direction=spec.direction,
+        baseline=spec.baseline,
+        target=spec.target,
+        description=spec.description,
+    )
+    gap = spec.target - spec.baseline
+    days = mondays(quarter.start_date, min(until, quarter.end_date))
+    for i, day in enumerate(days, start=1):
+        noise = 0 if i == len(days) else rng.uniform(-0.04, 0.04) * abs(gap)
+        value = spec.baseline + gap * spec.reached * i / len(days) + noise
+        kpi.measurements.append(KpiMeasurement(measured_on=day, value=round(value, spec.digits)))
+    session.add(kpi)
+    session.flush()
+    return kpi
+
+
 def make_goal(
     session: Session,
     quarter: Quarter,
@@ -238,23 +308,71 @@ def make_goal(
     title: str,
     criteria: str,
     members: list[User],
+    kind: GoalKind,
+    kpis: list[tuple[Kpi, str]],
     *,
     completed: bool = False,
 ) -> Goal:
+    """kpis: (KPI, 목표가 KPI를 움직이는 가설). 모든 목표는 KPI를 1개 이상 연결한다."""
     goal = Goal(
         quarter_id=quarter.id,
         company_goal_id=company.id,
         title=title,
+        kind=kind,
         done_criteria=criteria,
         is_shared=len(members) > 1,
         status=GoalStatus.COMPLETED if completed else GoalStatus.IN_PROGRESS,
         created_by_id=members[0].id,
         completed_at=datetime.combine(quarter.end_date, datetime.min.time()) if completed else None,
         members=[GoalMember(user_id=u.id) for u in members],
+        kpi_links=[GoalKpi(kpi_id=k.id, hypothesis=h) for k, h in kpis],
     )
     session.add(goal)
     session.flush()
     return goal
+
+
+@dataclass(frozen=True)
+class CriterionSpec:
+    title: str
+    status: CriterionStatus
+    evidence: list[str] = field(default_factory=list)  # 근거로 붙일 일지 항목 문장
+    deliverable_url: str | None = None
+
+
+def add_criteria(session: Session, goal: Goal, specs: list[CriterionSpec]) -> None:
+    """완료 기준을 만들고, 이 목표에 확정 연결된 일지 항목 중 문장이 맞는 것을 근거로 붙인다."""
+    for seq, spec in enumerate(specs):
+        evidence = list(
+            session.scalars(
+                select(JournalItem)
+                .join(Journal)
+                .join(GoalLink, GoalLink.journal_item_id == JournalItem.id)
+                .where(
+                    JournalItem.text.in_(spec.evidence),
+                    GoalLink.goal_id == goal.id,
+                    GoalLink.status == LinkStatus.CONFIRMED,
+                )
+                .order_by(Journal.work_date.desc())
+                .limit(3)
+            )
+        )
+        done = spec.status == CriterionStatus.DONE
+        last_day = max((i.journal.work_date for i in evidence), default=None)
+        goal.criteria.append(
+            GoalCriterion(
+                seq=seq,
+                title=spec.title,
+                status=spec.status,
+                done_at=datetime.combine(last_day, datetime.min.time())
+                if done and last_day
+                else None,
+                deliverable_url=spec.deliverable_url,
+                reported_by_id=None if spec.status == CriterionStatus.TODO else goal.created_by_id,
+                evidence=evidence,
+            )
+        )
+    session.flush()
 
 
 # 목표별 일지 문장 (수행, 내일 계획)
@@ -333,29 +451,105 @@ def pick(rng: random.Random, days: list[date], n: int) -> list[date]:
     return sorted(rng.sample(days, n))
 
 
+INC, DEC = KpiDirection.INCREASE, KpiDirection.DECREASE
+QUAL, QUANT = GoalKind.QUALITATIVE, GoalKind.QUANTITATIVE
+TODO, DOING, DONE = CriterionStatus.TODO, CriterionStatus.IN_PROGRESS, CriterionStatus.DONE
+
+# 지난 분기: (회사 목표, 목표, 완료 기준, 작업일, KPI, 가설, 완료 기준 항목). 모두 완료된 정성 목표.
+PAST_GOALS = [
+    (
+        "업무 효율 개선",
+        "사내 위키 구조 개편",
+        "카테고리 3단계 이하로 정리",
+        18,
+        KpiSpec("사내 문서 검색 성공률", "%", INC, 62, 80, 1.05, "mgmt"),
+        "위키 구조 개편 → 원하는 문서를 찾는 시간 단축 → 사내 문서 검색 성공률 상승",
+        [
+            CriterionSpec("위키 카테고리 3단계 이하로 재분류", DONE, ["위키 카테고리 재분류"]),
+            CriterionSpec("오래된 위키 문서 정리", DONE, ["오래된 위키 문서 정리"]),
+        ],
+    ),
+    (
+        "고객 경험 개선",
+        "FAQ 페이지 개선",
+        "자주 묻는 질문 30개 정리",
+        27,
+        KpiSpec("월 고객 문의 건수", "건", DEC, 1800, 1400, 0.9, "biz", digits=0),
+        "FAQ 개선 → 고객 셀프 해결 증가 → 월 고객 문의 건수 감소",
+        [
+            CriterionSpec(
+                "자주 묻는 질문 30개 정리",
+                DONE,
+                ["FAQ 질문 수집", "FAQ 답변 초안 작성"],
+                "https://wiki.example.com/faq",
+            ),
+        ],
+    ),
+    (
+        "운영 안정성 강화",
+        "장애 대응 매뉴얼 작성",
+        "주요 장애 유형 10개 대응 절차",
+        22,
+        KpiSpec("장애 평균 복구 시간(MTTR)", "분", DEC, 95, 45, 1.1, "rnd", digits=0),
+        "장애 대응 절차 표준화 → 대응 시간 단축 → 장애 평균 복구 시간 감소",
+        [
+            CriterionSpec(
+                "주요 장애 유형 10개 대응 절차 작성",
+                DONE,
+                ["장애 유형 분류", "DB 장애 대응 절차 작성"],
+                "https://wiki.example.com/incident-runbook",
+            ),
+            CriterionSpec("장애 훈련으로 절차 검증", DONE, ["장애 훈련 결과 반영"]),
+        ],
+    ),
+]
+
+# 현재 분기 KPI. 목표에 연결되지 않은 전사 KPI(월매출)도 있다.
+Q4_KPIS = {
+    "dau": KpiSpec("DAU", "명", INC, 52000, 60000, 0.55, "biz", digits=0),
+    "churn": KpiSpec("신규 고객 30일 이탈률", "%", DEC, 38, 30, 0.45, "biz"),
+    "payment": KpiSpec("결제 실패율", "%", DEC, 1.2, 0.5, 0.7, "rnd", digits=2),
+    "revenue": KpiSpec("월매출", "억원", INC, 42, 48, 0.5, "biz"),
+    "auto": KpiSpec("문의 자동 분류율", "%", INC, 0, 80, 0.4, "rnd"),
+    "profit": KpiSpec("영업이익", "억원", INC, 6.0, 7.5, 0.4, "mgmt"),
+}
+
+
 def seed(session: Session) -> None:
     rng = random.Random(SEED)
+    # KPI 더미 값은 따로 뽑는다. (일지 데이터가 KPI 때문에 바뀌지 않도록)
+    kpi_rng = random.Random(SEED + 1)
     diary = Diary(session, rng)
 
-    nayoung = User(name="이나영")
-    yerin = User(name="이예린")
-    seoyeon = User(name="박서연")  # Slack에 없는 다른 팀 동료
+    dept = make_departments(session)
+    nayoung = User(name="이나영", department_id=dept["mgmt"].id)
+    yerin = User(name="이예린", department_id=dept["mgmt"].id)
+    seoyeon = User(name="박서연", department_id=dept["rnd"].id)  # Slack에 없는 다른 팀 동료
     session.add_all([nayoung, yerin, seoyeon])
     session.flush()
 
     q1, q2, q3, q4 = make_quarters(session)
 
     # ----- 지난 분기 (나이테) -----
-    past = [
-        (q1, "업무 효율 개선", "사내 위키 구조 개편", "카테고리 3단계 이하로 정리", 18),
-        (q2, "고객 경험 개선", "FAQ 페이지 개선", "자주 묻는 질문 30개 정리", 27),
-        (q3, "운영 안정성 강화", "장애 대응 매뉴얼 작성", "주요 장애 유형 10개 대응 절차", 22),
-    ]
-    for quarter, company_title, goal_title, criteria, n_days in past:
+    past_criteria: list[tuple[Goal, list[CriterionSpec]]] = []
+    for quarter, row in zip([q1, q2, q3], PAST_GOALS, strict=True):
+        company_title, goal_title, criteria, n_days, kpi_spec, hypothesis, specs = row
         company = CompanyGoal(quarter_id=quarter.id, title=company_title)
         session.add(company)
         session.flush()
-        goal = make_goal(session, quarter, company, goal_title, criteria, [nayoung], completed=True)
+        kpi = make_kpi(session, kpi_rng, quarter, dept, kpi_spec, quarter.end_date)
+        goal = make_goal(
+            session,
+            quarter,
+            company,
+            goal_title,
+            criteria,
+            [nayoung],
+            QUAL,
+            [(kpi, hypothesis)],
+            completed=True,
+        )
+        past_criteria.append((goal, specs))
         days = pick(rng, weekdays(quarter.start_date, quarter.end_date), n_days)
         fill_goal_days(diary, rng, nayoung, goal, days)
 
@@ -368,6 +562,7 @@ def seed(session: Session) -> None:
     )
     session.add_all([onboarding_co, payment_co])
     session.flush()
+    kpi = {key: make_kpi(session, kpi_rng, q4, dept, spec, TODAY) for key, spec in Q4_KPIS.items()}
 
     guide = make_goal(
         session,
@@ -376,6 +571,11 @@ def seed(session: Session) -> None:
         "온보딩 가이드 리뉴얼",
         "가이드 5장 완성 후 신규 입사자 3명 검토",
         [nayoung],
+        QUAL,
+        [
+            (kpi["churn"], "온보딩 가이드 개선 → 초기 사용 혼란 감소 → 신규 고객 30일 이탈률 감소"),
+            (kpi["dau"], "온보딩을 마친 고객 증가 → 꾸준히 쓰는 고객 증가 → DAU 증가"),
+        ],
     )
     payment = make_goal(
         session,
@@ -384,9 +584,18 @@ def seed(session: Session) -> None:
         "결제 모듈 안정화",
         "결제 실패율 0.5% 이하 2주 유지",
         [nayoung, yerin],
+        QUANT,
+        [(kpi["payment"], "재시도·타임아웃 로직 개선 → 결제 실패율 감소")],
     )
     inquiry = make_goal(
-        session, q4, onboarding_co, "고객 문의 자동 분류", "문의 80% 자동 분류", [seoyeon]
+        session,
+        q4,
+        onboarding_co,
+        "고객 문의 자동 분류",
+        "문의 80% 자동 분류",
+        [seoyeon],
+        QUANT,
+        [(kpi["auto"], "분류 기준 정리와 라벨링 → 자동 분류 정확도 향상 → 문의 자동 분류율 상승")],
     )
     design = make_goal(
         session,
@@ -395,6 +604,13 @@ def seed(session: Session) -> None:
         "사내 디자인 시스템 정리",
         "공통 컴포넌트 20개 문서화",
         [nayoung],
+        QUAL,
+        [
+            (
+                kpi["profit"],
+                "공통 컴포넌트 재사용 → 화면 개발 시간 단축 → 개발 비용 절감 → 영업이익 개선",
+            )
+        ],
     )
 
     q4_days = weekdays(q4.start_date, TODAY)
@@ -430,6 +646,41 @@ def seed(session: Session) -> None:
     )
 
     diary.flush()
+    session.flush()
+
+    # 완료 기준은 일지 항목을 근거로 붙이므로 일지를 저장한 뒤에 만든다.
+    for goal, specs in past_criteria:
+        add_criteria(session, goal, specs)
+    add_criteria(
+        session,
+        guide,
+        [
+            CriterionSpec(
+                "가이드 1~2장 초안 완성",
+                DONE,
+                ["가이드 1장 '회사 소개' 초안 작성", "리뷰 피드백 반영해서 2장 수정"],
+                "https://wiki.example.com/onboarding/ch1-2",
+            ),
+            CriterionSpec(
+                "가이드 3~5장 초안 완성",
+                DOING,
+                ["신규 입사자 인터뷰 내용 목차에 반영", "가이드 스크린샷 최신 화면으로 교체"],
+            ),
+            CriterionSpec("신규 입사자 3명 검토 완료", TODO),
+        ],
+    )
+    add_criteria(
+        session,
+        design,
+        [
+            CriterionSpec(
+                "컴포넌트 목록과 이름 규칙 정리",
+                DOING,
+                ["버튼 컴포넌트 variant 정리", "색상 토큰 이름 규칙 초안 작성"],
+            ),
+            CriterionSpec("공통 컴포넌트 20개 문서화", TODO),
+        ],
+    )
     session.commit()
 
 

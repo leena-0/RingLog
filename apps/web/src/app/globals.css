@@ -1,127 +1,26 @@
 @import "tailwindcss";
 
-/* RingLog 디자인 토큰: 파스텔 + 둥근 + 통통한 '캔디' 버튼 */
-@theme {
-  --color-ink: #4a3651;
-  --color-ink-soft: #75607e;
-  --color-cream: #fff8ef;
-  --color-paper: #ffffff;
-  --color-line: #f0e3d6;
-
-  --color-pink: #ff9ebb;
-  --color-pink-deep: #e0638b;
-  --color-pink-soft: #ffe3ec;
-  --color-mint: #9be3c8;
-  --color-mint-deep: #4fae8a;
-  --color-mint-soft: #e2f7ee;
-  --color-lemon: #ffe28a;
-  --color-lemon-deep: #e2ad37;
-  --color-lemon-soft: #fff6d6;
-  --color-lavender: #cfc2ff;
-  --color-lavender-soft: #efeaff;
-  --color-sky: #bfe6ff;
-  --color-sky-soft: #e8f6ff;
-  --color-peach: #ffc9a9;
-  --color-wood: #edcf9f;
-  --color-bark: #9a6a40;
-
-  --font-display: "Jua", "Gowun Dodum", system-ui, sans-serif;
-  --font-body: "Gowun Dodum", "Apple SD Gothic Neo", system-ui, sans-serif;
-
-  --radius-blob: 28px;
-  --shadow-soft: 0 6px 20px -8px rgb(74 54 81 / 0.25);
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
 }
 
-html {
-  -webkit-tap-highlight-color: transparent;
-  background: var(--color-cream);
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
 }
 
 body {
-  margin: 0;
-  font-family: var(--font-body);
-  color: var(--color-ink);
-  background: linear-gradient(180deg, #d9efff 0%, #fdf1f7 38%, var(--color-cream) 70%);
-  background-attachment: fixed;
-  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
 }
-
-/* 누르면 쏙 들어가는 캔디 버튼 */
-.candy {
-  font-family: var(--font-display);
-  border-radius: 999px;
-  min-height: 48px;
-  padding: 0 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 17px;
-  color: var(--color-ink);
-  background: var(--color-pink);
-  box-shadow: 0 4px 0 var(--color-pink-deep);
-  transition: transform 80ms ease, box-shadow 80ms ease;
-}
-.candy:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--color-pink-deep);
-}
-.candy:disabled {
-  opacity: 0.5;
-}
-.candy-mint {
-  background: var(--color-mint);
-  box-shadow: 0 4px 0 var(--color-mint-deep);
-}
-.candy-mint:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--color-mint-deep);
-}
-.candy-lemon {
-  background: var(--color-lemon);
-  box-shadow: 0 4px 0 var(--color-lemon-deep);
-}
-.candy-lemon:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--color-lemon-deep);
-}
-.candy-white {
-  background: var(--color-paper);
-  box-shadow: 0 4px 0 var(--color-line);
-}
-.candy-white:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--color-line);
-}
-
-/* 마을 애니메이션 */
-@keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
-}
-@keyframes swing {
-  0%, 100% { transform: rotate(-6deg); }
-  50% { transform: rotate(6deg); }
-}
-@keyframes twinkle {
-  0%, 100% { opacity: 0.2; transform: scale(0.8); }
-  50% { opacity: 1; transform: scale(1.1); }
-}
-@keyframes drift {
-  from { transform: translateX(-8px); }
-  to { transform: translateX(8px); }
-}
-@keyframes pop {
-  0% { transform: scale(0.6); opacity: 0; }
-  70% { transform: scale(1.08); opacity: 1; }
-  100% { transform: scale(1); }
-}
-.anim-bob { animation: bob 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom; }
-.anim-swing { animation: swing 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: top center; }
-.anim-twinkle { animation: twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-.anim-drift { animation: drift 6s ease-in-out infinite alternate; }
-.anim-pop { animation: pop 420ms ease-out both; }
-
-@media (prefers-reduced-motion: reduce) {
-  .anim-bob, .anim-swing, .anim-twinkle, .anim-drift, .anim-pop { animation: none; }
-}
-
-.pb-safe { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-.pt-safe { padding-top: max(12px, env(safe-area-inset-top)); }

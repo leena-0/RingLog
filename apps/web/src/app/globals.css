@@ -25,8 +25,8 @@
   --color-wood: #edcf9f;
   --color-bark: #9a6a40;
 
-  --font-display: "Jua", "Gowun Dodum", system-ui, sans-serif;
-  --font-body: "Gowun Dodum", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-display: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-body: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
 
   --radius-blob: 28px;
   --shadow-soft: 0 6px 20px -8px rgb(74 54 81 / 0.25);
@@ -119,8 +119,68 @@ body {
 .anim-drift { animation: drift 6s ease-in-out infinite alternate; }
 .anim-pop { animation: pop 420ms ease-out both; }
 
+@keyframes tooltip-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.map-tooltip { animation: tooltip-in 120ms ease-out both; }
+
+.painted-goal, .painted-mailbox, .painted-flower-hit { cursor: pointer; }
+.painted-goal:focus-visible, .painted-mailbox:focus-visible { outline: 2px solid #6f9469; outline-offset: 4px; }
+.painted-village { overflow: visible; }
+.painted-flower { transform-origin: bottom center; transform-box: fill-box; animation: flower-breeze 4s ease-in-out infinite; }
+.painted-worker { animation: worker-work 2.8s ease-in-out infinite; }
+.painted-crane .crane-turntable { transform-origin: 0 0; }
+.painted-crane.is-active .crane-turntable { animation: crane-turn 7s ease-in-out infinite; }
+.painted-crane.is-active .crane-hoist { animation: crane-lift 4s ease-in-out infinite; }
+/* 기준점(기둥 밑)은 style로 지정 */
+.mailbox-unread { transform-box: view-box; animation: mail-arrival 5s ease-in-out infinite; }
+.mailbox-hover { transform-box: view-box; }
+.painted-mailbox:hover .mailbox-hover, .painted-mailbox:focus-visible .mailbox-hover { animation: mailbox-shake 600ms cubic-bezier(.215,.61,.355,1); }
+@keyframes mailbox-shake { 0% { transform: none; } 20% { transform: rotate(-7deg) scale(1.03, .96); } 45% { transform: rotate(6deg) translateY(-4px); } 70% { transform: rotate(-3deg); } 100% { transform: none; } }
+.painted-clouds { animation: cloud-drift 12s ease-in-out infinite alternate; }
+@keyframes flower-breeze { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+@keyframes worker-work { 0%,100% { transform: translateY(0) rotate(0); } 40% { transform: translateY(-2px) rotate(-2deg); } 65% { transform: rotate(2deg); } }
+@keyframes crane-turn { 0%,100% { transform: skewX(-4deg) scaleX(.94); } 50% { transform: skewX(3deg) scaleX(1); } }
+@keyframes crane-lift { 0%,100% { transform: translateY(0); } 50% { transform: translateY(22px); } }
+@keyframes mail-arrival { 0%,80%,100% { transform: rotate(0); } 85% { transform: rotate(-4deg); } 90% { transform: rotate(4deg); } 95% { transform: rotate(-2deg); } }
+@keyframes cloud-drift { to { transform: translateX(20px); } }
+
+/* Fold text: 글자마다 위쪽 경첩으로 접혀 있다가 차례로 펼쳐짐 */
+.fold-text { display: inline-block; perspective: 700px; }
+.fold-text-word { display: inline-block; white-space: nowrap; }
+.fold-text-char { display: inline-block; transform-origin: 50% 0%; backface-visibility: hidden; }
+.fold-text-char.is-playing { animation: fold-unfold 650ms cubic-bezier(.215,.61,.355,1) both; }
+@keyframes fold-unfold {
+  from { opacity: 0; transform: rotateX(-92deg); filter: brightness(.75); }
+  to { opacity: 1; transform: rotateX(0); filter: none; }
+}
+@keyframes fold-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* 마을 위 HTML 레이어 (건물 이름표, 꽃 카드). 크기는 마을 폭(cqw)에 맞춰 함께 줄고 커진다 */
+.village-stage { container-type: inline-size; position: relative; }
+.village-fit { container-type: size; display: flex; align-items: flex-start; justify-content: center; }
+.goal-label { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; cursor: pointer; pointer-events: auto; background: none; border: 0; padding: 0 .4em; color: #3f3a2c; line-height: 1.15; text-shadow: 0 0 .25em #fffdf4, 0 0 .5em #fffdf4, 0 1px 0 #fffdf4; }
+.goal-label-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -.01em; font-size: max(9px, 1.75cqw); }
+.goal-label-meta { font-size: max(7px, .9cqw); font-weight: 600; color: #6c6650; margin-top: .25em; }
+.ring-label { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; padding: .15em .5em; cursor: pointer; white-space: nowrap; font-size: max(8px, 1.5cqw); font-weight: 700; color: #77522e; text-shadow: 0 0 2px #ffe9c1, 0 0 2px #ffe9c1, 0 1px 0 #ffe9c1; }
+.ring-label:focus-visible { outline: 2px solid #6f9469; outline-offset: 2px; border-radius: 8px; }
+/* 건물·꽃: 마우스를 올린 그것만 통통 */
+.goal-body, .flower-hop { transform-box: view-box; } /* 기준점(밑동)은 요소마다 style로 지정 */
+.painted-goal:hover .goal-body, .painted-goal:focus-visible .goal-body { animation: building-boing 650ms cubic-bezier(.215,.61,.355,1); }
+.painted-flower-hit:hover .flower-hop, .painted-flower-hit:focus-visible .flower-hop { animation: flower-hop 600ms cubic-bezier(.215,.61,.355,1); }
+@keyframes building-boing { 0% { transform: scale(1, 1); } 22% { transform: scale(1.05, .9); } 50% { transform: scale(.97, 1.06); } 75% { transform: scale(1.01, .99); } 100% { transform: scale(1, 1); } }
+@keyframes flower-hop { 0% { transform: none; } 20% { transform: scale(1.15, .75); } 45% { transform: translateY(-7px) scale(.92, 1.15) rotate(-6deg); } 70% { transform: translateY(0) scale(1.05, .95) rotate(4deg); } 100% { transform: none; } }
+.goal-label:focus-visible { outline: 2px solid #6f9469; outline-offset: 2px; border-radius: 8px; }
+.flower-card { position: absolute; translate: -50% calc(-100% - 10px); width: max-content; max-width: min(260px, 60cqw); background: #fffaf0; border: 1px solid #d8c4a2; border-radius: 14px; padding: 10px 14px; box-shadow: 0 8px 24px rgb(80 60 30 / .18); font-size: 13px; color: #4b5141; animation: tooltip-in 140ms ease-out both; z-index: 5; }
+.flower-card::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; background: #fffaf0; border-right: 1px solid #d8c4a2; border-bottom: 1px solid #d8c4a2; transform: translateX(-50%) rotate(45deg); }
+
 @media (prefers-reduced-motion: reduce) {
-  .anim-bob, .anim-swing, .anim-twinkle, .anim-drift, .anim-pop { animation: none; }
+  .fold-text-char.is-playing { animation: fold-fade 220ms ease-out both; animation-delay: 0s !important; }
+  .painted-goal:hover .goal-body, .painted-flower-hit:hover .flower-hop, .painted-mailbox:hover .mailbox-hover { animation: none; }
+  .flower-card { animation: none; }
+  .anim-bob, .anim-swing, .anim-twinkle, .anim-drift, .anim-pop, .map-tooltip { animation: none; }
+  .painted-flower, .painted-worker, .painted-crane.is-active .crane-turntable, .painted-crane.is-active .crane-hoist, .mailbox-unread, .painted-clouds { animation: none; }
 }
 
 .pb-safe { padding-bottom: max(12px, env(safe-area-inset-bottom)); }

@@ -8,6 +8,31 @@ class GoalStatus(StrEnum):
     COMPLETED = "completed"
 
 
+class KpiRole(StrEnum):
+    """목표에 연결한 KPI의 역할. 목표를 등록할 때 KPI마다 고른다."""
+
+    MEASURED = "measured"  # 측정 대상: 이 KPI 값으로 목표 진척을 본다
+    CONTRIBUTION = "contribution"  # 기여 대상: 영향을 주지만 진척을 재지는 않는다
+
+
+class GoalKind(StrEnum):
+    """목표 종류. 저장하지 않고 KPI 연결의 역할로 정해진다. (Goal.kind)"""
+
+    QUANTITATIVE = "quantitative"  # 정량: 측정 대상 KPI가 있다. KPI 측정값으로 진척을 본다.
+    QUALITATIVE = "qualitative"  # 정성: 모두 기여 대상. 업무일지·산출물·완료 기준으로 본다.
+
+
+class KpiDirection(StrEnum):
+    INCREASE = "increase"  # 높을수록 좋음 (DAU, 매출)
+    DECREASE = "decrease"  # 낮을수록 좋음 (이탈률, 실패율)
+
+
+class CriterionStatus(StrEnum):
+    TODO = "todo"
+    IN_PROGRESS = "in_progress"
+    DONE = "done"
+
+
 class ItemType(StrEnum):
     """일지 항목 유형. 작업일로 세는 것은 DONE뿐이다."""
 

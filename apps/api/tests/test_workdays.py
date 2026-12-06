@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.seed import seed
 from app.services.workdays import buildings
+from tests.factories import kpi_links
 
 DAY = date(2026, 12, 1)
 
@@ -42,6 +43,7 @@ def world(session: Session) -> dict:
             created_by_id=members[0].id,
             is_shared=len(members) > 1,
             members=[GoalMember(user_id=u.id) for u in members],
+            kpi_links=kpi_links(session, quarter),
         )
         session.add(g)
         session.flush()

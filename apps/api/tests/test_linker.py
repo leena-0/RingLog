@@ -29,6 +29,7 @@ from app.services.linker import (
 from app.services.llm import LLMError
 from app.services.workdays import work_days_query
 from app.slack.bot import handle_event, make_linker
+from tests.factories import kpi_links
 
 DAY = date(2026, 12, 4)
 
@@ -60,6 +61,7 @@ def world(session: Session) -> dict:
             created_by_id=members[0].id,
             is_shared=len(members) > 1,
             members=[GoalMember(user_id=u.id) for u in members],
+            kpi_links=kpi_links(session, quarter),
             **kw,
         )
         session.add(g)

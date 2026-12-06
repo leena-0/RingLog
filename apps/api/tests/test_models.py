@@ -1,13 +1,14 @@
 from datetime import date
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.db import Base
+from app.core.db import Base, make_engine
 from app.models import (
     Goal,
     GoalLink,
@@ -20,6 +21,8 @@ from app.models import (
     User,
 )
 from app.seed import seed
+from tests.conftest import alembic_config
+from tests.factories import kpi_links
 
 
 def test_migration_matches_models(engine) -> None:
@@ -29,6 +32,24 @@ def test_migration_matches_models(engine) -> None:
     assert diff == []
 
 
+def test_migration_keeps_existing_data(db_url: str) -> None:
+    """데이터가 있는 DB도 마이그레이션된다. (users를 다시 만들 때 외래 키에 막히지 않는다)"""
+    cfg = alembic_config(db_url)
+    command.upgrade(cfg, "d9a598564680")  # 부서·KPI 추가 전
+    eng = make_engine(db_url)
+    with eng.begin() as conn:
+        conn.exec_driver_sql("INSERT INTO users (id, name) VALUES (1, '나')")
+        conn.exec_driver_sql(
+            "INSERT INTO journals (user_id, raw_text, work_date) VALUES (1, 'x', '2026-12-01')"
+        )
+    command.upgrade(cfg, "head")
+    with eng.connect() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM journals").scalar() == 1
+        assert conn.exec_driver_sql("SELECT department_id FROM users").scalar() is None
+    command.downgrade(cfg, "d9a598564680")
+    eng.dispose()
+
+
 def _journal_with_item(session: Session) -> tuple[Goal, JournalItem]:
     user = User(name="테스트")
     quarter = Quarter(
@@ -36,7 +57,12 @@ def _journal_with_item(session: Session) -> tuple[Goal, JournalItem]:
     )
     session.add_all([user, quarter])
     session.flush()
-    goal = Goal(quarter_id=quarter.id, title="목표", created_by_id=user.id)
+    goal = Goal(
+        quarter_id=quarter.id,
+        title="목표",
+        created_by_id=user.id,
+        kpi_links=kpi_links(session, quarter),
+    )
     journal = Journal(user_id=user.id, raw_text="- 작업", work_date=date(2026, 12, 1))
     item = JournalItem(seq=0, text="작업", start_offset=2, end_offset=4, item_type=ItemType.DONE)
     journal.items.append(item)

@@ -32,6 +32,12 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     connectable = make_engine(db_url)
     with connectable.connect() as connection:
+        if is_sqlite:
+            # batch 마이그레이션은 테이블을 새로 만들고 옛 테이블을 지운다. 외래 키 검사가 켜져
+            # 있으면 다른 테이블이 가리키는 테이블(users 등)을 지울 수 없어서, 마이그레이션
+            # 동안만 끄고 끝난 뒤 깨진 참조가 없는지 확인한다. (트랜잭션 밖에서만 바뀐다)
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
@@ -39,6 +45,10 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+        if is_sqlite:
+            broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+            if broken:
+                raise RuntimeError(f"마이그레이션 후 깨진 외래 키가 있습니다: {broken[:5]}")
 
 
 if context.is_offline_mode():

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.db import get_db
-from app.models import Goal, GoalKind, GoalKpi, Kpi, KpiDirection
+from app.models import Goal, GoalKpi, Kpi, KpiDirection, KpiRole
 from app.services.kpis import KpiProgress, progress
 
 router = APIRouter(prefix="/kpis", tags=["kpis"])
@@ -65,7 +65,7 @@ class MeasurementOut(BaseModel):
 class LinkedGoalOut(BaseModel):
     id: int
     title: str
-    kind: GoalKind
+    role: KpiRole  # 이 목표에서 이 KPI의 역할
     hypothesis: str | None
 
 
@@ -98,7 +98,7 @@ def get_kpi(kpi_id: int, db: DB) -> KpiDetailOut:
     if kpi is None:
         raise HTTPException(status_code=404, detail="KPI를 찾을 수 없습니다.")
     links = db.execute(
-        select(Goal, GoalKpi.hypothesis)
+        select(Goal, GoalKpi.role, GoalKpi.hypothesis)
         .join(GoalKpi, GoalKpi.goal_id == Goal.id)
         .where(GoalKpi.kpi_id == kpi_id)
         .order_by(Goal.id)
@@ -108,5 +108,5 @@ def get_kpi(kpi_id: int, db: DB) -> KpiDetailOut:
         measurements=[
             MeasurementOut(measured_on=m.measured_on, value=m.value) for m in kpi.measurements
         ],
-        goals=[LinkedGoalOut(id=g.id, title=g.title, kind=g.kind, hypothesis=h) for g, h in links],
+        goals=[LinkedGoalOut(id=g.id, title=g.title, role=r, hypothesis=h) for g, r, h in links],
     )

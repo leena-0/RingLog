@@ -5,6 +5,7 @@ from app.models.enums import (
     GoalStatus,
     ItemType,
     KpiDirection,
+    KpiRole,
     LinkSource,
     LinkStatus,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "Kpi",
     "KpiDirection",
     "KpiMeasurement",
+    "KpiRole",
     "LinkSource",
     "LinkStatus",
     "Quarter",

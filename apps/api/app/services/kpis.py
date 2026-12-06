@@ -5,7 +5,7 @@
   방향(높을수록/낮을수록 좋음)이 분모 부호에 들어 있어서 두 방향 모두 같은 식이다.
   0 미만(뒷걸음)이나 1 초과(초과 달성)도 그대로 둔다.
 - 기간 변화량: 기간 끝 값 - 기간 직전 값. 방향에 맞게 움직였으면 개선.
-- 정성 목표에 연결된 KPI는 기여 대상이라 목표 진척으로 계산하지 않는다.
+- 기여 대상으로 연결된 KPI는 목표 진척으로 계산하지 않는다. (정성 목표는 수치화하지 않는다)
 """
 
 import math
@@ -13,18 +13,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 
-from app.models import Goal, GoalKind, Kpi, KpiDirection
+from app.models import Goal, Kpi, KpiDirection, KpiRole
 
 
 class Trend(StrEnum):
     IMPROVED = "improved"
     WORSENED = "worsened"
     FLAT = "flat"
-
-
-class KpiRole(StrEnum):
-    MEASURED = "measured"  # 정량 목표: 이 KPI 값으로 진척을 본다
-    CONTRIBUTION = "contribution"  # 정성 목표: 기여 대상으로만 표시한다
 
 
 def value_at(kpi: Kpi, day: date | None = None) -> tuple[float, date | None]:
@@ -98,14 +93,13 @@ class GoalKpiView:
 
 
 def goal_kpis(goal: Goal, as_of: date | None = None) -> list[GoalKpiView]:
-    """목표에 연결된 KPI. 정량 목표만 KPI 진척을 계산한다."""
-    measured = goal.kind == GoalKind.QUANTITATIVE
+    """목표에 연결된 KPI. 측정 대상 KPI만 진척을 계산한다."""
     return [
         GoalKpiView(
             kpi=link.kpi,
-            role=KpiRole.MEASURED if measured else KpiRole.CONTRIBUTION,
+            role=link.role,
             hypothesis=link.hypothesis,
-            progress=progress(link.kpi, as_of) if measured else None,
+            progress=progress(link.kpi, as_of) if link.role == KpiRole.MEASURED else None,
         )
         for link in goal.kpi_links
     ]

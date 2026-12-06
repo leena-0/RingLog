@@ -27,16 +27,18 @@ from app.models import (
     Kpi,
     KpiDirection,
     KpiMeasurement,
+    KpiRole,
     LinkSource,
     LinkStatus,
     Quarter,
     User,
 )
 from app.seed import seed
-from app.services.kpis import KpiRole, Trend, change, goal_kpis, progress
+from app.services.kpis import Trend, change, goal_kpis, progress
 from tests.factories import make_kpi
 
 INC, DEC = KpiDirection.INCREASE, KpiDirection.DECREASE
+MEASURED, CONTRIB = KpiRole.MEASURED, KpiRole.CONTRIBUTION
 
 
 @pytest.fixture
@@ -60,14 +62,13 @@ def measure(session: Session, kpi: Kpi, *points: tuple[date, float]) -> None:
     session.refresh(kpi)
 
 
-def make_goal(session: Session, w: dict, kind: GoalKind, *kpis: Kpi, quarter=None) -> Goal:
+def make_goal(session: Session, w: dict, *links: tuple[Kpi, KpiRole], quarter=None) -> Goal:
     goal = Goal(
         quarter_id=(quarter or w["q4"]).id,
         title="목표",
-        kind=kind,
         created_by_id=w["me"].id,
         members=[GoalMember(user_id=w["me"].id)],
-        kpi_links=[GoalKpi(kpi_id=k.id, hypothesis="가설") for k in kpis],
+        kpi_links=[GoalKpi(kpi_id=k.id, role=r, hypothesis="가설") for k, r in links],
     )
     session.add(goal)
     session.commit()
@@ -138,15 +139,30 @@ def test_target_must_match_direction(session: Session, world: dict) -> None:
         make_kpi(session, world["q4"], "잘못된 KPI", direction=DEC, baseline=10, target=20)
 
 
-def test_goal_kpis_measure_only_quantitative(session: Session, world: dict) -> None:
-    measure(session, world["fail"], (date(2026, 11, 2), 0.85))
-    quant = make_goal(session, world, GoalKind.QUANTITATIVE, world["fail"])
-    qual = make_goal(session, world, GoalKind.QUALITATIVE, world["dau"])
+class TestRole:
+    def test_kind_follows_roles(self, session: Session, world: dict) -> None:
+        quant = make_goal(session, world, (world["fail"], MEASURED))
+        qual = make_goal(session, world, (world["dau"], CONTRIB))
+        mixed = make_goal(session, world, (world["fail"], MEASURED), (world["dau"], CONTRIB))
+        assert quant.kind == GoalKind.QUANTITATIVE
+        assert qual.kind == GoalKind.QUALITATIVE
+        assert mixed.kind == GoalKind.QUANTITATIVE  # 측정 대상이 하나라도 있으면 정량
 
-    [v] = goal_kpis(quant)
-    assert v.role == KpiRole.MEASURED and v.progress.achievement == pytest.approx(0.5)
-    [v] = goal_kpis(qual)
-    assert (v.role, v.progress, v.hypothesis) == (KpiRole.CONTRIBUTION, None, "가설")
+    def test_kind_changes_with_role(self, session: Session, world: dict) -> None:
+        goal = make_goal(session, world, (world["dau"], CONTRIB))
+        goal.kpi_links[0].role = MEASURED
+        session.commit()
+        assert goal.kind == GoalKind.QUANTITATIVE
+
+    def test_only_measured_kpis_have_progress(self, session: Session, world: dict) -> None:
+        measure(session, world["fail"], (date(2026, 11, 2), 0.85))
+        measure(session, world["dau"], (date(2026, 11, 2), 150))
+        goal = make_goal(session, world, (world["fail"], MEASURED), (world["dau"], CONTRIB))
+        views = {v.kpi.name: v for v in goal_kpis(goal)}
+        assert views["결제 실패율"].role == MEASURED
+        assert views["결제 실패율"].progress.achievement == pytest.approx(0.5)
+        assert (views["DAU"].role, views["DAU"].progress) == (CONTRIB, None)
+        assert views["DAU"].hypothesis == "가설"
 
 
 # ---------- 목표는 KPI를 1개 이상 연결 ----------
@@ -155,14 +171,14 @@ def test_goal_kpis_measure_only_quantitative(session: Session, world: dict) -> N
 class TestGoalNeedsKpi:
     def test_new_goal_without_kpi(self, session: Session, world: dict) -> None:
         with pytest.raises(GoalValidationError, match="연결된 KPI가 없습니다"):
-            make_goal(session, world, GoalKind.QUALITATIVE)
+            make_goal(session, world)
 
     def test_kpi_from_other_quarter(self, session: Session, world: dict) -> None:
         with pytest.raises(GoalValidationError, match="분기가 다릅니다"):
-            make_goal(session, world, GoalKind.QUALITATIVE, world["dau"], quarter=world["q3"])
+            make_goal(session, world, (world["dau"], CONTRIB), quarter=world["q3"])
 
     def test_removing_last_kpi(self, session: Session, world: dict) -> None:
-        goal = make_goal(session, world, GoalKind.QUALITATIVE, world["dau"], world["fail"])
+        goal = make_goal(session, world, (world["dau"], CONTRIB), (world["fail"], CONTRIB))
         goal.kpi_links.pop()
         session.commit()  # 하나 남아 있으면 괜찮다
         goal.kpi_links.clear()
@@ -170,22 +186,21 @@ class TestGoalNeedsKpi:
             session.commit()
 
     def test_deleting_last_link_directly(self, session: Session, world: dict) -> None:
-        goal = make_goal(session, world, GoalKind.QUALITATIVE, world["dau"])
+        goal = make_goal(session, world, (world["dau"], CONTRIB))
         session.delete(session.get(GoalKpi, (goal.id, world["dau"].id)))
         with pytest.raises(GoalValidationError):
             session.commit()
 
     def test_deleting_goal_is_fine(self, session: Session, world: dict) -> None:
-        goal = make_goal(session, world, GoalKind.QUALITATIVE, world["dau"])
+        goal = make_goal(session, world, (world["dau"], CONTRIB))
         session.delete(goal)
         session.commit()
 
     def test_legacy_goal_can_still_change(self, session: Session, world: dict) -> None:
         """마이그레이션 전부터 있던 KPI 없는 목표도 상태 변경은 된다."""
         session.connection().exec_driver_sql(
-            "INSERT INTO goals (quarter_id, title, kind, is_shared, status, created_by_id)"
-            f" VALUES ({world['q4'].id}, '예전 목표', 'qualitative', 0, 'in_progress',"
-            f" {world['me'].id})"
+            "INSERT INTO goals (quarter_id, title, is_shared, status, created_by_id)"
+            f" VALUES ({world['q4'].id}, '예전 목표', 0, 'in_progress', {world['me'].id})"
         )
         goal = session.scalar(select(Goal).where(Goal.title == "예전 목표"))
         goal.status = GoalStatus.COMPLETED
@@ -229,18 +244,18 @@ class TestApi:
 
     def test_detail(self, client: TestClient, session: Session, world: dict) -> None:
         measure(session, world["dau"], (date(2026, 10, 5), 120), (date(2026, 11, 2), 150))
-        goal = make_goal(session, world, GoalKind.QUALITATIVE, world["dau"])
+        goal = make_goal(session, world, (world["dau"], CONTRIB))
         body = client.get(f"/kpis/{world['dau'].id}").json()
         assert [m["value"] for m in body["measurements"]] == [120, 150]
         assert body["goals"] == [
-            {"id": goal.id, "title": "목표", "kind": "qualitative", "hypothesis": "가설"}
+            {"id": goal.id, "title": "목표", "role": "contribution", "hypothesis": "가설"}
         ]
         assert client.get("/kpis/9999").status_code == 404
 
     def test_goal_response(self, client: TestClient, session: Session, world: dict) -> None:
         measure(session, world["fail"], (date(2026, 11, 2), 0.85))
-        quant = make_goal(session, world, GoalKind.QUANTITATIVE, world["fail"])
-        qual = make_goal(session, world, GoalKind.QUALITATIVE, world["dau"])
+        quant = make_goal(session, world, (world["fail"], MEASURED))
+        qual = make_goal(session, world, (world["dau"], CONTRIB))
         journal = Journal(
             user_id=world["me"].id, raw_text="가이드 1장 작성", work_date=date(2026, 11, 3)
         )
@@ -303,12 +318,21 @@ class TestSeed:
         assert all(u.department_id for u in self.s.scalars(select(User)))
 
     def test_quantitative_goals_have_measured_progress(self) -> None:
-        quant = self.s.scalars(select(Goal).where(Goal.kind == GoalKind.QUANTITATIVE)).all()
-        assert quant
+        goals = self.s.scalars(select(Goal)).all()
+        quant = [g for g in goals if g.kind == GoalKind.QUANTITATIVE]
+        assert {g.title for g in quant} == {"결제 모듈 안정화", "고객 문의 자동 분류"}
         for goal in quant:
             for v in goal_kpis(goal):
-                assert v.progress.measured_on is not None
-                assert 0 < v.progress.achievement < 1  # 진행 중
+                if v.role == MEASURED:
+                    assert v.progress.measured_on is not None
+                    assert 0 < v.progress.achievement < 1  # 진행 중
+                else:
+                    assert v.progress is None
+
+    def test_measured_and_contribution_mixed(self) -> None:
+        payment = self.s.scalar(select(Goal).where(Goal.title == "결제 모듈 안정화"))
+        roles = {link.kpi.name: link.role for link in payment.kpi_links}
+        assert roles == {"결제 실패율": MEASURED, "월매출": CONTRIB}
 
     def test_criteria_evidence_is_linked_to_goal(self) -> None:
         criteria = self.s.scalars(select(GoalCriterion)).all()

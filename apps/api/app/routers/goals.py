@@ -18,9 +18,10 @@ from app.models import (
     JournalItem,
     Kpi,
     KpiDirection,
+    KpiRole,
 )
 from app.routers.kpis import KpiProgressOut
-from app.services.kpis import GoalKpiView, KpiRole, goal_kpis
+from app.services.kpis import GoalKpiView, goal_kpis
 from app.services.workdays import Building, buildings
 
 router = APIRouter(prefix="/goals", tags=["goals"])
@@ -39,9 +40,9 @@ class GoalKpiOut(BaseModel):
     name: str
     unit: str
     direction: KpiDirection
-    role: KpiRole  # measured: 정량 목표의 측정 대상 / contribution: 정성 목표의 기여 대상
+    role: KpiRole  # measured: 이 KPI로 진척을 잰다 / contribution: 기여 대상
     hypothesis: str | None
-    progress: KpiProgressOut | None  # 기여 대상이면 null (정성 목표는 수치화하지 않는다)
+    progress: KpiProgressOut | None  # 기여 대상이면 null
 
     @classmethod
     def of(cls, v: GoalKpiView) -> "GoalKpiOut":
@@ -99,7 +100,7 @@ class BuildingOut(BaseModel):
     id: int
     title: str
     quarter_id: int
-    kind: GoalKind
+    kind: GoalKind  # 측정 대상 KPI가 있으면 quantitative
     is_shared: bool
     status: GoalStatus
     completed_at: datetime | None

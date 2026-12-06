@@ -8,11 +8,18 @@ class GoalStatus(StrEnum):
     COMPLETED = "completed"
 
 
-class GoalKind(StrEnum):
-    """목표 종류. 진척을 무엇으로 판단하는지가 다르다."""
+class KpiRole(StrEnum):
+    """목표에 연결한 KPI의 역할. 목표를 등록할 때 KPI마다 고른다."""
 
-    QUANTITATIVE = "quantitative"  # 정량: 연결 KPI의 실제 측정값
-    QUALITATIVE = "qualitative"  # 정성: 업무일지·산출물·완료 기준. 수치화하지 않는다.
+    MEASURED = "measured"  # 측정 대상: 이 KPI 값으로 목표 진척을 본다
+    CONTRIBUTION = "contribution"  # 기여 대상: 영향을 주지만 진척을 재지는 않는다
+
+
+class GoalKind(StrEnum):
+    """목표 종류. 저장하지 않고 KPI 연결의 역할로 정해진다. (Goal.kind)"""
+
+    QUANTITATIVE = "quantitative"  # 정량: 측정 대상 KPI가 있다. KPI 측정값으로 진척을 본다.
+    QUALITATIVE = "qualitative"  # 정성: 모두 기여 대상. 업무일지·산출물·완료 기준으로 본다.
 
 
 class KpiDirection(StrEnum):

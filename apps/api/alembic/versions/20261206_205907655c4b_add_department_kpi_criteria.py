@@ -131,6 +131,11 @@ def upgrade() -> None:
         "goal_kpis",
         sa.Column("goal_id", sa.Integer(), nullable=False),
         sa.Column("kpi_id", sa.Integer(), nullable=False),
+        sa.Column(
+            "role",
+            sa.Enum("measured", "contribution", name="kpirole", native_enum=False, length=20),
+            nullable=False,
+        ),
         sa.Column("hypothesis", sa.Text(), nullable=True),
         sa.ForeignKeyConstraint(
             ["goal_id"], ["goals.id"], name=op.f("fk_goal_kpis_goal_id_goals"), ondelete="CASCADE"
@@ -168,19 +173,8 @@ def upgrade() -> None:
             unique=False,
         )
 
-    # 이미 있는 목표는 정성 목표가 되고 KPI 연결이 없다. KPI 연결은 새로 만들거나
+    # 이미 있는 목표는 KPI 연결이 없다. KPI 연결은 목표를 새로 만들거나
     # KPI 연결을 바꿀 때 검사한다. (app/models/goal.py)
-    with op.batch_alter_table("goals", schema=None) as batch_op:
-        batch_op.add_column(
-            sa.Column(
-                "kind",
-                sa.Enum(
-                    "quantitative", "qualitative", name="goalkind", native_enum=False, length=20
-                ),
-                server_default="qualitative",
-                nullable=False,
-            )
-        )
 
     with op.batch_alter_table("users", schema=None) as batch_op:
         batch_op.add_column(sa.Column("department_id", sa.Integer(), nullable=True))
@@ -204,9 +198,6 @@ def downgrade() -> None:
         )
         batch_op.drop_index(batch_op.f("ix_users_department_id"))
         batch_op.drop_column("department_id")
-
-    with op.batch_alter_table("goals", schema=None) as batch_op:
-        batch_op.drop_column("kind")
 
     with op.batch_alter_table("goal_criterion_evidence", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_goal_criterion_evidence_journal_item_id"))

@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import GoalKpi, Kpi, KpiDirection, Quarter
+from app.models import GoalKpi, Kpi, KpiDirection, KpiRole, Quarter
 
 
 def make_kpi(
@@ -30,6 +30,7 @@ def make_kpi(
 
 
 def kpi_links(session: Session, quarter: Quarter) -> list[GoalKpi]:
-    """그 분기의 KPI 하나에 연결. 분기마다 KPI를 한 번만 만든다."""
+    """그 분기의 KPI 하나에 기여 대상으로 연결. 분기마다 KPI를 한 번만 만든다."""
     kpi = session.scalar(select(Kpi).where(Kpi.quarter_id == quarter.id, Kpi.name == "DAU"))
-    return [GoalKpi(kpi_id=(kpi or make_kpi(session, quarter)).id)]
+    kpi = kpi or make_kpi(session, quarter)
+    return [GoalKpi(kpi_id=kpi.id, role=KpiRole.CONTRIBUTION)]

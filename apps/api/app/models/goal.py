@@ -15,7 +15,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 from sqlalchemy.orm.attributes import get_history
 
 from app.core.db import Base
-from app.models.enums import CriterionStatus, GoalKind, GoalStatus, db_enum
+from app.models.enums import CriterionStatus, GoalKind, GoalStatus, KpiRole, db_enum
 from app.models.kpi import Kpi
 
 if TYPE_CHECKING:
@@ -37,7 +37,8 @@ class Goal(Base):
     """개인 또는 공동 목표. 목표 하나가 건물 하나이고, 건물 이름 = 목표 이름.
 
     모든 목표는 같은 분기의 KPI를 1개 이상 연결해야 한다. (check_goal_kpis)
-    정량 목표는 연결 KPI의 측정값으로, 정성 목표는 업무일지·산출물·완료 기준으로 진척을 본다.
+    측정 대상 KPI가 있으면 정량 목표(KPI 측정값으로 진척), 모두 기여 대상이면 정성 목표
+    (업무일지·산출물·완료 기준으로 진척)다.
     """
 
     __tablename__ = "goals"
@@ -46,9 +47,6 @@ class Goal(Base):
     quarter_id: Mapped[int] = mapped_column(ForeignKey("quarters.id"), index=True)
     company_goal_id: Mapped[int | None] = mapped_column(ForeignKey("company_goals.id"), index=True)
     title: Mapped[str] = mapped_column(String(200))
-    kind: Mapped[GoalKind] = mapped_column(
-        db_enum(GoalKind), default=GoalKind.QUALITATIVE, server_default=GoalKind.QUALITATIVE.value
-    )
     done_criteria: Mapped[str | None] = mapped_column(Text)  # 완료 기준 요약
     is_shared: Mapped[bool] = mapped_column(default=False)  # 공동 목표 여부
     status: Mapped[GoalStatus] = mapped_column(db_enum(GoalStatus), default=GoalStatus.IN_PROGRESS)
@@ -66,6 +64,13 @@ class Goal(Base):
         back_populates="goal", cascade="all, delete-orphan", order_by="GoalCriterion.seq"
     )
 
+    @property
+    def kind(self) -> GoalKind:
+        """KPI 연결의 역할로 정한다. 따로 저장하지 않아서 연결과 어긋날 일이 없다."""
+        if any(link.role == KpiRole.MEASURED for link in self.kpi_links):
+            return GoalKind.QUANTITATIVE
+        return GoalKind.QUALITATIVE
+
 
 class GoalMember(Base):
     """목표 참여자. 개인 목표는 1명, 공동 목표는 여러 명. 인부 캐릭터 수 = 참여자 수."""
@@ -79,7 +84,10 @@ class GoalMember(Base):
 
 
 class GoalKpi(Base):
-    """목표와 상위 KPI의 연결. 정량 목표에는 측정 대상, 정성 목표에는 기여 대상이다."""
+    """목표와 상위 KPI의 연결. KPI마다 측정 대상인지 기여 대상인지 정한다.
+
+    예) 결제 모듈 안정화 → 결제 실패율(측정 대상), 월매출(기여 대상)
+    """
 
     __tablename__ = "goal_kpis"
 
@@ -87,6 +95,7 @@ class GoalKpi(Base):
         ForeignKey("goals.id", ondelete="CASCADE"), primary_key=True
     )
     kpi_id: Mapped[int] = mapped_column(ForeignKey("kpis.id"), primary_key=True, index=True)
+    role: Mapped[KpiRole] = mapped_column(db_enum(KpiRole))
     # 목표가 KPI를 어떻게 움직인다고 보는지. 예: "온보딩 개선 → 첫 30일 이탈률 감소"
     hypothesis: Mapped[str | None] = mapped_column(Text)
 

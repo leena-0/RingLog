@@ -13,8 +13,10 @@
   개인 목표, 공동 목표, 최근 7일 작업 없는 목표(크레인 멈춤),
   계획만 적은 항목, 우체통 확인 대상(PENDING), 목표 밖 업무.
 - 분기마다 KPI와 주간 더미 측정값이 있고, 모든 목표가 KPI에 연결되어 있다.
-  정량 목표(결제 모듈 안정화, 고객 문의 자동 분류)는 KPI 측정값으로 진척을 보고,
-  정성 목표는 KPI를 기여 대상으로 두고 완료 기준(상태·산출물·근거 일지)으로 진척을 본다.
+  연결마다 측정 대상/기여 대상을 정한다. 측정 대상 KPI가 있는 목표(결제 모듈 안정화,
+  고객 문의 자동 분류)는 정량 목표로 KPI 측정값으로 진척을 보고, 모두 기여 대상인 목표는
+  정성 목표로 완료 기준(상태·산출물·근거 일지)으로 진척을 본다.
+  결제 모듈 안정화는 결제 실패율(측정)과 월매출(기여)이 섞여 있다.
 - 일지는 사람마다 하루 한 건이다.
   이나영·이예린(HR팀)은 팀 형식(오늘 한 일 / 잘된 점 / 개선할 점 / 내일 계획)으로 쓰고
   가끔 형식 없이 쓴다. 박서연(다른 팀)은 형식 없이 쓴다.
@@ -37,7 +39,6 @@ from app.models import (
     Department,
     Goal,
     GoalCriterion,
-    GoalKind,
     GoalKpi,
     GoalLink,
     GoalMember,
@@ -48,6 +49,7 @@ from app.models import (
     Kpi,
     KpiDirection,
     KpiMeasurement,
+    KpiRole,
     LinkSource,
     LinkStatus,
     Quarter,
@@ -308,24 +310,22 @@ def make_goal(
     title: str,
     criteria: str,
     members: list[User],
-    kind: GoalKind,
-    kpis: list[tuple[Kpi, str]],
+    kpis: list[tuple[Kpi, KpiRole, str]],
     *,
     completed: bool = False,
 ) -> Goal:
-    """kpis: (KPI, 목표가 KPI를 움직이는 가설). 모든 목표는 KPI를 1개 이상 연결한다."""
+    """kpis: (KPI, 측정/기여, 목표가 KPI를 움직이는 가설). 모든 목표는 KPI를 1개 이상 연결한다."""
     goal = Goal(
         quarter_id=quarter.id,
         company_goal_id=company.id,
         title=title,
-        kind=kind,
         done_criteria=criteria,
         is_shared=len(members) > 1,
         status=GoalStatus.COMPLETED if completed else GoalStatus.IN_PROGRESS,
         created_by_id=members[0].id,
         completed_at=datetime.combine(quarter.end_date, datetime.min.time()) if completed else None,
         members=[GoalMember(user_id=u.id) for u in members],
-        kpi_links=[GoalKpi(kpi_id=k.id, hypothesis=h) for k, h in kpis],
+        kpi_links=[GoalKpi(kpi_id=k.id, role=r, hypothesis=h) for k, r, h in kpis],
     )
     session.add(goal)
     session.flush()
@@ -452,10 +452,11 @@ def pick(rng: random.Random, days: list[date], n: int) -> list[date]:
 
 
 INC, DEC = KpiDirection.INCREASE, KpiDirection.DECREASE
-QUAL, QUANT = GoalKind.QUALITATIVE, GoalKind.QUANTITATIVE
+MEASURED, CONTRIB = KpiRole.MEASURED, KpiRole.CONTRIBUTION
 TODO, DOING, DONE = CriterionStatus.TODO, CriterionStatus.IN_PROGRESS, CriterionStatus.DONE
 
-# 지난 분기: (회사 목표, 목표, 완료 기준, 작업일, KPI, 가설, 완료 기준 항목). 모두 완료된 정성 목표.
+# 지난 분기: (회사 목표, 목표, 완료 기준, 작업일, KPI, 가설, 완료 기준 항목).
+# 모두 KPI를 기여 대상으로 둔 정성 목표이고 완료되었다.
 PAST_GOALS = [
     (
         "업무 효율 개선",
@@ -504,7 +505,7 @@ PAST_GOALS = [
     ),
 ]
 
-# 현재 분기 KPI. 목표에 연결되지 않은 전사 KPI(월매출)도 있다.
+# 현재 분기 KPI
 Q4_KPIS = {
     "dau": KpiSpec("DAU", "명", INC, 52000, 60000, 0.55, "biz", digits=0),
     "churn": KpiSpec("신규 고객 30일 이탈률", "%", DEC, 38, 30, 0.45, "biz"),
@@ -545,8 +546,7 @@ def seed(session: Session) -> None:
             goal_title,
             criteria,
             [nayoung],
-            QUAL,
-            [(kpi, hypothesis)],
+            [(kpi, CONTRIB, hypothesis)],
             completed=True,
         )
         past_criteria.append((goal, specs))
@@ -571,10 +571,13 @@ def seed(session: Session) -> None:
         "온보딩 가이드 리뉴얼",
         "가이드 5장 완성 후 신규 입사자 3명 검토",
         [nayoung],
-        QUAL,
         [
-            (kpi["churn"], "온보딩 가이드 개선 → 초기 사용 혼란 감소 → 신규 고객 30일 이탈률 감소"),
-            (kpi["dau"], "온보딩을 마친 고객 증가 → 꾸준히 쓰는 고객 증가 → DAU 증가"),
+            (
+                kpi["churn"],
+                CONTRIB,
+                "온보딩 가이드 개선 → 초기 사용 혼란 감소 → 신규 고객 30일 이탈률 감소",
+            ),
+            (kpi["dau"], CONTRIB, "온보딩을 마친 고객 증가 → 꾸준히 쓰는 고객 증가 → DAU 증가"),
         ],
     )
     payment = make_goal(
@@ -584,8 +587,10 @@ def seed(session: Session) -> None:
         "결제 모듈 안정화",
         "결제 실패율 0.5% 이하 2주 유지",
         [nayoung, yerin],
-        QUANT,
-        [(kpi["payment"], "재시도·타임아웃 로직 개선 → 결제 실패율 감소")],
+        [
+            (kpi["payment"], MEASURED, "재시도·타임아웃 로직 개선 → 결제 실패율 감소"),
+            (kpi["revenue"], CONTRIB, "결제 실패 감소 → 결제 완료 건수 증가 → 월매출 증가"),
+        ],
     )
     inquiry = make_goal(
         session,
@@ -594,8 +599,13 @@ def seed(session: Session) -> None:
         "고객 문의 자동 분류",
         "문의 80% 자동 분류",
         [seoyeon],
-        QUANT,
-        [(kpi["auto"], "분류 기준 정리와 라벨링 → 자동 분류 정확도 향상 → 문의 자동 분류율 상승")],
+        [
+            (
+                kpi["auto"],
+                MEASURED,
+                "분류 기준 정리와 라벨링 → 자동 분류 정확도 향상 → 문의 자동 분류율 상승",
+            )
+        ],
     )
     design = make_goal(
         session,
@@ -604,10 +614,10 @@ def seed(session: Session) -> None:
         "사내 디자인 시스템 정리",
         "공통 컴포넌트 20개 문서화",
         [nayoung],
-        QUAL,
         [
             (
                 kpi["profit"],
+                CONTRIB,
                 "공통 컴포넌트 재사용 → 화면 개발 시간 단축 → 개발 비용 절감 → 영업이익 개선",
             )
         ],

@@ -45,7 +45,7 @@
 | GET | `/api/help-requests` | `HelpRequest[]` | 받은 것·보낸 것. 원문 대신 `topic`만 |
 | POST | `/api/help-requests` | 204 | body: `to_user_id, topic` |
 | POST | `/api/help-requests/{id}/respond` | 204 | body: `accept` |
-| POST | `/api/help-requests/{id}/resolve` | 204 | 요청자가 "도움받아 해결했어요" → 도와준 사람 정원에 꽃 (이름 = 요청자 이름) |
+| POST | `/api/help-requests/{id}/resolve` | 204 | 요청자가 "도움받아 해결했어요" → 요청자(도움받은 사람) 정원에 꽃 (이름 = 도와준 사람 이름, `topic` = 도움 요청 주제) |
 | GET | `/api/help-candidates?topic=` | `HelpCandidate[]` | 비슷한 문제를 해결한 일지가 있는 동료 최대 3명 (지금 같은 문제로 막힌 사람 제외) |
 | GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일 |
 | GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 목표별 평가 근거 |

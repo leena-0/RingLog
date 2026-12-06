@@ -1,0 +1,38 @@
+{
+  "generator": "Built-in image_gen",
+  "direction": "Original hand painted 2D art; no copied game characters or assets.",
+  "assets": [
+    {
+      "file": "island.webp (원본, 미포함)",
+      "prompt": "Use case: stylized-concept. Production game asset: one transparent PNG environment sprite for an ORIGINAL cozy hand painted 2D social game, not any existing IP. A wide oval floating garden island viewed from elevated three-quarter angle, 3:2 image. Soft mossy meadow top with a broad EMPTY central clearing for runtime buildings, branching pale stepping stone paths, richly painted layered exposed wood grain roots and earth rim, small flowers and leafy bushes only at lateral edges, delicate hanging vines, little luminous mushrooms. No buildings, no people, no mailbox, no text. Center ground must remain open, smooth muted sage. Strong but gentle volumetric shading, fine watercolor/gouache textures, intricately painted leaf clusters, warm sunlight upper left, pastel ivory/peach/sage palette, professional high-end 2D game illustration, no hard black outlines, no 3D render, no flat vector. Entire island fully visible with 8% transparent padding around all edges, isolated on genuine transparent alpha. Wide usable top surface occupies upper 60%.",
+      "note": "island-rings.webp의 뿌리 부분 합성에 사용"
+    },
+    {
+      "file": "sprites.webp",
+      "prompt": "Use case: stylized-concept. One production SPRITE ATLAS texture for an original cozy fantasy 2D game. Exact 4 columns x 4 rows regular grid, square canvas, every cell equal size, each object fully contained with generous transparent padding, no borders no labels no text. Genuine transparent background. High detail hand painted gouache/watercolor game art, soft dimensional shading, warm upper-left light, fine wood/stone fabric textures, pastel sage ivory dusty rose brass, NO black outlines, NOT flat vector and NOT 3D render. Elevated three-quarter game view consistent across objects. Each cell independent. Row1: (1) finished ivory cottage with curved sage tiled roof flowerbox arched oak door chimney, (2) finished peach townhouse with lavender mansard roof round stained-glass windows climbing roses, (3) finished teal-roof artisan workshop with timber braces copper lanterns and blue shutters, (4) construction foundation dug earth stone footing boards bricks. Row2: (1) unfinished timber building frame on foundation, (2) halfway built stone cottage with scaffolding and unfinished roof, (3) separate yellow construction tower crane upright lattice mast on heavy base NO boom, (4) separate horizontal yellow crane boom with operator cabin counterweight and rotating turret NO mast NO cable. Row3: (1) suspended steel crane hook on a short cable, (2) pallet of tied timber construction load, (3) lush small fenced garden soil bed with pots and leaves but no flowers, (4) dimensional rose pink rounded mailbox on carved wooden post with envelope slot NO flag. Row4: (1) original cute small gardener adventurer character with sage sprout hat cream linen outfit brown boots full body, (2) original cute builder character with yellow hardhat peach overalls brown boots full body, (3) single elegant pink blooming cosmos plant with petals leaves and stem, (4) one leafy little tree with irregular softly shaded crown and detailed trunk. Make sprites visually exquisite like a professional 2D game illustrator painted them, all original no IP characters."
+    },
+    {
+      "file": "floors.webp",
+      "prompt": "Use case: stylized-concept. A single modular architecture sprite atlas, exact 3 columns x 3 rows equal square cells, transparent alpha, no grid lines, no text. Original high quality hand-painted cozy fantasy 2D game illustration, watercolor gouache texture, soft light, natural stone and wood, no dark outlines no 3D. ALL parts have precisely the SAME facade width and straight horizontal top/bottom edges so floors stack vertically at runtime. Front view with only slight right-side depth, horizontal cornices, no perspective convergence. Each part centered in its cell with 10% transparent margin. COLUMN 1 ivory limestone architecture sage shutters; COLUMN 2 warm peach plaster lavender trim; COLUMN 3 timber-frame ivory walls teal shutters. ROW 1: ground-floor modules only, each with unique ornate arched entry door, steps, lantern, NO ROOF and NO upper floor. ROW 2: ONE single repeatable middle-floor module per cell, two beautiful windows flowerboxes and a subtle horizontal cornice, no roof no foundation no door, rectangular horizontal facade twice as wide as high, designed to stack identically 1 to 20 times. ROW 3: standalone roof cap per style with chimneys and small dormer, sage curved shingles first, lavender mansard second, teal gable third. Three distinct style columns, same width, natural painted shadows. Production sprites no backdrop and no cast shadow outside the sprite."
+    },
+    {
+      "file": "characters.webp",
+      "prompt": "Use case: stylized-concept. Single character sprite atlas for original cozy hand-painted 2D social game. EXACT 3 columns and 2 rows, six equal square cells on transparent alpha, each full body character centered with 10% padding. Same original cute young gardener explorer character base with 2.5-head body proportions, cream linen outfit, tiny leather satchel, boots, warm soft watercolor gouache illustration with detailed shaded hair and fabric, no black outlines no existing IP no logos no text no grid. Six different headwear designs in row-major order: 1 sage leaf sprout cap, 2 brown acorn beret, 3 dusty rose mushroom cap with ivory spots, 4 soft white cloud beret, 5 pink blossom flower bonnet, 6 red berry cap with small leaves. Large friendly eyes, warm smile, three-quarter view, visible hands and feet. Neutral ivory clothing so runtime palette tint can differentiate players. Sophisticated high-quality painted sprites matching storybook cottage garden assets."
+    },
+    {
+      "file": "island-rings.webp",
+      "note": "나이테 섬 원본(island-connected)의 나이테 3칸 간격을 고르게 보정하고, island 원본의 뿌리를 세로로 줄여 아래에 합성한 이미지"
+    },
+    {
+      "file": "garden-bed.webp",
+      "note": "울타리 정원 화단"
+    }
+  ],
+  "implementation": {
+    "sprites": "Raster PNG source rectangles composed in SVG; SVG is the scene compositor, not generated vector artwork.",
+    "floors": "API floors rendered without a six-floor cap. Base = first floor; repeated modules = floors - 1. Partial top-floor progress from nextFloorIn.",
+    "rings": "One wooden raster layer per API ring, with quarter label and album navigation.",
+    "animation": "CSS rigid-part animation, not frame-by-frame hand-drawn animation.",
+    "profile": "Six headwear variants. Outfit palette represented by a colored waist accent."
+  }
+}

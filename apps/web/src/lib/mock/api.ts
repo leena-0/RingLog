@@ -175,7 +175,7 @@ export const mockApi: RingLogApi = {
       rings,
       flowers: store.flowers
         .filter((f) => f.ownerId === me.id && f.date >= q.startDate)
-        .map(({ id, name, date }) => ({ id, name, date })),
+        .map(({ id, name, date, topic }) => ({ id, name, date, topic })),
       mailboxCount: pending + helpPending,
     });
   },
@@ -240,7 +240,7 @@ export const mockApi: RingLogApi = {
       goals: store.goals.filter((g) => g.quarterId === quarterId && g.memberIds.includes(me.id)).map((g) => computeGoal(store, g)),
       flowers: store.flowers
         .filter((f) => f.ownerId === me.id && f.date >= quarter.startDate && f.date <= quarter.endDate)
-        .map(({ id, name, date }) => ({ id, name, date })),
+        .map(({ id, name, date, topic }) => ({ id, name, date, topic })),
     });
   },
 
@@ -301,9 +301,9 @@ export const mockApi: RingLogApi = {
     const store = load();
     const h = store.help.find((x) => x.id === id)!;
     h.status = "resolved";
-    // 도와준 사람 정원에 꽃 한 송이. 꽃 이름 = 도움받은 사람 이름
-    const helped = store.users.find((u) => u.id === h.fromUserId)!;
-    store.flowers.push({ id: store.nextId++, ownerId: h.toUserId, name: helped.name, date: store.today });
+    // 도움받은 사람 정원에 꽃 한 송이. 꽃 이름 = 도와준 사람 이름
+    const helper = store.users.find((u) => u.id === h.toUserId)!;
+    store.flowers.push({ id: store.nextId++, ownerId: h.fromUserId, name: helper.name, date: store.today, topic: h.topic });
     save(store);
     await delay(null);
   },

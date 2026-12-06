@@ -13,10 +13,12 @@ interface Props {
   baseY: number; // 땅 높이
   color: (typeof BUILDING_COLORS)[number];
   onSelect?: () => void;
+  meId?: number;
+  onHoverWorker?: (name: string | null, x: number, y: number) => void;
 }
 
 /** 목표 하나 = 건물 하나. 부지 → 골조 → 층 → 완공 */
-export function Building({ goal, x, baseY, color, onSelect }: Props) {
+export function Building({ goal, x, baseY, color, onSelect, meId, onHoverWorker }: Props) {
   const left = x - W / 2;
   const drawn = Math.min(goal.floors, MAX_DRAWN);
   const topOfFloors = baseY - drawn * FLOOR_H;
@@ -26,6 +28,9 @@ export function Building({ goal, x, baseY, color, onSelect }: Props) {
   const ghostTop = topOfFloors - FLOOR_H;
   const highest = done ? topOfFloors - 16 : building ? ghostTop : baseY - 18;
   const label = done ? "완공" : goal.stage === "lot" ? "부지" : goal.floors === 0 ? "골조" : `${goal.floors}층`;
+  const titleLines = goal.title.match(/.{1,7}/gu) ?? [goal.title];
+  const titleHeight = titleLines.length * 8 + 6;
+  const otherMembers = goal.members.filter((member) => member.userId !== meId);
 
   return (
     <g
@@ -94,27 +99,31 @@ export function Building({ goal, x, baseY, color, onSelect }: Props) {
 
       {building && <Crane x={left + W + 7} baseY={baseY} topY={ghostTop - 12} active={goal.craneActive} />}
 
-      {/* 층수 말풍선 */}
-      <g transform={`translate(${x} ${highest - 10})`}>
-        <rect x={-15} y={-8} width={30} height={13} rx={6.5} fill="#fff" stroke="#4A3651" strokeWidth={0.8} />
-        <text y={1.5} fontSize={8} textAnchor="middle" fill="#4A3651" fontFamily="var(--font-display)">{label}</text>
+      {/* 목표 이름 */}
+      <g transform={`translate(${x} ${highest - titleHeight - 8})`}>
+        <rect x={-27} width={54} height={titleHeight} rx={5} fill="#fff" stroke="#4A3651" strokeWidth={0.8} />
+        <text y={10} fontSize={7} textAnchor="middle" fill="#4A3651" fontFamily="var(--font-display)">
+          {titleLines.map((line, i) => <tspan key={i} x={0} dy={i ? 8 : 0}>{line}</tspan>)}
+        </text>
       </g>
 
-      {/* 인부: 참여자 수만큼 */}
+      {/* 인부: 함께 작업하는 다른 참여자만 */}
       {goal.stage !== "completed" &&
-        goal.members.map((m, j) => (
-          <Character
-            key={m.userId}
-            kind={m.characterId}
-            outfitId={m.outfitId}
-            x={left + 3 + j * 12}
-            y={baseY + 13}
-            scale={0.5}
-            hardHat
-            active={goal.craneActive}
-            sleepy={!goal.craneActive}
-            flip={j % 2 === 1}
-          />
+        otherMembers.map((m, j) => (
+          <g key={m.userId} role={onHoverWorker ? "button" : undefined} tabIndex={onHoverWorker ? 0 : undefined} aria-label={`${goal.title} 참여자 ${m.name}`} onMouseEnter={() => onHoverWorker?.(m.name, left + 3 + j * 12, baseY - 2)} onMouseLeave={() => onHoverWorker?.(null, 0, 0)} onFocus={() => onHoverWorker?.(m.name, left + 3 + j * 12, baseY - 2)} onBlur={() => onHoverWorker?.(null, 0, 0)} onClick={(e) => { e.stopPropagation(); onHoverWorker?.(m.name, left + 3 + j * 12, baseY - 2); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onHoverWorker?.(m.name, left + 3 + j * 12, baseY - 2); } }} style={onHoverWorker ? { cursor: "pointer" } : undefined}>
+            <circle cx={left + 3 + j * 12} cy={baseY + 3} r={9} fill="transparent" />
+            <Character
+              kind={m.characterId}
+              outfitId={m.outfitId}
+              x={left + 3 + j * 12}
+              y={baseY + 13}
+              scale={0.5}
+              hardHat
+              active={goal.craneActive}
+              sleepy={!goal.craneActive}
+              flip={j % 2 === 1}
+            />
+          </g>
         ))}
     </g>
   );

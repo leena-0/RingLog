@@ -106,7 +106,7 @@ export function HelpBox() {
                     도움받아 해결했어요
                   </button>
                 )}
-                {h.status === "resolved" && <p className="text-[13px] text-ink-soft mt-2">{h.otherUser.name}님 정원에 꽃이 한 송이 피었어요</p>}
+                {h.status === "resolved" && <p className="text-[13px] text-ink-soft mt-2">내 정원에 {h.otherUser.name}님 이름의 꽃이 피었어요</p>}
               </Card>
             </li>
           ))}

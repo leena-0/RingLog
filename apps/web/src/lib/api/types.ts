@@ -98,9 +98,11 @@ export interface GoalDetail extends Goal {
 
 export interface Flower {
   id: number;
-  /** 꽃 이름 = 도움받은 사람 이름 */
+  /** 꽃 이름 = 도와준 사람 이름 */
   name: string;
   date: ISODate;
+  /** 어떤 도움이었는지 (도움 요청 주제) */
+  topic?: string;
 }
 
 export interface Ring {

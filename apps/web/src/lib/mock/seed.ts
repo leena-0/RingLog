@@ -44,9 +44,10 @@ export interface MockHelp {
 
 export interface MockFlower {
   id: number;
-  ownerId: number; // 꽃이 피는 정원 = 도와준 사람
-  name: string; // 도움받은 사람 이름
+  ownerId: number; // 꽃이 피는 정원 = 도움받은 사람
+  name: string; // 도와준 사람 이름
   date: ISODate;
+  topic?: string; // 어떤 도움이었는지
 }
 
 export interface MockStore {
@@ -172,10 +173,10 @@ export function createSeed(): MockStore {
       { id: 2, fromUserId: 1, toUserId: 2, topic: "PG사 테스트 서버 응답 지연", status: "accepted", createdAt: "2026-12-01" },
     ],
     flowers: [
-      { id: 1, ownerId: 1, name: "박서연", date: "2026-10-22" },
-      { id: 2, ownerId: 1, name: "이예린", date: "2026-11-12" },
-      { id: 3, ownerId: 1, name: "박서연", date: "2026-11-27" },
-      { id: 4, ownerId: 2, name: "이나영", date: "2026-09-10" },
+      { id: 1, ownerId: 1, name: "박서연", date: "2026-10-22", topic: "온보딩 화면 접근성 검토" },
+      { id: 2, ownerId: 1, name: "이예린", date: "2026-11-12", topic: "결제 실패 로그 같이 분석" },
+      { id: 3, ownerId: 1, name: "박서연", date: "2026-11-27", topic: "디자인 시스템 컬러 토큰 정리" },
+      { id: 4, ownerId: 2, name: "이나영", date: "2026-09-10", topic: "PG사 연동 테스트 환경 세팅" },
     ],
     postedScenarios: {},
     journals: [],

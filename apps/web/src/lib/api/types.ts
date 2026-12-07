@@ -219,6 +219,14 @@ export interface WeeklyReportGoalRow {
   floors: number;
 }
 
+/** 막힌 점 → 해결 조치 → 현재 상태. 같은 일지의 [문제]·[해결] 쌍이 있으면 resolved */
+export interface WeeklyReportBlocker {
+  date: ISODate;
+  problem: string;
+  solution: string | null;
+  status: "resolved" | "unresolved";
+}
+
 export interface WeeklyReport {
   weekStart: ISODate;
   weekEnd: ISODate;
@@ -226,6 +234,8 @@ export interface WeeklyReport {
   highlights: MyLink[];
   idleGoals: string[];
   outOfGoal: { date: ISODate; text: string }[];
+  /** live API만 내려준다 (mock에는 없음) */
+  blockers?: WeeklyReportBlocker[];
   pendingCount: number;
   helpGiven: number;
   helpReceived: number;

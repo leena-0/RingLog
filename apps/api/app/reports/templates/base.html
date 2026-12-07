@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}{% endblock %}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 18mm 16mm;
+    @bottom-left { content: {{ ("RingLog · " ~ f.user_name ~ " · " ~ f.period.label) | css }}; font-size: 8pt; color: #888; }
+    @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; color: #888; }
+  }
+  html { font-family: {{ fonts }}, sans-serif; font-size: 9.5pt; color: #222; line-height: 1.5; }
+  h1 { font-size: 18pt; margin: 0 0 2mm; }
+  h2 { font-size: 12.5pt; margin: 7mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.5px solid #2f5d50; color: #2f5d50; }
+  h3 { font-size: 10.5pt; margin: 4mm 0 1.5mm; }
+  .meta { color: #666; font-size: 9pt; }
+  .notice { background: #fff6e0; border: 1px solid #e8c770; padding: 2mm 3mm; margin: 3mm 0; font-size: 8.5pt; }
+  .rule { background: #eef4f1; border-left: 3px solid #2f5d50; padding: 2mm 3mm; font-size: 8.5pt; }
+  .tiles { display: flex; gap: 3mm; margin: 4mm 0; }
+  .tile { flex: 1; border: 1px solid #ccd; border-radius: 2mm; padding: 2mm 3mm; }
+  .tile b { display: block; font-size: 15pt; color: #2f5d50; }
+  .tile span { font-size: 8pt; color: #666; }
+  .goal { border: 1px solid #ddd; border-radius: 2mm; padding: 2mm 4mm 3mm; margin: 3mm 0; }
+  .goal-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .badge { display: inline-block; font-size: 7.5pt; padding: 0 1.5mm; border-radius: 1mm; background: #e6ecef; color: #345; margin-left: 1mm; }
+  .ai { display: inline-block; font-size: 7pt; padding: 0 1.2mm; border-radius: 1mm; background: #ede6f7; color: #5a3d8a; margin-right: 1mm; }
+  .dim { color: #888; }
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0; font-size: 8.5pt; }
+  th, td { border-bottom: 1px solid #e3e3e3; padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
+  th { background: #f5f7f6; font-weight: bold; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  h2, h3, .goal-head { break-after: avoid; }
+  tr, .tile { break-inside: avoid; }
+  .quote { break-inside: avoid; margin: 1mm 0 1.5mm; padding: 1.2mm 2.5mm; border-left: 2px solid #c9d6d1; background: #fafafa; font-size: 8.5pt; white-space: pre-wrap; }
+  .quote mark { background: #ffe58a; padding: 0 0.5mm; }
+  .quote .src { display: block; white-space: normal; font-size: 7.5pt; color: #888; margin-top: 0.5mm; }
+  .claim { margin: 2mm 0 3mm; }
+  .blocker { margin: 2mm 0 3mm; padding: 1.5mm 2.5mm; border: 1px solid #e2e6e4; border-radius: 1.5mm; }
+  .blocker .step { margin: 0.8mm 0; }
+  .blocker .label { display: inline-block; min-width: 16mm; font-size: 7.5pt; font-weight: bold; color: #556; }
+  .state { display: inline-block; font-size: 7.5pt; padding: 0 1.5mm; border-radius: 1mm; }
+  .state.done { background: #e3f1e8; color: #245c3a; }
+  .state.open { background: #fbeee2; color: #8a4b12; }
+  ul.plain { margin: 1mm 0; padding-left: 5mm; }
+  a { color: #2b6cb0; text-decoration: none; }
+  .day { font-weight: bold; margin-top: 2mm; }
+</style>
+</head>
+<body>
+{% block content %}{% endblock %}
+</body>
+</html>

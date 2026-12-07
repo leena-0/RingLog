@@ -45,8 +45,18 @@
 | --- | --- | --- | --- |
 | GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. 일지 항목 하나에 한 줄, 후보 목표는 확률 높은 순. 우체통 숫자도 항목 수 |
 | POST | `/api/goal-links/{id}/resolve` | 204 | body: `goal_id` (null = 목표 밖 업무). 고른 목표는 confirmed(`source: user`), 같은 항목의 나머지 후보는 rejected. 후보에 없던 내 목표도 고를 수 있음 |
-| GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일 (아직 없음) |
-| GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 목표별 평가 근거 (아직 없음) |
+| GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일. `week`는 `last` 또는 그 주의 아무 날짜(`YYYY-MM-DD`). 숫자만 계산하고 LLM은 쓰지 않음 |
+| GET | `/api/reports/weekly.pdf?week=last` | PDF | 개인 주간 리포트. AI 문장 생성으로 수십 초 걸릴 수 있음 (Ollama가 꺼져 있어도 숫자·근거만으로 생성) |
+| GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 평가 근거 패키지. `quarter_id` 대신 `period=2026-Q4`(분기)·`2026-H2`(반기)도 됨. 둘 다 없거나 둘 다 주면 422, 없는 기간은 404 |
+| GET | `/api/mailbox/reports` | `MailboxReport[]` | 정기 작업이 우체통에 저장한 내 리포트 (주간: 월요일 09:00, 분기·반기: 종료 다음 날 09:00). 최근 것 먼저 |
+| GET | `/api/mailbox/reports/{id}/pdf` | PDF | 저장된 리포트. 주인이 처음 열면 `read_at` 기록. 남의 것은 404 |
+
+리포트 공통 (`apps/api/app/reports/`)
+- 본인이 참여한 목표와 **본인 일지만** 인용. 공동 목표의 동료 기록은 층수(작업일 합계) 숫자로만
+- 작업일·성과: 확정(confirmed) 연결의 수행(done) 항목만. 같은 사람·목표·날짜는 1일. pending·rejected는 부록
+- 막힌 점([문제])과 해결 기록([해결])은 작업일·성과에 넣지 않음. 같은 일지의 쌍(Resolution)이 있으면 `resolved`, 없으면 `unresolved`
+- `WeeklyReport.blockers`: `{date, problem, solution | null, status: "resolved" | "unresolved"}` — 주간 리포트의 '막힌 점 → 해결 조치 → 현재 상태'
+- `MailboxReport`: `{id, kind: "weekly" | "quarter" | "half", title, period_start, period_end, pending_link_count, llm_used, created_at, read_at, slack_sent_at, pdf_url}`
 
 ## 도움: 막힌 일 도우미 (AI 에이전트)
 

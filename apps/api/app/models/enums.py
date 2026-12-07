@@ -63,6 +63,14 @@ class LinkSource(StrEnum):
     USER = "user"
 
 
+class ReportKind(StrEnum):
+    """우체통 리포트 종류."""
+
+    WEEKLY = "weekly"  # 개인 주간 리포트 (월~일)
+    QUARTER = "quarter"  # 분기 평가 근거 패키지
+    HALF = "half"  # 반기 평가 근거 패키지
+
+
 def db_enum(enum_cls: type[StrEnum]) -> Enum:
     """DB에는 이름(CONFIRMED)이 아니라 값(confirmed)을 문자열로 저장한다."""
     return Enum(

@@ -9,6 +9,7 @@ from app.models.enums import (
     KpiRole,
     LinkSource,
     LinkStatus,
+    ReportKind,
 )
 from app.models.goal import (
     CompanyGoal,
@@ -22,6 +23,7 @@ from app.models.goal import (
 from app.models.help import Flower, HelpCard, HelpMessage, HelpSolution
 from app.models.journal import GoalLink, Journal, JournalItem
 from app.models.kpi import Kpi, KpiMeasurement
+from app.models.mailbox import MailboxItem
 from app.models.quarter import Quarter
 from app.models.resolution import Resolution, ResolutionEmbedding
 from app.models.user import User
@@ -52,7 +54,9 @@ __all__ = [
     "KpiRole",
     "LinkSource",
     "LinkStatus",
+    "MailboxItem",
     "Quarter",
+    "ReportKind",
     "Resolution",
     "ResolutionEmbedding",
     "User",

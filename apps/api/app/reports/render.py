@@ -1,0 +1,132 @@
+"""리포트 HTML → PDF (WeasyPrint).
+
+WeasyPrint는 Pango(시스템 라이브러리)가 필요하다. Docker 이미지에는 Pango와 한글 폰트
+(fonts-nanum)를 설치한다. 로컬 macOS는 `brew install pango` 후 쓸 수 있다.
+API 서버가 Pango 없이도 뜨도록 weasyprint는 PDF를 만들 때 불러온다.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
+
+from app.reports.facts import (
+    RECOGNITION_RULE,
+    GoalFacts,
+    ReportFacts,
+    fmt_delta,
+    fmt_num,
+)
+from app.reports.narrative import Narrative, PriorityLine
+from app.reports.periods import PeriodKind
+
+TEMPLATES = Path(__file__).parent / "templates"
+
+# PDF에 넣는 한글 폰트. 앞에서부터 설치된 것을 쓴다.
+# Docker: fonts-nanum(NanumGothic) / macOS: Apple SD Gothic Neo
+KOREAN_FONTS = ["NanumGothic", "Noto Sans CJK KR", "Noto Sans KR", "Apple SD Gothic Neo"]
+
+_env = Environment(
+    loader=FileSystemLoader(TEMPLATES),
+    autoescape=select_autoescape(["html"]),  # 일지 원문은 반드시 이스케이프한다
+    trim_blocks=True,
+    lstrip_blocks=True,
+)
+
+
+def css_string(value: object) -> Markup:
+    """<style> 안에 넣을 CSS 문자열. HTML 이스케이프(&#34;)는 CSS에서 풀리지 않아 따로 처리한다."""
+    text = str(value)
+    for ch, code in (("\\", "\\5C "), ('"', "\\22 "), ("<", "\\3C "), ("\n", "\\A ")):
+        text = text.replace(ch, code)
+    return Markup(f'"{text}"')
+
+
+_env.filters["css"] = css_string
+_env.filters["num"] = fmt_num
+_env.filters["delta"] = fmt_delta
+_env.filters["md"] = lambda d: f"{d.month}/{d.day}"
+_env.filters["ymd"] = lambda d: f"{d:%Y.%m.%d}"
+
+STATUS_WORD = {"todo": "시작 전", "in_progress": "진행 중", "done": "완료"}
+TREND_WORD = {"improved": "개선", "worsened": "악화", "flat": "변화 없음"}
+LINK_WORD = {"pending": "확인 대기", "rejected": "거절"}
+SOURCE_WORD = {"plan": "계획 항목", "idle": "활동 없는 목표", "pending": "확인 대기 연결"}
+TYPE_WORD = {
+    "done": "수행",
+    "plan": "계획",
+    "blocker": "어려움",
+    "other": "기타",
+    "resolution": "해결 기록",
+}
+
+
+@dataclass(frozen=True)
+class AgendaTopic:
+    """LLM이 실패했을 때 코드가 계산한 1on1 논의 후보."""
+
+    label: str
+    text: str
+    evidence: list
+
+
+def fallback_agenda(facts: ReportFacts) -> list[AgendaTopic]:
+    # 해결 기록이 있는 막힌 점은 논의 후보가 아니다.
+    topics = [
+        AgendaTopic("미해결 막힌 점", b.evidence.quote, [b.evidence])
+        for b in facts.unresolved_blockers
+    ]
+    topics += [
+        AgendaTopic("확인 대기 연결", f"{n.goal_title}에 연결할지 확인", [n.evidence])
+        for n in facts.pending_in_period
+        if n.evidence
+    ]
+    topics += [AgendaTopic("활동 없는 목표", g.title, []) for g in facts.idle_goals]
+    return topics
+
+
+def priority_lines(facts: ReportFacts, n: Narrative) -> list[PriorityLine]:
+    """LLM이 정리한 줄 + LLM이 빠뜨린 후보. 후보는 하나도 사라지지 않는다."""
+    lines = list(n.priorities)
+    used = {c.key for line in lines for c in line.candidates}
+    lines += [PriorityLine("", [c]) for c in facts.priority_candidates() if c.key not in used]
+    return lines
+
+
+def goal_relation(g: GoalFacts, n: Narrative) -> tuple[list[str], str | None]:
+    """(등록된 KPI 가설들, 이 기간 단계 AI 문장). 인과는 사용자가 등록한 가설만 보여준다."""
+    hypotheses = [
+        f"{k.name}: {k.hypothesis or f'{g.title} → {k.name} (가설 미등록)'}" for k in g.kpis
+    ]
+    return hypotheses, n.relations.get(g.goal_id)
+
+
+def render_html(facts: ReportFacts, narrative: Narrative) -> str:
+    weekly = facts.period.kind == PeriodKind.WEEK
+    template = _env.get_template("weekly.html" if weekly else "evaluation.html")
+    return template.render(
+        f=facts,
+        n=narrative,
+        rule=RECOGNITION_RULE,
+        fonts=Markup(", ".join(css_string(name) for name in KOREAN_FONTS)),
+        status_word=STATUS_WORD,
+        trend_word=TREND_WORD,
+        link_word=LINK_WORD,
+        source_word=SOURCE_WORD,
+        type_word=TYPE_WORD,
+        relation=lambda g: goal_relation(g, narrative),
+        priorities=priority_lines(facts, narrative) if weekly else [],
+        fallback_agenda=fallback_agenda(facts) if weekly else [],
+        period_word={"week": "주간", "quarter": "분기", "half": "반기"}[facts.period.kind],
+    )
+
+
+def html_to_pdf(html: str) -> bytes:
+    from weasyprint import HTML  # Pango가 없으면 여기서 OSError
+
+    return HTML(string=html, base_url=str(TEMPLATES)).write_pdf()
+
+
+def render_pdf(facts: ReportFacts, narrative: Narrative) -> bytes:
+    return html_to_pdf(render_html(facts, narrative))

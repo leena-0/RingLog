@@ -31,9 +31,13 @@ class OllamaLLM:
         base_url: str = settings.llm_base_url,
         timeout: float = settings.llm_timeout,
         max_tokens: int = 2048,
+        num_ctx: int | None = None,
     ) -> None:
         self.model = model
         self.max_tokens = max_tokens
+        # 프롬프트 + 응답 토큰 한도. 없으면 Ollama 기본값(4096)이라 긴 프롬프트의 앞부분이
+        # 경고 없이 잘린다.
+        self.num_ctx = num_ctx
         self.client = httpx.Client(base_url=base_url, timeout=timeout)
 
     def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
@@ -42,7 +46,9 @@ class OllamaLLM:
             {"role": "user", "content": user},
         ]
         # 같은 말을 반복하며 끝나지 않는 경우를 막는다.
-        options = {"temperature": 0, "num_predict": self.max_tokens}
+        options: dict[str, Any] = {"temperature": 0, "num_predict": self.max_tokens}
+        if self.num_ctx:
+            options["num_ctx"] = self.num_ctx
         with langfuse().start_as_current_observation(
             name="ollama-chat",
             as_type="generation",

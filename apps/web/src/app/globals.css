@@ -172,7 +172,7 @@ body {
 @keyframes building-boing { 0% { transform: scale(1, 1); } 22% { transform: scale(1.05, .9); } 50% { transform: scale(.97, 1.06); } 75% { transform: scale(1.01, .99); } 100% { transform: scale(1, 1); } }
 @keyframes flower-hop { 0% { transform: none; } 20% { transform: scale(1.15, .75); } 45% { transform: translateY(-7px) scale(.92, 1.15) rotate(-6deg); } 70% { transform: translateY(0) scale(1.05, .95) rotate(4deg); } 100% { transform: none; } }
 .goal-label:focus-visible { outline: 2px solid #6f9469; outline-offset: 2px; border-radius: 8px; }
-.flower-card { position: absolute; translate: -50% calc(-100% - 10px); width: max-content; max-width: min(260px, 60cqw); background: #fffaf0; border: 1px solid #d8c4a2; border-radius: 14px; padding: 10px 14px; box-shadow: 0 8px 24px rgb(80 60 30 / .18); font-size: 13px; color: #4b5141; animation: tooltip-in 140ms ease-out both; z-index: 5; }
+.flower-card { position: absolute; translate: -50% calc(-100% - 10px); width: max-content; max-width: min(300px, 70cqw); background: #fffaf0; border: 1px solid #d8c4a2; border-radius: 14px; padding: 10px 14px; box-shadow: 0 8px 24px rgb(80 60 30 / .18); font-size: 13px; color: #4b5141; animation: tooltip-in 140ms ease-out both; z-index: 5; }
 .flower-card::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; background: #fffaf0; border-right: 1px solid #d8c4a2; border-bottom: 1px solid #d8c4a2; transform: translateX(-50%) rotate(45deg); }
 
 @media (prefers-reduced-motion: reduce) {

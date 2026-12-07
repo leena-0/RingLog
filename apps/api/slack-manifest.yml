@@ -13,6 +13,9 @@ oauth_config:
       - groups:history     # 비공개 채널 메시지 읽기
       - users:read         # 작성자 이름
       - users:read.email   # 작성자 이메일 (사용자 매칭)
+      - im:write           # 리포트 DM 열기
+      - chat:write         # 리포트 DM 메시지
+      - files:write        # 리포트 PDF 첨부
 settings:
   event_subscriptions:
     bot_events:

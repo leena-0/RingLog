@@ -1,0 +1,280 @@
+from datetime import date
+from typing import Any
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.models import ItemType, LinkStatus
+from app.reports.facts import ReportFacts, collect
+from app.reports.narrative import (
+    EVALUATION_SCHEMA,
+    WEEKLY_SCHEMA,
+    build_input,
+    clean_text,
+    validate_evaluation,
+    validate_weekly,
+    write_narrative,
+)
+from app.reports.periods import quarter_period, week_of
+from app.services.llm import LLMError
+from tests.report_helpers import WEEK_START, Part, build_world, done, write
+
+
+class FakeLLM:
+    def __init__(self, out: Any = None, error: Exception | None = None) -> None:
+        self.out, self.error = out, error
+        self.calls: list[tuple[str, str]] = []
+
+    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> Any:
+        self.calls.append((system, user))
+        if self.error:
+            raise self.error
+        return self.out
+
+
+@pytest.fixture
+def w(session: Session) -> dict:
+    w = build_world(session)
+    me, mate, guide, payment = w["me"], w["mate"], w["guide"], w["payment"]
+    w["mon"] = write(
+        session,
+        me,
+        WEEK_START,
+        done("가이드 1장 작성", guide),
+        done("재시도 로직 수정", payment),
+    )
+    w["tue"] = write(
+        session,
+        me,
+        date(2026, 12, 1),
+        done("고객 안내 문서 작성", guide, status=LinkStatus.PENDING),
+        Part("테스트 서버가 느림", ItemType.BLOCKER, [(payment, LinkStatus.CONFIRMED)]),
+        Part("스테이징 배포", ItemType.PLAN, [(payment, LinkStatus.CONFIRMED)]),
+    )
+    w["mate_j"] = write(session, mate, WEEK_START, done("타임아웃 로그 분석", payment))
+    return w
+
+
+@pytest.fixture
+def facts(session: Session, w: dict) -> ReportFacts:
+    return collect(session, w["me"].id, week_of(WEEK_START))
+
+
+def ids(w: dict, key: str) -> list[int]:
+    return [i.id for i in w[key].items]
+
+
+class TestCleanText:
+    NAMES = ["결제 안정화", "Q4 온보딩", "결제 실패율"]
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "결제 안정화 작업을 진행했습니다.",
+            "Q4 온보딩 목표의 가이드를 정리했습니다.",  # 이름 안의 숫자
+            "가이드 1장을 작성했습니다.",  # 근거 원문에 있는 숫자
+            "「결제 안정화」 목표에 집중했습니다.",  # 이름을 따옴표로 감쌈
+            "결제 실패율 개선을 위한 준비 단계입니다.",
+        ],
+    )
+    def test_allowed(self, text: str) -> None:
+        assert clean_text(text, self.NAMES, ["가이드 1장 작성"]) == (text, [])
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "이번 주 작업일은 3일입니다.",  # 근거에 없는 숫자
+            "결제 실패율이 12% 낮아졌습니다.",
+            "가이드 12장을 작성했습니다.",  # 원문 숫자는 1이지 12가 아니다
+            '"재시도 로직을 고쳤다"고 적었습니다.',  # 원문 인용
+            "#12 항목이 핵심입니다.",
+            "item_id=5 를 보세요.",
+            "결제 실패율이 두 자릿수 퍼센트 줄었습니다.",
+        ],
+    )
+    def test_dropped(self, text: str) -> None:
+        kept, dropped = clean_text(text, self.NAMES, ["가이드 1장 작성"])
+        assert (kept, dropped) == ("", [text])
+
+    def test_only_bad_sentence_is_removed(self) -> None:
+        kept, dropped = clean_text("가이드를 정리했습니다. 작업일은 3일입니다.", self.NAMES, [])
+        assert kept == "가이드를 정리했습니다."
+        assert dropped == ["작업일은 3일입니다."]
+
+
+class TestInput:
+    def test_no_numbers_from_kpi_or_workdays(self, facts: ReportFacts) -> None:
+        prompt = build_input(facts)
+        for value in ["0.85", "1.2", "0.5", "150", "2026-11-30", "50.0"]:
+            assert value not in prompt
+        assert "가설: 재시도 개선 → 실패율 감소" in prompt
+        assert "개선" in prompt
+
+    def test_only_my_items(self, facts: ReportFacts, w: dict) -> None:
+        prompt = build_input(facts)
+        assert "타임아웃 로그 분석" not in prompt  # 동료 일지
+        assert f"item_id={ids(w, 'mon')[0]}" in prompt
+        assert "key=plan:" in prompt and "key=idle:" in prompt and "key=pending:" in prompt
+
+
+class TestWeekly:
+    def test_valid_output(self, facts: ReportFacts, w: dict) -> None:
+        guide_item, payment_item = ids(w, "mon")
+        pending_item, blocker_item, plan_item = ids(w, "tue")
+        cands = {c.source: c.key for c in facts.priority_candidates()}
+        n = validate_weekly(
+            facts,
+            {
+                "highlights": [
+                    {"text": "가이드 1장 초안을 마쳤습니다.", "item_ids": [guide_item]},
+                    {"text": "재시도 로직을 고쳤습니다.", "item_ids": [payment_item, 9999]},
+                    {"text": "확인 대기 항목도 성과입니다.", "item_ids": [pending_item]},
+                    {"text": "작업일이 2일입니다.", "item_ids": [guide_item]},
+                ],
+                "goal_relations": [
+                    {"goal_id": w["payment"].id, "text": "재시도 개선 → 실패율 감소 가설."},
+                    {"goal_id": 9999, "text": "없는 목표"},
+                ],
+                "priorities": [
+                    {"text": "스테이징 배포부터 합니다.", "candidate_keys": [cands["plan"]]},
+                    {"text": "새 일을 만듭니다.", "candidate_keys": ["plan:9999"]},
+                ],
+                "agenda": [
+                    {
+                        "text": "테스트 서버 문제를 논의합니다.",
+                        "item_ids": [blocker_item],
+                        "goal_ids": [],
+                    },
+                    {
+                        "text": "디자인 시스템 목표 계획을 정합니다.",
+                        "item_ids": [],
+                        "goal_ids": [w["design"].id],
+                    },
+                    {"text": "근거 없는 주제", "item_ids": [], "goal_ids": []},
+                ],
+            },  # fmt: skip
+        )
+        assert [(c.text, [e.item_id for e in c.evidence]) for c in n.highlights] == [
+            ("가이드 1장 초안을 마쳤습니다.", [guide_item]),
+            ("재시도 로직을 고쳤습니다.", [payment_item]),  # 없는 ID는 빠진다
+        ]
+        assert n.highlights[0].evidence[0].quote == "가이드 1장 작성"  # 원문은 코드가 붙인다
+        assert n.relations == {w["payment"].id: ["재시도 개선 → 실패율 감소 가설."]}
+        assert [(p.text, [c.key for c in p.candidates]) for p in n.priorities] == [
+            ("스테이징 배포부터 합니다.", [cands["plan"]])
+        ]
+        assert [(a.text, a.goal_titles) for a in n.agenda] == [
+            ("테스트 서버 문제를 논의합니다.", []),
+            ("디자인 시스템 목표 계획을 정합니다.", ["디자인 시스템"]),
+        ]
+        reasons = {d["reason"] for d in n.dropped}
+        assert {"고를 수 없는 항목 ID", "근거 항목 없음", "후보가 아닌 우선순위"} <= reasons
+        assert "숫자·인용·식별자가 들어간 문장" in reasons
+
+    @pytest.mark.parametrize("out", [{}, {"highlights": "x", "agenda": [1, None]}, []])
+    def test_malformed_output_is_empty(self, facts: ReportFacts, out: Any) -> None:
+        n = validate_weekly(facts, out if isinstance(out, dict) else {})
+        assert (n.highlights, n.relations, n.priorities, n.agenda) == ([], {}, [], [])
+
+
+class TestLimits:
+    def test_relations_per_goal(self, facts: ReportFacts, w: dict) -> None:
+        gid = w["payment"].id
+        rows = [{"goal_id": gid, "text": f"관계 문장 {c}입니다."} for c in "가나다라"]
+        rows.append({"goal_id": gid, "text": "관계 문장 가입니다."})  # 중복
+        n = validate_weekly(facts, {"goal_relations": rows})
+        assert n.relations[gid] == [
+            "관계 문장 가입니다.",
+            "관계 문장 나입니다.",
+            "관계 문장 다입니다.",
+        ]
+
+    def test_ids_are_capped_and_deduplicated(self, facts: ReportFacts, w: dict) -> None:
+        item = ids(w, "mon")[0]
+        n = validate_weekly(facts, {"highlights": [{"text": "성과", "item_ids": [item] * 500}]})
+        assert len(n.highlights[0].evidence) == 1
+
+    def test_schema_limits_arrays(self) -> None:
+        """모델이 같은 ID를 끝없이 반복하지 않도록 모든 배열에 maxItems가 있다."""
+
+        def arrays(node):
+            if isinstance(node, dict):
+                if node.get("type") == "array":
+                    yield node
+                for v in node.values():
+                    yield from arrays(v)
+
+        for schema in (WEEKLY_SCHEMA, EVALUATION_SCHEMA):
+            found = list(arrays(schema))
+            assert found and all("maxItems" in a for a in found)
+
+
+class TestEvaluation:
+    def test_impact_items_must_belong_to_goal(self, session: Session, w: dict) -> None:
+        facts = collect(session, w["me"].id, quarter_period(w["q4"]))
+        guide_item, payment_item = ids(w, "mon")
+        n = validate_evaluation(
+            facts,
+            {
+                "goal_impacts": [
+                    {
+                        "goal_id": w["guide"].id,
+                        "impact": "가이드 초안을 만들었습니다.",
+                        "relation": "가이드 개선 → 이탈 감소 → DAU 증가 가설입니다.",
+                        "item_ids": [guide_item, payment_item],  # 결제 항목은 이 목표 근거 아님
+                    }
+                ],
+                "review": [
+                    {"text": "분기 동안 꾸준히 기여했습니다.", "item_ids": [payment_item]},
+                    {"text": "작업일 42일을 채웠습니다.", "item_ids": []},
+                ],
+            },
+        )
+        impact = n.impacts[w["guide"].id]
+        assert [e.item_id for e in impact.evidence] == [guide_item]
+        assert n.relations[w["guide"].id][0].startswith("가이드 개선")
+        assert [c.text for c in n.review] == ["분기 동안 꾸준히 기여했습니다."]
+
+    def test_review_repeating_impact_is_dropped(self, session: Session, w: dict) -> None:
+        facts = collect(session, w["me"].id, quarter_period(w["q4"]))
+        guide_item = ids(w, "mon")[0]
+        impact = "가이드 초안을 만들었습니다."
+        n = validate_evaluation(
+            facts,
+            {
+                "goal_impacts": [
+                    {"goal_id": w["guide"].id, "impact": impact, "relation": "",
+                     "item_ids": [guide_item]}
+                ],
+                "review": [
+                    {"text": "가이드 초안을  만들었습니다.", "item_ids": [guide_item]},
+                    {"text": "기간 전체로 보면 꾸준했습니다.", "item_ids": []},
+                ],
+            },
+        )  # fmt: skip
+        assert [c.text for c in n.review] == ["기간 전체로 보면 꾸준했습니다."]
+
+
+class TestWrite:
+    def test_llm_failure_falls_back(self, facts: ReportFacts) -> None:
+        llm = FakeLLM(error=LLMError("연결 실패"))
+        n = write_narrative(facts, llm)
+        assert (n.llm_ok, n.error, n.highlights) == (False, "연결 실패", [])
+
+    def test_unexpected_error_falls_back(self, facts: ReportFacts) -> None:
+        n = write_narrative(facts, FakeLLM(error=RuntimeError("boom")))
+        assert not n.llm_ok
+
+    def test_no_llm(self, facts: ReportFacts) -> None:
+        assert not write_narrative(facts, None).llm_ok
+
+    def test_uses_weekly_prompt(self, facts: ReportFacts) -> None:
+        llm = FakeLLM(out={"highlights": [], "goal_relations": [], "priorities": [], "agenda": []})
+        assert write_narrative(facts, llm).llm_ok
+        assert "주간 리포트" in llm.calls[0][0]
+
+    def test_nothing_to_write_skips_llm(self, session: Session, w: dict) -> None:
+        facts = collect(session, w["mate"].id, week_of(date(2026, 10, 5)))
+        facts.goals.clear()
+        llm = FakeLLM(out={})
+        assert not write_narrative(facts, llm).llm_ok and llm.calls == []

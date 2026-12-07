@@ -1,0 +1,267 @@
+"""리포트 정기 생성 → 우체통(DB) 저장 → Slack DM.
+
+    uv run python -m app.reports.scheduler                 # 1분마다 확인하며 계속 실행
+    uv run python -m app.reports.scheduler --once          # 한 번만 확인 (cron 등)
+    uv run python -m app.reports.scheduler --once --no-slack --now 2026-12-07T09:00
+
+언제 무엇을 만드나 (시간은 settings.timezone 기준)
+- 매주 월요일 report_hour(09:00) 이후: 지난주(월~일) 개인 주간 리포트
+- 분기 종료 다음 날 report_hour 이후: 그 분기 평가 근거 패키지.
+  2분기·4분기가 끝나면 반기(상·하반기) 패키지도 만든다.
+  report_catch_up_days가 지난 분기는 새로 만들지 않는다.
+- 대상: 기간과 겹치는 목표의 참여자, 기간 중 일지를 쓴 사람
+
+중복·실패 처리
+- 사람·종류·기간마다 우체통 한 건(DB 유니크 제약). 여러 번, 여러 프로세스가 돌아도 한 번만 만든다.
+- 우체통에 먼저 저장하고 DM은 따로 보낸다. DM이 실패하면 오류를 기록하고 다음 실행 때
+  report_slack_max_attempts번까지 다시 보낸다. 보내기 전에 시도 횟수를 조건부로 올려서
+  두 프로세스가 같은 DM을 동시에 보내지 않는다.
+- LLM이 실패해도 숫자와 근거만으로 PDF를 만든다.
+"""
+
+import argparse
+import logging
+import time
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import select, union, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.models import Goal, GoalMember, Journal, MailboxItem, Quarter, ReportKind, User
+from app.reports.delivery import Deliverer, dm_text
+from app.reports.periods import (
+    Period,
+    half_of,
+    half_period,
+    local_now,
+    quarter_period,
+    week_of,
+)
+from app.reports.render import render_pdf
+from app.reports.service import KIND_OF, Renderer, build_report, to_mailbox
+from app.services.llm import LLM
+
+logger = logging.getLogger("ringlog.reports")
+
+
+def _at(day: date) -> datetime:
+    return datetime.combine(day, datetime.min.time()).replace(hour=settings.report_hour)
+
+
+def due_periods(session: Session, now: datetime) -> list[Period]:
+    """지금 만들어야 하는 기간. 가장 최근 것만 본다.
+
+    오래 꺼져 있었어도 옛 주를 몰아서 만들지 않는다.
+    """
+    monday = now.date() - timedelta(days=now.weekday())
+    if now < _at(monday):
+        monday -= timedelta(days=7)
+    periods = [week_of(monday - timedelta(days=7))]
+
+    catch_up = timedelta(days=settings.report_catch_up_days)
+    for q in session.scalars(select(Quarter).order_by(Quarter.end_date)):
+        due = _at(q.end_date + timedelta(days=1))
+        if due <= now < due + catch_up:
+            periods.append(quarter_period(q))
+            if q.quarter in (2, 4):
+                half = half_period(session, q.year, half_of(q.quarter))
+                if half is not None:
+                    periods.append(half)
+    return periods
+
+
+def users_for(session: Session, period: Period) -> list[int]:
+    members = (
+        select(GoalMember.user_id)
+        .join(Goal, Goal.id == GoalMember.goal_id)
+        .join(Quarter, Quarter.id == Goal.quarter_id)
+        .where(Quarter.start_date <= period.end, Quarter.end_date >= period.start)
+    )
+    writers = select(Journal.user_id).where(
+        Journal.work_date >= period.start, Journal.work_date <= period.end
+    )
+    return sorted(session.scalars(union(members, writers)))
+
+
+def _exists(session: Session, user_id: int, kind: ReportKind, period: Period) -> bool:
+    return (
+        session.scalar(
+            select(MailboxItem.id).where(
+                MailboxItem.user_id == user_id,
+                MailboxItem.kind == kind,
+                MailboxItem.period_start == period.start,
+            )
+        )
+        is not None
+    )
+
+
+@dataclass
+class RunResult:
+    created: list[int] = field(default_factory=list)  # 우체통 id
+    skipped: int = 0  # 이미 있음
+    failed: list[str] = field(default_factory=list)
+    sent: list[int] = field(default_factory=list)
+    send_failed: list[int] = field(default_factory=list)
+
+
+def generate_due(
+    session: Session,
+    now: datetime,
+    *,
+    llm: LLM | None,
+    slack_base_url: str | None = None,
+    render: Renderer = render_pdf,
+    result: RunResult | None = None,
+) -> RunResult:
+    result = result or RunResult()
+    for period in due_periods(session, now):
+        kind = KIND_OF[period.kind]
+        for user_id in users_for(session, period):
+            if _exists(session, user_id, kind, period):
+                result.skipped += 1
+                continue
+            try:
+                report = build_report(
+                    session, user_id, period, llm=llm, slack_base_url=slack_base_url, now=now,
+                    render=render,
+                )  # fmt: skip
+                item = to_mailbox(report, now)
+                session.add(item)
+                session.commit()
+                result.created.append(item.id)
+                logger.info("우체통 저장 id=%s user=%s %s", item.id, user_id, item.title)
+            except IntegrityError:  # 다른 프로세스가 먼저 만들었다
+                session.rollback()
+                result.skipped += 1
+            except Exception as e:
+                session.rollback()
+                result.failed.append(f"user={user_id} {period.label}: {e}")
+                logger.exception("리포트 생성 실패 user=%s %s", user_id, period.label)
+    return result
+
+
+def deliver_pending(
+    session: Session, deliverer: Deliverer, now: datetime, result: RunResult | None = None
+) -> RunResult:
+    """아직 DM을 못 보낸 최근 우체통 항목을 보낸다."""
+    result = result or RunResult()
+    rows = session.execute(
+        select(MailboxItem, User)
+        .join(User, User.id == MailboxItem.user_id)
+        .where(
+            MailboxItem.slack_sent_at.is_(None),
+            MailboxItem.slack_attempts < settings.report_slack_max_attempts,
+            MailboxItem.created_at >= now - timedelta(days=settings.report_catch_up_days),
+            User.slack_user_id.is_not(None),
+        )
+        .order_by(MailboxItem.id)
+    ).all()
+    for item, user in rows:
+        claimed = session.execute(
+            update(MailboxItem)
+            .where(
+                MailboxItem.id == item.id,
+                MailboxItem.slack_sent_at.is_(None),
+                MailboxItem.slack_attempts == item.slack_attempts,
+            )
+            .values(slack_attempts=item.slack_attempts + 1)
+        )
+        session.commit()
+        if claimed.rowcount != 1:
+            continue  # 다른 프로세스가 보내는 중
+        session.refresh(item)
+        try:
+            deliverer.send(user.slack_user_id, dm_text(item, user.name), item.pdf, item.filename,
+                           item.title)  # fmt: skip
+        except Exception as e:
+            item.slack_error = _error_text(e)
+            session.commit()
+            result.send_failed.append(item.id)
+            logger.warning("Slack DM 실패 mailbox=%s (%s회): %s", item.id, item.slack_attempts, e)
+            continue
+        item.slack_sent_at = now
+        item.slack_error = None
+        session.commit()
+        result.sent.append(item.id)
+        logger.info("Slack DM 보냄 mailbox=%s user=%s", item.id, user.id)
+    return result
+
+
+def _error_text(e: Exception) -> str:
+    """Slack 오류면 오류 코드(missing_scope 등)를 앞에 둔다."""
+    response = getattr(e, "response", None)
+    code = response.get("error") if hasattr(response, "get") else None
+    return (f"{code}: {e}" if code else str(e))[:500]
+
+
+def run_once(
+    session: Session,
+    now: datetime,
+    *,
+    llm: LLM | None,
+    deliverer: Deliverer | None,
+    slack_base_url: str | None = None,
+    render: Renderer = render_pdf,
+) -> RunResult:
+    result = generate_due(session, now, llm=llm, slack_base_url=slack_base_url, render=render)
+    if deliverer is not None:
+        deliver_pending(session, deliverer, now, result)
+    return result
+
+
+def main() -> None:
+    from slack_sdk import WebClient
+
+    from app.core.db import SessionLocal
+    from app.core.tracing import langfuse
+    from app.reports.delivery import SlackDeliverer
+    from app.reports.narrative import report_llm
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    parser = argparse.ArgumentParser(description="리포트 정기 생성·전달")
+    parser.add_argument("--once", action="store_true", help="한 번만 확인하고 끝낸다")
+    parser.add_argument("--now", type=datetime.fromisoformat, help="이 시각인 것처럼 실행 (시험용)")
+    parser.add_argument("--no-slack", action="store_true", help="Slack DM을 보내지 않는다")
+    parser.add_argument("--no-llm", action="store_true", help="LLM 없이 숫자와 근거만 넣는다")
+    parser.add_argument("--interval", type=int, default=60, help="확인 간격(초)")
+    args = parser.parse_args()
+
+    llm = None if args.no_llm else report_llm()
+    deliverer, base_url = None, settings.slack_workspace_url or None
+    if settings.slack_bot_token and not args.no_slack:
+        client = WebClient(token=settings.slack_bot_token)
+        deliverer = SlackDeliverer(client)
+        if base_url is None:
+            try:
+                base_url = client.auth_test()["url"]
+            except Exception as e:
+                logger.warning("워크스페이스 주소 조회 실패 (Slack 링크 없이 만든다): %s", e)
+    elif not args.no_slack:
+        logger.warning("SLACK_BOT_TOKEN이 없어 DM은 보내지 않고 우체통에만 저장한다.")
+
+    while True:
+        try:
+            with SessionLocal() as session:
+                r = run_once(
+                    session, args.now or local_now(), llm=llm, deliverer=deliverer,
+                    slack_base_url=base_url,
+                )  # fmt: skip
+            if r.created or r.sent or r.failed or r.send_failed:
+                logger.info(
+                    "생성 %s건, 이미 있음 %s건, 실패 %s건, DM %s건, DM 실패 %s건",
+                    len(r.created), r.skipped, len(r.failed), len(r.sent), len(r.send_failed),
+                )  # fmt: skip
+        except Exception:
+            logger.exception("정기 실행 실패")
+        langfuse().flush()
+        if args.once:
+            return
+        time.sleep(args.interval)
+
+
+if __name__ == "__main__":
+    main()

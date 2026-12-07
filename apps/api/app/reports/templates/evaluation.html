@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}평가 근거 패키지 · {{ f.user_name }} · {{ f.period.label }}{% endblock %}
+{% block content %}
+<h1>평가 근거 패키지</h1>
+<div class="meta">{{ f.user_name }}{% if f.department %} · {{ f.department }}{% endif %} · {{ f.period.label }} ({{ f.period.start | ymd }} ~ {{ f.period.end | ymd }}) · 생성 {{ f.generated_at.strftime("%Y.%m.%d %H:%M") }}</div>
+{{ m.llm_notice() }}
+
+<div class="tiles">
+  <div class="tile"><b>{{ f.goals | length }}개</b><span>참여 목표</span></div>
+  <div class="tile"><b>{{ f.total_period_days }}일</b><span>작업일 (목표별 합)</span></div>
+  <div class="tile"><b>{{ f.active_dates }}일</b><span>성과가 있는 날</span></div>
+  <div class="tile"><b>{{ f.total_done_items }}개</b><span>인정된 수행 항목</span></div>
+</div>
+
+<h2>인정 기준</h2>
+<div class="rule">{{ rule }} KPI 값과 층수는 기간 마지막 날(목표 분기가 먼저 끝나면 분기 마지막 날) 기준이고, 달성률은 (현재값 − 시작값) ÷ (목표값 − 시작값)입니다. 측정 대상 KPI만 달성률을 계산합니다. 완료 기준 상태는 참여자가 보고한 값이며 패키지 생성 시점 기준입니다.</div>
+
+<h2>목표별 실질 진척도</h2>
+{% for g in f.goals %}
+<div class="goal">
+  <div class="goal-head">
+    <h3>{{ g.title }}<span class="badge">{{ "정량" if g.kind == "quantitative" else "정성" }}</span>{% if g.is_shared %}<span class="badge">공동</span>{% endif %}{% if g.status == "completed" %}<span class="badge">완공</span>{% endif %}</h3>
+    <span class="dim">{{ g.company_title or "" }}</span>
+  </div>
+  <table>
+    <tr><th>기간 중 내 작업일</th><th>내 누적 작업일</th><th>건물 층수{% if g.is_shared %} (참여자 합){% endif %}</th><th>인정된 수행 항목</th></tr>
+    <tr>
+      <td>{{ g.period_days }}일</td>
+      <td>{{ g.my_total_days }}일</td>
+      <td>{{ g.floors }}층{% if g.floors_gained %} (기간 중 +{{ g.floors_gained }}층){% endif %} <span class="dim">· 작업일 {{ g.goal_total_days }}일</span></td>
+      <td>{{ g.done_items }}개</td>
+    </tr>
+  </table>
+  {% if g.kind == "quantitative" %}
+    {% for k in g.kpis if k.role == "measured" %}
+    <div><b>{{ k.name }}</b>: 시작 {{ k.baseline | num(k.unit) }} → 현재 {{ k.current | num(k.unit) }} → 목표 {{ k.target | num(k.unit) }} · 달성률 <b>{{ k.achievement_pct | num("%") }}</b></div>
+    {% endfor %}
+  {% endif %}
+  {{ m.kpi_table(g) }}
+  {% if g.done_criteria %}<div class="dim">완료 기준: {{ g.done_criteria }}</div>{% endif %}
+  {{ m.criteria_table(g) }}
+
+  <h3>임팩트 요약</h3>
+  {% if g.goal_id in n.impacts %}
+    {% set c = n.impacts[g.goal_id] %}
+    <div class="claim"><span class="ai">AI 요약</span>{{ c.text }}
+      {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}
+    </div>
+  {% else %}
+    <p class="dim">AI 요약 없음. 아래 근거를 참고하세요.</p>
+  {% endif %}
+  {{ m.relation_line(g) }}
+  {% if g.unquotable_items %}<div class="dim">원문 위치를 확인하지 못해 인용하지 않은 항목 {{ g.unquotable_items }}개</div>{% endif %}
+</div>
+{% else %}
+<p class="dim">기간 중 참여한 목표가 없습니다.</p>
+{% endfor %}
+
+<h2>근거: 날짜별 수행 항목</h2>
+{% for g in f.goals if g.done_by_date %}
+  <h3>{{ g.title }} <span class="dim">· {{ g.period_days }}일</span></h3>
+  {% for day, evs in g.done_by_date %}
+    <div class="day">{{ day | ymd }}</div>
+    {% for e in evs %}{{ m.quote(e, show_date=False) }}{% endfor %}
+  {% endfor %}
+{% else %}
+  <p class="dim">인정된 수행 항목이 없습니다.</p>
+{% endfor %}
+
+<h2>{{ period_word }} 성과 리뷰 초안</h2>
+{% if n.review %}
+  <p class="dim">AI가 위 근거로 작성한 초안입니다. 검토 후 수정해 쓰세요.</p>
+  {% for c in n.review %}
+  <div class="claim"><span class="ai">AI 초안</span>{{ c.text }}
+    {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}
+  </div>
+  {% endfor %}
+{% else %}
+  <p class="dim">AI 초안 없음.</p>
+{% endif %}
+
+<h2>부록: 작업일에서 빠진 항목</h2>
+<p class="dim">확인 대기(pending)·거절(rejected) 연결은 작업일과 성과에 넣지 않았습니다.</p>
+{% if f.excluded %}
+<table>
+  <tr><th>날짜</th><th>항목</th><th>유형</th><th>목표</th><th>상태</th></tr>
+  {% for x in f.excluded %}
+  <tr>
+    <td>{{ x.work_date | ymd }}</td>
+    <td>{% if x.evidence %}{{ x.evidence.quote }}{% if x.evidence.slack_url %} · <a href="{{ x.evidence.slack_url }}">원문</a>{% endif %}{% else %}{{ x.item_text }}{% endif %} <span class="dim">#{{ x.item_id }}</span></td>
+    <td>{{ type_word[x.item_type] }}</td>
+    <td>{{ x.goal_title }}</td>
+    <td>{{ link_word[x.status] }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="dim">빠진 항목이 없습니다.</p>
+{% endif %}
+{% endblock %}

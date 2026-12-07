@@ -1,0 +1,50 @@
+{% macro quote(e, show_date=True) -%}
+<div class="quote">{% if e.cut_before %}…{% endif %}{{ e.before }}<mark>{{ e.quote }}</mark>{{ e.after }}{% if e.cut_after %}…{% endif %}<span class="src">{% if show_date %}{{ e.work_date | ymd }} 일지{% else %}일지{% endif %} · 항목 #{{ e.item_id }}{% if e.slack_url %} · <a href="{{ e.slack_url }}">Slack 원문</a>{% endif %}</span></div>
+{%- endmacro %}
+
+{% macro kpi_table(g) -%}
+<table>
+  <tr><th>KPI</th><th>역할</th><th class="n">시작값</th><th class="n">현재값</th><th class="n">목표값</th><th class="n">기간 변화량</th><th class="n">달성률</th></tr>
+  {% for k in g.kpis %}
+  <tr>
+    <td>{{ k.name }}</td>
+    <td>{{ "측정 대상" if k.role == "measured" else "기여 대상(참고)" }}</td>
+    <td class="n">{{ k.baseline | num(k.unit) }}</td>
+    <td class="n">{{ k.current | num(k.unit) }}{% if not k.measured_on %} <span class="dim">(측정 전)</span>{% endif %}</td>
+    <td class="n">{{ k.target | num(k.unit) }}</td>
+    <td class="n">{{ k.delta | delta(k.unit) }} <span class="dim">{{ trend_word[k.trend] }}</span></td>
+    <td class="n">{% if k.achievement_pct is not none %}{{ k.achievement_pct | num("%") }}{% else %}<span class="dim">—</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{%- endmacro %}
+
+{% macro criteria_table(g) -%}
+{% if g.criteria %}
+<table>
+  <tr><th>완료 기준</th><th>상태(본인 보고)</th><th>산출물</th></tr>
+  {% for c in g.criteria %}
+  <tr>
+    <td>{{ c.title }}</td>
+    <td>{{ status_word[c.status] }}{% if c.reported_by %} <span class="dim">· {{ c.reported_by }}</span>{% endif %}</td>
+    <td>{% if c.deliverable_url %}<a href="{{ c.deliverable_url }}">{{ c.deliverable_url }}</a>{% else %}<span class="dim">없음</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% for c in g.criteria if c.evidence %}
+<div class="dim">근거 일지 — {{ c.title }}</div>
+{% for e in c.evidence %}{{ quote(e) }}{% endfor %}
+{% endfor %}
+{% endif %}
+{%- endmacro %}
+
+{% macro relation_line(g) -%}
+{% set texts, ai = relation(g) %}
+{% for text in texts %}<div>{% if ai %}<span class="ai">AI 작성</span>{% else %}<span class="badge">등록 가설</span> {% endif %}{{ text }}</div>{% endfor %}
+{%- endmacro %}
+
+{% macro llm_notice() -%}
+{% if not n.llm_ok %}
+<div class="notice">AI 문장을 만들지 못해 수치와 일지 근거만 담았습니다.</div>
+{% endif %}
+{%- endmacro %}

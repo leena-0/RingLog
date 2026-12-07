@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     slack_bot_token: str = ""  # xoxb-...
     slack_app_token: str = ""  # xapp-...
     slack_journal_channel_id: str = ""  # 업무일지 채널 ID (C...)
+    # 리포트의 Slack 원문 링크용 (https://<워크스페이스>.slack.com). 비우면 봇 토큰으로 조회한다.
+    slack_workspace_url: str = ""
+
+    # 리포트 정기 생성 (timezone 기준). 주간은 월요일, 평가 패키지는 분기·반기 종료 다음 날.
+    report_hour: int = 9
+    # 이 기간이 지난 분기·반기 패키지는 새로 만들지 않는다. (처음 배포할 때 옛 분기 DM 방지)
+    report_catch_up_days: int = 7
+    report_slack_max_attempts: int = 3  # Slack DM 실패 시 다시 보내는 최대 횟수
+    report_llm_timeout: float = 300  # 리포트 문장 생성 LLM 제한 시간(초)
 
     # 항목 분류·목표 추천 LLM (로컬 Ollama)
     llm_base_url: str = "http://localhost:11434"

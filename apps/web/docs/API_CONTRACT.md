@@ -8,13 +8,16 @@
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/auth/slack/login` | Sign in with Slack 시작 → 콜백에서 `users.slack_user_id`로 사용자 찾고 세션 쿠키 발급 → 프론트 `/`로 리다이렉트 |
+| GET | `/auth/slack/login` | (아직 없음) Sign in with Slack 시작 → 콜백에서 `users.slack_user_id`로 사용자 찾고 세션 쿠키 발급 → 프론트 `/`로 리다이렉트 |
+| GET | `/auth/dev-users` | 시연용 로그인 사용자 목록. 백엔드 `DEV_LOGIN=true`일 때만 (아니면 404 → 프론트는 목록을 숨김) |
+| POST | `/auth/dev-login` | body: `user_id`. 시연용 로그인 → 세션 쿠키. `DEV_LOGIN=true`일 때만 |
 | POST | `/auth/logout` | 세션 삭제 |
 | GET | `/api/me` | `User` (`profile`이 null이면 프론트가 온보딩으로 보냄) |
 | PUT | `/api/me/profile` | `User` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
 
-`users` 테이블에 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼(또는 `profiles` 테이블)을 추가해 주세요.
-`GoalMember`에도 `character_id`, `outfit_id`를 같이 내려주면 공동 목표 건물 옆 인부가 각자 고른 캐릭터로 보입니다.
+- 세션 쿠키 `ringlog_session` = `user_id.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. Slack 로그인도 같은 쿠키를 만들면 됩니다 (`app/core/auth.py`)
+- 테스트·Swagger에서는 `X-User-Id` 헤더로도 로그인한 사용자를 정할 수 있습니다
+- 프로필은 `users`의 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. `GoalMember`에도 `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다
 
 ## 마을·목표
 
@@ -22,9 +25,9 @@
 | --- | --- | --- | --- |
 | GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃(내 해결 경험이 도움이 된 일), 우체통 숫자(확인 필요 연결) |
 | GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. 본인이 참여자가 아니면 404 |
-| POST | `/api/goals` | `Goal` | body: `company_goal_id, title, done_criteria, member_ids` (본인은 자동 포함) |
-| POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록 |
-| GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 레몬베이스에서 동기화한 회사 목표. `source: "lemonbase" \| "manual"` |
+| POST | `/api/goals` | `Goal` (201) | body: `company_goal_id, title, done_criteria, member_ids` (본인은 자동 포함). 회사 목표는 이번 분기 것만. KPI 고르기 화면이 생기기 전까지는 이번 분기 내 부서·전사 KPI에 '기여 대상'으로 자동 연결 |
+| POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록. 참여자만 (아니면 404) |
+| GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 지금은 DB의 회사 목표(`source: "manual"`). 레몬베이스 동기화는 나중에 |
 | GET | `/api/users` | `User[]` | 공동 목표 참여자 고르기용 (본인 제외) |
 | GET | `/api/quarters/{id}/album` | `Album` | 지난 분기 내 목표와 꽃 |
 
@@ -40,10 +43,10 @@
 
 | 메서드 | 경로 | 응답 | 비고 |
 | --- | --- | --- | --- |
-| GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. 후보 목표와 확률 포함 |
-| POST | `/api/goal-links/{id}/resolve` | 204 | body: `goal_id` (null = 목표 밖 업무). confirmed로 바꾸고 이후 분류 예시로 저장 |
-| GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일 |
-| GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 목표별 평가 근거 |
+| GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. 일지 항목 하나에 한 줄, 후보 목표는 확률 높은 순. 우체통 숫자도 항목 수 |
+| POST | `/api/goal-links/{id}/resolve` | 204 | body: `goal_id` (null = 목표 밖 업무). 고른 목표는 confirmed(`source: user`), 같은 항목의 나머지 후보는 rejected. 후보에 없던 내 목표도 고를 수 있음 |
+| GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일 (아직 없음) |
+| GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 목표별 평가 근거 (아직 없음) |
 
 ## 도움: 막힌 일 도우미 (AI 에이전트)
 

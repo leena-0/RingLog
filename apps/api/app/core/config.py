@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./ringlog.db"
     timezone: str = "Asia/Seoul"  # 작업일 날짜를 정하는 기준 시간대
 
+    # 로그인 세션 쿠키. 운영에서는 꼭 바꾼다.
+    session_secret: str = "dev-only-change-me"
+    session_cookie: str = "ringlog_session"
+    session_days: int = 14
+    # 시연용 로그인: 사용자를 골라 바로 로그인한다. Slack 로그인 전까지만 켠다. (운영에서는 끈다)
+    dev_login: bool = False
+
     # Slack (Socket Mode)
     slack_bot_token: str = ""  # xoxb-...
     slack_app_token: str = ""  # xapp-...

@@ -7,6 +7,8 @@
 ## 인증
 
 로그인한 뒤 화면 순서: `signed_up`이 false면 `/signup`(부서·직무·동의) → `profile`이 null이면 `/onboarding` → 마을.
+가입을 마치기 전에는 `/api/me`, `PUT /api/me/signup`, `GET /departments`만 쓸 수 있고 나머지 API는 `403`입니다.
+업무일지 AI 분석에 동의하기 전의 Slack 일지는 저장만 하고 분석·리포트는 하지 않습니다. 동의하면 쌓인 일지를 그때 분석합니다.
 기존 업무일지 작성자와 잇는 규칙은 `apps/api/app/services/accounts.py` 맨 위 설명을 봐 주세요.
 
 | 메서드 | 경로 | 설명 |
@@ -27,7 +29,8 @@
 | POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. admin만 (아니면 403) |
 
 - 오류 본문은 `{detail, code}`. `detail`은 그대로 보여 줘도 되는 문장입니다 (`ApiError.message`, `ApiError.code`)
-- 세션 쿠키 `ringlog_session` = `user_id.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. 모든 로그인 방식이 같은 쿠키를 만듭니다 (`app/core/auth.py`)
+- 세션 쿠키 `ringlog_session` = `user_id.세션버전.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. 모든 로그인 방식이 같은 쿠키를 만듭니다 (`app/core/auth.py`)
+- 비밀번호를 재설정하면 세션 버전이 올라가 그 전에 로그인한 세션이 모두 `401`이 됩니다
 - 테스트·로컬 Swagger에서는 백엔드 `ALLOW_USER_ID_HEADER=true`일 때만 `X-User-Id` 헤더로 로그인한 사용자를 정할 수 있습니다
 - 역할: `.env`의 `ADMIN_EMAILS`에 있는 이메일로 로그인하면 `admin`. admin은 회사 설정만 관리하고, 다른 사람의 일지·우체통·리포트는 볼 수 없습니다
 - 프로필은 `users`의 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. `GoalMember`에도 `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다

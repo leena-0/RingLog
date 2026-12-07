@@ -20,7 +20,7 @@
 
 | 메서드 | 경로 | 응답 | 비고 |
 | --- | --- | --- | --- |
-| GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자 |
+| GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃(내 해결 경험이 도움이 된 일), 우체통 숫자(확인 필요 연결) |
 | GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. 본인이 참여자가 아니면 404 |
 | POST | `/api/goals` | `Goal` | body: `company_goal_id, title, done_criteria, member_ids` (본인은 자동 포함) |
 | POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록 |
@@ -42,13 +42,46 @@
 | --- | --- | --- | --- |
 | GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. 후보 목표와 확률 포함 |
 | POST | `/api/goal-links/{id}/resolve` | 204 | body: `goal_id` (null = 목표 밖 업무). confirmed로 바꾸고 이후 분류 예시로 저장 |
-| GET | `/api/help-requests` | `HelpRequest[]` | 받은 것·보낸 것. 원문 대신 `topic`만 |
-| POST | `/api/help-requests` | 204 | body: `to_user_id, topic` |
-| POST | `/api/help-requests/{id}/respond` | 204 | body: `accept` |
-| POST | `/api/help-requests/{id}/resolve` | 204 | 요청자가 "도움받아 해결했어요" → 요청자(도움받은 사람) 정원에 꽃 (이름 = 도와준 사람 이름, `topic` = 도움 요청 주제) |
-| GET | `/api/help-candidates?topic=` | `HelpCandidate[]` | 비슷한 문제를 해결한 일지가 있는 동료 최대 3명 (지금 같은 문제로 막힌 사람 제외) |
 | GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일 |
 | GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 목표별 평가 근거 |
+
+## 도움: 막힌 일 도우미 (AI 에이전트)
+
+동료에게 직접 요청하던 방식(우체통 > 도움)을 바꿨습니다. 도움은 사이드바의 별도 탭입니다.
+
+도움 탭 → 새 카드(막힌 업무 이름) → 카드 선택 → AI와 대화 → 동료 해결 경험(익명) 최대 3개 → 하나 고르기 → 그 경험 주인 정원에 꽃 → 해결 가이드 리포트
+
+| 메서드 | 경로 | 응답 | 비고 |
+| --- | --- | --- | --- |
+| GET | `/api/help-cards` | `HelpCard[]` | 내 카드만. 최근 것 먼저 |
+| POST | `/api/help-cards` | `HelpCardDetail` (201) | body: `title, goal_id?`. 인사와 첫 질문이 같이 생김. 목표는 내가 참여한 것만 (400) |
+| GET | `/api/help-cards/{id}` | `HelpCardDetail` | **분기**: `status = reported`면 리포트 화면, 아니면 대화 화면 |
+| POST | `/api/help-cards/{id}/messages` | `HelpCardDetail` | body: `text`. AI가 항목을 정리하고 다음 질문. 대화가 끝난 카드는 409 |
+| POST | `/api/help-cards/{id}/solutions` | `HelpCardDetail` | 동료 해결 경험(익명) 최대 3개. `ready`면 언제든. 검색 서버가 꺼져 있으면 503 |
+| POST | `/api/help-cards/{id}/choose` | `HelpCardDetail` | body: `solution_id` (null = 맞는 게 없음). 꽃 + 리포트. 두 번 고르면 409 |
+| DELETE | `/api/help-cards/{id}` | 204 | 그 카드로 핀 꽃도 같이 사라짐 |
+| GET | `/api/flowers` | `Flower[]` | 내 정원의 꽃 (내 해결 경험이 도움이 된 일, 내 [문제]·[해결]). 누가 골랐는지는 없음 |
+
+- 카드 상태: `draft` → `chatting`(대화) → `choosing`(3개 중 고르기) → `reported`(리포트)
+- AI가 대화로 모으는 항목: 막힌 점(막힌 점·시도해 본 것), 상세 정보(계기·목표, 진행 기간, 역할·구성, 대상·고객, 기술·방법론·툴), 담당 업무(담당 업무, 업무 목적, 조사·학습, 진행 과정, 결과·배운 점). 같은 항목은 두 번까지만 묻고 질문은 최대 6번
+- 해결 경험 = 업무일지 '어려웠던 점 · 해결'의 `[문제]`·`[해결]` 쌍 (본인 것과 `(비공개)`는 제외, 한 사람 최대 2개). 요약에서 사람 이름은 가림
+- 카드는 본인만 볼 수 있음 (남의 카드는 404)
+- Slack 로그인 세션 전까지는 `X-User-Id` 헤더로 사용자를 받음 (`app/core/auth.py`)
+
+## 업무일지 형식: 어려웠던 점 · 해결
+
+```
+- 어려웠던 점 · 해결
+  1. [문제] 면접 영상 업로드가 30초 넘으면 타임아웃
+     [해결] 업로드를 5MB 청크로 나누고, 서버 타임아웃을 60초로 늘림 → 실패 0건
+  2. [문제] GA 이벤트가 앱/웹에서 중복 집계
+     [해결] 아직 (도움 필요)
+```
+
+- `[문제]`·`[해결]` 표시는 LLM 없이 규칙으로 읽음 (`app/services/resolutions.py`). 한 줄에 이어 써도 됨
+- `[해결] 아직`이면 문제(어려움)만 남음. 해결 끝에 `(비공개)`를 붙이면 도우미가 쓰지 않음
+- 표시가 없는 예전 형식은 지금처럼 LLM이 어려움 항목을 뽑음
+- 항목 유형에 `resolution`(해결) 추가. 작업일에는 들어가지 않음
 
 ## 회사 목표 현황
 

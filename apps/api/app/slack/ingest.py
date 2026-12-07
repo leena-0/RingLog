@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -47,13 +47,22 @@ def _find_unlinked(session: Session, profile: SlackProfile) -> User | None:
     """Slack과 아직 연결되지 않은 기존 사용자(시드, 미리 등록한 사원)를 찾는다.
 
     이메일이 같으면 그 사용자, 없으면 이름이 같은 사용자가 정확히 한 명일 때만 연결한다.
+    이름으로는 비밀번호가 없는 사용자(시드, 미리 등록한 사원)만 잇는다. 이메일로 가입한 계정에
+    이름만 같은 다른 사람의 일지가 붙지 않게 한다. (Slack으로 가입한 계정은 이미 Slack ID가 있다)
     """
     unlinked = select(User).where(User.slack_user_id.is_(None))
     if profile.email:
-        user = session.scalar(unlinked.where(User.email == profile.email))
+        user = session.scalar(
+            unlinked.where(func.lower(User.email) == profile.email.strip().lower())
+        )
         if user:
             return user
-    same_name = session.scalars(unlinked.where(User.name == profile.name)).all()
+    same_name = session.scalars(
+        unlinked.where(
+            User.name == profile.name,
+            User.password_hash.is_(None),
+        )
+    ).all()
     return same_name[0] if len(same_name) == 1 else None
 
 

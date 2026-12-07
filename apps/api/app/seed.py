@@ -53,6 +53,7 @@ from app.models import (
     LinkSource,
     LinkStatus,
     Quarter,
+    Resolution,
     User,
 )
 
@@ -69,7 +70,7 @@ HR_TEAM = {"이나영", "이예린"}
 class Section(StrEnum):
     TODAY = "오늘 한 일"
     GOOD = "잘된 점"
-    HARD = "개선할 점(어려웠던 점)"
+    HARD = "어려웠던 점 · 해결"  # [문제]·[해결] 쌍으로 쓴다
     PLAN = "내일 계획"
 
 
@@ -88,10 +89,18 @@ class Line:
     goals: list[Goal] = field(default_factory=list)
     status: LinkStatus = LinkStatus.CONFIRMED
     span: tuple[int, int] = (0, 0)  # 원문 위치. build_raw가 채운다.
+    kind: ItemType | None = None  # 섹션과 다른 유형일 때 (해결 항목)
+    solution: "Line | None" = None  # [문제]의 [해결]. 없으면 '[해결] 아직'
+    shared: bool = True  # False면 해결 끝에 (비공개)
 
     @property
     def item_type(self) -> ItemType:
-        return SECTION_TYPE[self.section]
+        return self.kind or SECTION_TYPE[self.section]
+
+    @classmethod
+    def solved(cls, problem: str, solution: str, *, shared: bool = True) -> "Line":
+        fix = cls(solution, Section.HARD, kind=ItemType.RESOLUTION)
+        return cls(problem, Section.HARD, solution=fix, shared=shared)
 
 
 class _Writer:
@@ -124,6 +133,9 @@ def _render_hr(lines: list[Line], w: _Writer) -> None:
             key = ln.goals[0].title if clear and section == Section.TODAY else ln.text
             groups[key].append(ln)
         for n, (title, group) in enumerate(groups.items(), start=1):
+            if section == Section.HARD:
+                _render_problem(group[0], w, f"\n  {n}. ", "\n     ")
+                continue
             if len(group) == 1:
                 w.write(f"\n  {n}. ")
                 w.item(group[0])
@@ -132,6 +144,19 @@ def _render_hr(lines: list[Line], w: _Writer) -> None:
             for ln in group:
                 w.write("\n     - ")
                 w.item(ln)
+
+
+def _render_problem(ln: Line, w: _Writer, prefix: str, between: str) -> None:
+    """[문제] … [해결] … 한 쌍. 해결이 없으면 '[해결] 아직'."""
+    w.write(f"{prefix}[문제] ")
+    w.item(ln)
+    w.write(f"{between}[해결] ")
+    if ln.solution is None:
+        w.write("아직")
+        return
+    w.item(ln.solution)
+    if not ln.shared:
+        w.write(" (비공개)")
 
 
 def _render_free(lines: list[Line], w: _Writer) -> None:
@@ -148,7 +173,11 @@ def _render_free(lines: list[Line], w: _Writer) -> None:
 
     by = {s: [ln for ln in lines if ln.section == s] for s in Section}
     join(by[Section.TODAY], "오늘은 ", " 했습니다.")
-    join(by[Section.HARD], "", ".")
+    join([ln for ln in by[Section.HARD] if ln.solution is None], "", ".")
+    for ln in by[Section.HARD]:  # 해결한 문제는 형식 없는 일지에서도 표시를 붙여 쓴다
+        if ln.solution is not None:
+            _render_problem(ln, w, "" if not w.raw else "\n", " ")
+            w.write("\n")  # 해결은 줄 끝까지라 다음 문장은 새 줄에
     join(by[Section.PLAN], "내일은 ", " 할 예정입니다.")
 
 
@@ -158,7 +187,8 @@ def build_raw(lines: list[Line], style: str) -> tuple[str, list[Line]]:
         lines = [ln for ln in lines if ln.section != Section.GOOD]
     w = _Writer()
     (_render_hr if style == "hr" else _render_free)(lines, w)
-    return w.raw, sorted(lines, key=lambda ln: ln.span)
+    written = lines + [ln.solution for ln in lines if ln.solution is not None]
+    return w.raw, sorted(written, key=lambda ln: ln.span)
 
 
 class Diary:
@@ -198,12 +228,14 @@ class Diary:
             work_date=day,
             processed_at=sent_at,
         )
+        made: dict[int, JournalItem] = {}
         for seq, ln in enumerate(items):
             start, end = ln.span
             item = JournalItem(
                 seq=seq, text=ln.text, start_offset=start, end_offset=end, item_type=ln.item_type
             )
-            for goal in ln.goals:
+            made[id(ln)] = item
+            for goal in [] if ln.kind == ItemType.RESOLUTION else ln.goals:
                 confirmed = ln.status == LinkStatus.CONFIRMED
                 item.links.append(
                     GoalLink(
@@ -220,6 +252,16 @@ class Diary:
                 )
             journal.items.append(item)
         self.session.add(journal)
+        for ln in items:
+            if ln.solution is not None:
+                self.session.add(
+                    Resolution(
+                        user_id=user.id,
+                        problem_item=made[id(ln)],
+                        solution_item=made[id(ln.solution)],
+                        shared=ln.shared,
+                    )
+                )
 
 
 # ---------- 기본 데이터 ----------
@@ -419,6 +461,59 @@ HARD_TEXTS = [
 OFF_GOAL_TEXTS = ["팀 주간 회의 참석", "신규 입사자 노트북 세팅 지원", "분기 워크숍 장소 조사"]
 # 어느 목표인지 애매한 문장 → 우체통 확인 대상
 AMBIGUOUS_TEXTS = ["결제 오류 발생 시 고객 안내 문서 작성", "결제 화면 사용법 문서화"]
+
+
+# 해결한 문제 (어려웠던 점 · 해결). 막힌 일 도우미가 이름 없이 보여 주는 동료 경험이다.
+SOLVED: dict[str, list[tuple[str, str]]] = {
+    "결제 모듈 안정화": [
+        (
+            "PG사 테스트 서버 응답이 느려 결제 승인 타임아웃 발생",
+            "커넥션 타임아웃을 3초에서 10초로 늘리고, 실패하면 간격을 두고 2번 재시도"
+            " → 승인 실패 0건",
+        ),
+        (
+            "환불 API가 두 번 호출돼 중복 환불 발생",
+            "환불 요청마다 멱등성 키를 붙이고, 같은 키로 다시 오면 첫 응답을 그대로 돌려주도록"
+            " 수정",
+        ),
+        (
+            "PG사마다 에러 코드가 달라 실패 원인 파악이 어려움",
+            "PG사별 에러 코드를 공통 코드표로 매핑하고, 로그에 원본 코드도 같이 남김",
+        ),
+        (
+            "스테이징과 운영의 결제 설정이 달라 배포 후 오류",
+            "환경별 결제 설정을 체크리스트로 만들고 배포 전에 설정 차이를 비교하는 단계를 추가",
+        ),
+    ],
+    "고객 문의 자동 분류": [
+        (
+            "문의 카테고리 기준이 사람마다 달라 라벨이 일치하지 않음",
+            "헷갈리는 문의 예시 30개로 기준표를 만들고 2명이 교차 라벨링해 다른 것만 다시 논의"
+            " → 일치율 92%",
+        ),
+        (
+            "라벨링 데이터가 적어 분류 정확도가 낮음",
+            "최근 3개월 문의를 더 모으고 비슷한 카테고리를 합쳐 12개를 7개로 줄임",
+        ),
+    ],
+    "온보딩 가이드 리뉴얼": [
+        (
+            "신규 입사자마다 막히는 부분이 달라 목차 정하기 어려움",
+            "입사 3개월 이내 5명을 인터뷰해서 공통으로 막힌 순서대로 목차를 다시 배치",
+        ),
+    ],
+}
+# 비공개 해결 예시. 도우미가 쓰지 않는다.
+PRIVATE_SOLVED = ("결제 장애 회고 일정이 계속 밀림", "팀장님께 회고를 주간 회의 고정 안건으로 요청")
+
+
+def add_solved(diary: Diary, user: User, goal: Goal, since: date, pairs: list[Line]) -> None:
+    """since 이후 이미 일한 날에 해결한 문제를 나눠 적는다. 작업일·층수는 바뀌지 않는다."""
+    days = sorted(d for d in diary.worked_days(user) if d >= since)
+    step = max(len(days) // (len(pairs) + 1), 1)
+    for n, line in enumerate(pairs, start=1):
+        line.goals = [goal]
+        diary.add(user, days[min(n * step, len(days) - 1)], [line])
 
 
 def fill_goal_days(
@@ -638,6 +733,30 @@ def seed(session: Session) -> None:
     fill_goal_days(diary, rng, yerin, payment, pick(rng, older, 13) + recent[-1:])
     # 박서연: 문의 분류 8일
     fill_goal_days(diary, rng, seoyeon, inquiry, pick(rng, older, 8))
+
+    # 해결한 문제: 이예린 결제 4건(+비공개 1건), 박서연 문의 2건, 이나영 온보딩 1건
+    add_solved(
+        diary,
+        yerin,
+        payment,
+        q4.start_date,
+        [Line.solved(p, f) for p, f in SOLVED["결제 모듈 안정화"]]
+        + [Line.solved(*PRIVATE_SOLVED, shared=False)],
+    )
+    add_solved(
+        diary,
+        seoyeon,
+        inquiry,
+        q4.start_date,
+        [Line.solved(p, f) for p, f in SOLVED["고객 문의 자동 분류"]],
+    )
+    add_solved(
+        diary,
+        nayoung,
+        guide,
+        q4.start_date,
+        [Line.solved(p, f) for p, f in SOLVED["온보딩 가이드 리뉴얼"]],
+    )
 
     # 한 항목이 개인·공동 목표 둘 다에 연결되는 경우
     diary.add(

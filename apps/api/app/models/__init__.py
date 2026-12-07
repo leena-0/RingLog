@@ -3,6 +3,7 @@ from app.models.enums import (
     CriterionStatus,
     GoalKind,
     GoalStatus,
+    HelpCardStatus,
     ItemType,
     KpiDirection,
     KpiRole,
@@ -18,15 +19,18 @@ from app.models.goal import (
     GoalValidationError,
     check_goal_kpis,
 )
+from app.models.help import Flower, HelpCard, HelpMessage, HelpSolution
 from app.models.journal import GoalLink, Journal, JournalItem
 from app.models.kpi import Kpi, KpiMeasurement
 from app.models.quarter import Quarter
+from app.models.resolution import Resolution, ResolutionEmbedding
 from app.models.user import User
 
 __all__ = [
     "CompanyGoal",
     "CriterionStatus",
     "Department",
+    "Flower",
     "Goal",
     "GoalCriterion",
     "GoalKind",
@@ -35,6 +39,10 @@ __all__ = [
     "GoalMember",
     "GoalStatus",
     "GoalValidationError",
+    "HelpCard",
+    "HelpCardStatus",
+    "HelpMessage",
+    "HelpSolution",
     "ItemType",
     "Journal",
     "JournalItem",
@@ -45,6 +53,8 @@ __all__ = [
     "LinkSource",
     "LinkStatus",
     "Quarter",
+    "Resolution",
+    "ResolutionEmbedding",
     "User",
     "check_goal_kpis",
 ]

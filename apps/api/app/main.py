@@ -13,6 +13,7 @@ from app.routers import (
     me,
     reports,
     village,
+    workspaces,
 )
 
 app = FastAPI(title=settings.app_name)
@@ -35,3 +36,4 @@ app.include_router(me.router)
 app.include_router(village.router)
 app.include_router(mailbox.router)
 app.include_router(reports.router)
+app.include_router(workspaces.router)

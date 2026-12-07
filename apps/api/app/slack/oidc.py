@@ -56,9 +56,9 @@ class SlackMember:
 
 
 class SlackAuth(Protocol):
-    def authorize_url(self, state: str, nonce: str) -> str: ...
+    def authorize_url(self, state: str, nonce: str, team: str | None = None) -> str: ...
     def identify(self, code: str, nonce: str) -> SlackIdentity: ...
-    def member(self, slack_user_id: str) -> SlackMember | None: ...
+    def member(self, slack_user_id: str, bot_token: str | None) -> SlackMember | None: ...
 
 
 def redirect_uri() -> str:
@@ -104,7 +104,7 @@ def identity_from_claims(
 
 
 class SlackOidc:
-    def authorize_url(self, state: str, nonce: str) -> str:
+    def authorize_url(self, state: str, nonce: str, team: str | None = None) -> str:
         params = {
             "response_type": "code",
             "scope": "openid email profile",
@@ -113,8 +113,8 @@ class SlackOidc:
             "state": state,
             "nonce": nonce,
         }
-        if settings.slack_team_id:
-            params["team"] = settings.slack_team_id  # 10M_Heroes로 바로 안내
+        if team:
+            params["team"] = team  # 그 워크스페이스 로그인으로 바로 안내
         return f"{AUTHORIZE_URL}?{urlencode(params)}"
 
     def identify(self, code: str, nonce: str) -> SlackIdentity:
@@ -136,14 +136,12 @@ class SlackOidc:
             raise SlackLoginError("slack_failed", f"토큰 교환 실패: {body.get('error')}")
         return identity_from_claims(_jwt_claims(body["id_token"]), nonce)
 
-    def member(self, slack_user_id: str) -> SlackMember | None:
-        """비활성·게스트 확인. 봇 토큰이 없거나 조회에 실패하면 None(확인 생략)."""
-        if not settings.slack_bot_token.get_secret_value():
+    def member(self, slack_user_id: str, bot_token: str | None) -> SlackMember | None:
+        """비활성·게스트 확인. 그 워크스페이스 봇 토큰이 없거나 조회에 실패하면 None(확인 생략)."""
+        if not bot_token:
             return None
         try:
-            user = WebClient(token=settings.slack_bot_token.get_secret_value()).users_info(
-                user=slack_user_id
-            )["user"]
+            user = WebClient(token=bot_token).users_info(user=slack_user_id)["user"]
         except SlackApiError as e:
             logger.warning("users.info 실패 user=%s: %s", slack_user_id, e.response.get("error"))
             return None

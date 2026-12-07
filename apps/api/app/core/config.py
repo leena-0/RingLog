@@ -39,8 +39,13 @@ class Settings(BaseSettings):
     # Sign in with Slack (OpenID Connect). Slack 앱 설정 > Basic Information > App Credentials
     slack_client_id: str = ""
     slack_client_secret: SecretStr = SecretStr("")
-    # 로그인을 허용할 워크스페이스 ID (T...). MVP는 10M_Heroes 하나다.
+    # .env의 봇 토큰·일지 채널을 쓰는 기본 워크스페이스 ID (T...). 10M_Heroes.
+    # 다른 워크스페이스는 /slack/install로 봇을 설치하면 로그인할 수 있다.
     slack_team_id: str = ""
+    # 설치한 워크스페이스의 봇 토큰을 DB에 암호화해 둘 키 (Fernet 키, 44자).
+    # 비우면 SESSION_SECRET에서 만든다. 운영에서는 따로 정해 두고 바꾸지 않는다.
+    # 만들기: .env.example의 TOKEN_ENCRYPTION_KEY 설명 참고
+    token_encryption_key: SecretStr = SecretStr("")
 
     # 비밀번호 재설정 메일. SMTP_HOST가 비어 있으면 보내지 않고 로그에 링크를 남긴다.
     smtp_host: str = ""

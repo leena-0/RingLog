@@ -47,8 +47,11 @@ class FakeSlack:
         )  # fmt: skip
         self.member_info: SlackMember | None = SlackMember(deleted=False, guest=False, title="HR")
         self.nonces: list[str] = []
+        self.teams: list[str | None] = []
+        self.tokens: list[str | None] = []
 
-    def authorize_url(self, state: str, nonce: str) -> str:
+    def authorize_url(self, state: str, nonce: str, team: str | None = None) -> str:
+        self.teams.append(team)
         return f"https://slack.test/authorize?state={state}"
 
     def identify(self, code: str, nonce: str) -> SlackIdentity:
@@ -57,7 +60,8 @@ class FakeSlack:
         self.nonces.append(nonce)
         return self.identity
 
-    def member(self, slack_user_id: str) -> SlackMember | None:
+    def member(self, slack_user_id: str, bot_token: str | None) -> SlackMember | None:
+        self.tokens.append(bot_token)
         return self.member_info
 
 
@@ -241,7 +245,7 @@ class TestSlackLogin:
         assert error_of(slack_login(client, code="bad")) == "slack_failed"
 
     def test_not_configured(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "slack_team_id", "")
+        monkeypatch.setattr(settings, "slack_client_id", "")
         assert error_of(client.get("/auth/slack/login")) == "slack_not_configured"
 
     def test_nonce_is_passed(self, client: TestClient, slack: FakeSlack) -> None:

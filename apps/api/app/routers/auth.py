@@ -27,6 +27,7 @@ from app.routers.me import MeOut
 from app.services import accounts
 from app.services.accounts import AccountError, Mail
 from app.services.mailer import Mailer, get_mailer
+from app.slack import workspaces
 from app.slack.oidc import SlackAuth, SlackLoginError, get_slack_auth
 
 logger = logging.getLogger("ringlog.auth")
@@ -88,16 +89,20 @@ def _web(path: str, **query: str) -> str:
 # ---------- Slack ----------
 
 
+_TEAM = re.compile(r"^[TE][A-Z0-9]{2,30}$")
+
+
 @router.get("/slack/login")
-def slack_login(slack: Slack) -> RedirectResponse:
-    if not (
-        settings.slack_client_id
-        and settings.slack_client_secret.get_secret_value()
-        and settings.slack_team_id
-    ):
+def slack_login(
+    slack: Slack,
+    team: Annotated[str | None, Query(description="이 워크스페이스로 바로 안내 (T...)")] = None,
+) -> RedirectResponse:
+    """team이 없으면 .env의 기본 워크스페이스(SLACK_TEAM_ID)로 안내한다."""
+    if not (settings.slack_client_id and settings.slack_client_secret.get_secret_value()):
         return RedirectResponse(_web("/login", error="slack_not_configured"), status_code=302)
+    team = team if team and _TEAM.match(team) else (settings.slack_team_id or None)
     state, nonce, cookie = auth.new_oauth_state()
-    response = RedirectResponse(slack.authorize_url(state, nonce), status_code=302)
+    response = RedirectResponse(slack.authorize_url(state, nonce, team), status_code=302)
     response.set_cookie(
         auth.OAUTH_COOKIE,
         cookie,
@@ -131,7 +136,8 @@ def slack_callback(
         return fail("state_mismatch")
     try:
         identity = slack.identify(code, nonce)
-        user = accounts.slack_user(db, identity, slack.member(identity.user_id))
+        token = workspaces.token_for_team(db, identity.team_id)
+        user = accounts.slack_user(db, identity, slack.member(identity.user_id, token))
         response = RedirectResponse(_web("/"), status_code=302)
         accounts.sign_in(db, response, user)
     except SlackLoginError as e:

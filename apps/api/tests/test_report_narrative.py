@@ -11,6 +11,7 @@ from app.reports.narrative import (
     WEEKLY_SCHEMA,
     build_input,
     clean_text,
+    drop_effects,
     validate_evaluation,
     validate_weekly,
     write_narrative,
@@ -100,6 +101,44 @@ class TestCleanText:
         kept, dropped = clean_text("가이드를 정리했습니다. 작업일은 3일입니다.", self.NAMES, [])
         assert kept == "가이드를 정리했습니다."
         assert dropped == ["작업일은 3일입니다."]
+
+
+class TestDropEffects:
+    IMPROVED = ["결제 실패율"]
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "신규 입사자의 이해도가 높아졌습니다.",
+            "온보딩 만족도를 크게 향상시켰습니다.",
+            "팀 생산성 향상에 기여했습니다.",
+            "가이드 개편으로 문의가 줄어들었습니다.",
+            "문서 품질이 개선되었습니다.",
+            "성공적으로 온보딩을 마쳤습니다.",
+        ],
+    )
+    def test_unverified_effect_is_dropped(self, text: str) -> None:
+        assert drop_effects(text, ["가이드 1장 작성"], self.IMPROVED) == ("", [text])
+
+    @pytest.mark.parametrize(
+        ("text", "sources"),
+        [
+            ("재시도 로직을 개선했습니다.", []),  # 작업 서술
+            ("가이드 1장을 작성했습니다.", []),
+            ("신규 입사자 이해도 향상을 기대합니다.", []),  # 기대
+            ("문의를 줄이기 위한 가이드를 썼습니다.", []),  # 목적
+            ("결제 실패율이 감소했습니다.", []),  # 개선된 KPI를 가리킴
+            ("응답 시간이 단축되었습니다.", ["배포 후 응답 시간 단축 확인"]),  # 원문에 있음
+        ],
+    )
+    def test_supported_sentence_is_kept(self, text: str, sources: list[str]) -> None:
+        assert drop_effects(text, sources, self.IMPROVED) == (text, [])
+
+    def test_only_effect_sentence_is_removed(self) -> None:
+        kept, dropped = drop_effects(
+            "가이드 초안을 썼습니다. 이해도가 높아졌습니다.", [], self.IMPROVED
+        )
+        assert (kept, dropped) == ("가이드 초안을 썼습니다.", ["이해도가 높아졌습니다."])
 
 
 class TestInput:
@@ -225,15 +264,18 @@ class TestEvaluation:
                     }
                 ],
                 "review": [
-                    {"text": "분기 동안 꾸준히 기여했습니다.", "item_ids": [payment_item]},
+                    {"text": "분기 동안 꾸준히 작업했습니다.", "item_ids": [payment_item]},
                     {"text": "작업일 42일을 채웠습니다.", "item_ids": []},
+                    {"text": "팀 생산성 향상에 기여했습니다.", "item_ids": [payment_item]},
                 ],
             },
         )
         impact = n.impacts[w["guide"].id]
         assert [e.item_id for e in impact.evidence] == [guide_item]
         assert n.relations[w["guide"].id][0].startswith("가이드 개선")
-        assert [c.text for c in n.review] == ["분기 동안 꾸준히 기여했습니다."]
+        assert [c.text for c in n.review] == ["분기 동안 꾸준히 작업했습니다."]
+        assert {"section": "review", "reason": "확인되지 않은 효과 단정",
+                "value": "팀 생산성 향상에 기여했습니다."} in n.dropped  # fmt: skip
 
     def test_review_repeating_impact_is_dropped(self, session: Session, w: dict) -> None:
         facts = collect(session, w["me"].id, quarter_period(w["q4"]))

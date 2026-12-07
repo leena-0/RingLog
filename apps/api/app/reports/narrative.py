@@ -5,6 +5,9 @@
   ID인지 확인하고, 인용문은 facts.py가 raw_text[start:end]로 자른 것을 붙인다.
 - 문장 검증: 숫자는 목표·KPI·완료 기준 이름이나 그 문장이 근거로 고른 원문에 있는 것만 허용한다.
   따옴표 인용(이름 제외), 항목 ID 표기가 있는 문장은 버린다.
+- 효과 검증: "높아졌다, 향상시켰다, 기여했다"처럼 결과를 단정한 문장은 근거 원문에 같은 표현이
+  있거나, 기간 중 개선된 KPI를 문장에서 이름으로 가리킬 때만 남긴다. "기대, 가설, 위해"처럼
+  기대·목적으로 쓴 문장은 남긴다.
 - LLM 호출이 실패하거나 결과가 모두 검증에서 빠져도 리포트는 숫자와 근거만으로 만든다.
 """
 
@@ -96,6 +99,44 @@ def _bad_sentence(sentence: str, names: list[str], allowed: str) -> bool:
         return True
     allowed_numbers = set(_NUMBER.findall(allowed))
     return any(num not in allowed_numbers for num in _NUMBER.findall(rest))
+
+
+# 결과를 단정하는 표현. 작업 서술("로직을 개선했습니다")과 헷갈리는 능동형 개선·강화는 뺀다.
+_EFFECT = re.compile(
+    r"(향상|증가|상승|감소|하락|단축|절감|해소|극대화|최소화)\s*(되었|됐|되어|시켰|하였|했)"
+    r"|(개선|강화)\s*(되었|됐|되어|시켰)"
+    r"|(높아|낮아|좋아|빨라|늘어|줄어|쉬워|편해|원활해)\s*(졌|짐)"
+    r"|(높였|낮췄|줄였|늘렸|끌어올렸)"
+    r"|(줄어들었|늘어났|줄어든|늘어난|높아진|낮아진|향상된|감소한|증가한|단축된)"
+    r"|기여\s*(했|하였|해\s*왔)"
+    r"|효과\s*(를|가)?\s*(거두|거뒀|냈|보였|있었)"
+    r"|도움\s*(이|을)\s*(됐|되었|주었|줬)"
+    r"|성공적"
+)
+# 기대·가설·목적으로 쓴 문장은 결과 단정이 아니다.
+_HEDGE = re.compile(r"기대|가설|예상|목표로|위해|위한|위하여|것으로 보|예정|계획|전망|가능성|할 것")
+
+
+def drop_effects(text: str, sources: list[str], improved_kpis: list[str]) -> tuple[str, list[str]]:
+    """확인되지 않은 효과를 단정한 문장을 뺀다. (남은 글, 버린 문장들)
+
+    남기는 경우: 기대·목적 표현이 있음, 근거 원문에 같은 효과 표현이 있음,
+    기간 중 개선된 KPI를 이름으로 가리킴.
+    """
+    source_text = "\n".join(sources)
+    kept, dropped = [], []
+    for sentence in (s.strip() for s in _SENTENCE.split(text.strip())):
+        if not sentence:
+            continue
+        m = _EFFECT.search(sentence)
+        supported = (
+            m is None
+            or _HEDGE.search(sentence) is not None
+            or m.group(0)[:2] in source_text
+            or any(k and k in sentence for k in improved_kpis)
+        )
+        (kept if supported else dropped).append(sentence)
+    return " ".join(kept), dropped
 
 
 # ---------- 입력 ----------
@@ -268,6 +309,7 @@ class _Validator:
         self.facts, self.n = facts, n
         self.names = _goal_names(facts)
         self.goals = {g.goal_id: g for g in facts.goals}
+        self.improved = [k.name for g in facts.goals for k in g.kpis if k.trend == Trend.IMPROVED]
 
     def drop(self, section: str, reason: str, value: Any) -> None:
         self.n.dropped.append({"section": section, "reason": reason, "value": value})
@@ -291,6 +333,9 @@ class _Validator:
         kept, dropped = clean_text(text, self.names, sources)
         for s in dropped:
             self.drop(section, "숫자·인용·식별자가 들어간 문장", s)
+        kept, dropped = drop_effects(kept, sources, self.improved)
+        for s in dropped:
+            self.drop(section, "확인되지 않은 효과 단정", s)
         return kept
 
     def claims(

@@ -19,7 +19,7 @@ from app.core import auth
 from app.core.auth import CurrentAccount, CurrentUser
 from app.core.config import settings
 from app.core.db import get_db
-from app.models import Department, Journal, User, UserRole
+from app.models import Company, Department, Journal, User, UserRole
 from app.reports.periods import local_now
 from app.services.accounts import AccountError, sign_in
 from app.services.linker import run_user_backlog
@@ -70,9 +70,15 @@ class UserOut(BaseModel):
         return cls(id=u.id, name=u.name, slack_user_id=u.slack_user_id, profile=profile)
 
 
+class CompanyOut(BaseModel):
+    id: int
+    name: str  # Slack 워크스페이스 이름
+
+
 class MeOut(UserOut):
     """로그인한 본인에게만 주는 정보. 동료 목록(UserOut)에는 이메일·역할을 넣지 않는다."""
 
+    company: CompanyOut | None  # Slack 워크스페이스로 정해진 회사
     email: str | None
     role: UserRole
     department_id: int | None
@@ -85,8 +91,10 @@ class MeOut(UserOut):
     @classmethod
     def of(cls, db: Session, u: User) -> "MeOut":  # type: ignore[override]
         count = db.scalar(select(func.count(Journal.id)).where(Journal.user_id == u.id)) or 0
+        company = db.get(Company, u.company_id) if u.company_id else None
         return cls(
             **UserOut.of(u).model_dump(),
+            company=CompanyOut(id=company.id, name=company.name) if company else None,
             email=u.email,
             role=u.role,
             department_id=u.department_id,
@@ -165,7 +173,10 @@ def save_signup(
         raise HTTPException(
             status_code=400, detail="업무일지 AI 분석에 동의해야 RingLog를 쓸 수 있어요"
         )
-    if db.get(Department, body.department_id) is None:
+    if me.company_id is None:
+        raise HTTPException(status_code=400, detail="Slack으로 로그인해 회사를 먼저 정해 주세요")
+    dept = db.get(Department, body.department_id)
+    if dept is None or dept.company_id != me.company_id:  # 다른 회사 부서는 없는 것처럼
         raise HTTPException(status_code=400, detail="부서를 찾을 수 없어요")
     now = local_now()
     first_consent = me.consented_at is None
@@ -195,8 +206,10 @@ def save_profile(body: ProfileIn, db: DB, me: CurrentUser) -> MeOut:
 
 @router.get("/api/users", response_model=list[UserOut])
 def colleagues(db: DB, me: CurrentUser) -> list[UserOut]:
-    """나를 뺀 동료. 공동 목표 참여자를 고를 때 쓴다."""
+    """나를 뺀 같은 회사 동료. 공동 목표 참여자를 고를 때 쓴다."""
     users = db.scalars(
-        select(User).where(User.id != me.id, User.is_active.is_(True)).order_by(User.id)
+        select(User)
+        .where(User.id != me.id, User.is_active.is_(True), User.company_id == me.company_id)
+        .order_by(User.id)
     )
     return [UserOut.of(u) for u in users]

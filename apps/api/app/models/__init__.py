@@ -1,4 +1,5 @@
 from app.models.auth_token import AuthToken
+from app.models.company import Company
 from app.models.department import Department
 from app.models.enums import (
     AuthTokenKind,
@@ -34,6 +35,7 @@ from app.models.user import User
 __all__ = [
     "AuthToken",
     "AuthTokenKind",
+    "Company",
     "CompanyGoal",
     "CriterionStatus",
     "Department",

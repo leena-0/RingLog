@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -16,7 +17,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.passwords import hash_password, verify_password
 from app.main import app
-from app.models import AuthToken, Department, Journal, User, UserRole
+from app.models import AuthToken, Company, Department, Journal, User, UserRole
 from app.reports.periods import local_now, week_of
 from app.reports.scheduler import users_for
 from app.routers.me import get_backlog_runner
@@ -41,7 +42,7 @@ class FakeSlack:
     def __init__(self) -> None:
         self.identity = SlackIdentity(
             user_id="U_NA", team_id=TEAM, name="이나영", email="na@heroes.com",
-            email_verified=True, picture="https://img/na.png",
+            email_verified=True, picture="https://img/na.png", team_name="10M_Heroes",
         )  # fmt: skip
         self.member_info: SlackMember | None = SlackMember(deleted=False, guest=False, title="HR")
         self.nonces: list[str] = []
@@ -115,8 +116,17 @@ def client(
 
 
 @pytest.fixture
-def dept(session: Session) -> Department:
-    d = Department(name="경영관리", code="mgmt")
+def company(session: Session) -> Company:
+    """시드·마이그레이션이 만든, 워크스페이스가 아직 정해지지 않은 회사"""
+    c = Company(name="우리 회사")
+    session.add(c)
+    session.commit()
+    return c
+
+
+@pytest.fixture
+def dept(session: Session, company: Company) -> Department:
+    d = Department(name="경영관리", code="mgmt", company_id=company.id)
     session.add(d)
     session.commit()
     return d
@@ -274,10 +284,11 @@ class TestAdminRole:
         assert client.get("/api/me").json()["role"] == "member"
 
     def test_department_admin_only(
-        self, client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
+        self, client: TestClient, session: Session, company: Company
     ) -> None:
-        member = make_member("사원", email="m@heroes.com")
-        admin = make_member("관리자", email="a@heroes.com", role=UserRole.ADMIN)
+        co = {"company_id": company.id}
+        member = make_member("사원", email="m@heroes.com", **co)
+        admin = make_member("관리자", email="a@heroes.com", role=UserRole.ADMIN, **co)
         session.add_all([member, admin])
         session.commit()
         body = {"name": "R&D", "code": "rnd"}
@@ -468,6 +479,60 @@ class TestSignupDetails:
         # 부서를 고쳐도 밀린 일지 분석을 다시 요청하지 않는다
         client.put("/api/me/signup", json=body | {"job_title": None})
         assert backlog == [user.id]
+
+
+# ---------- 회사 = Slack 워크스페이스 ----------
+
+
+class TestCompany:
+    def test_first_login_adopts_existing_company(
+        self, client: TestClient, session: Session, company: Company
+    ) -> None:
+        """시드·마이그레이션의 '우리 회사'를 첫 워크스페이스로 삼고 이름을 워크스페이스 이름으로."""
+        slack_login(client)
+        me = client.get("/api/me").json()
+        assert me["company"] == {"id": company.id, "name": "10M_Heroes"}
+        session.refresh(company)
+        assert company.slack_team_id == TEAM
+
+    def test_creates_company_and_follows_rename(
+        self, client: TestClient, session: Session, slack: FakeSlack
+    ) -> None:
+        slack_login(client)
+        slack.identity = replace(slack.identity, team_name="10M Heroes 팀")
+        slack_login(client)
+        rows = session.scalars(select(Company)).all()
+        assert [(c.name, c.slack_team_id) for c in rows] == [("10M Heroes 팀", TEAM)]
+
+    def test_account_of_other_company_is_rejected(
+        self, client: TestClient, session: Session
+    ) -> None:
+        other = Company(name="남의 회사", slack_team_id="T_OTHER")
+        session.add(other)
+        session.flush()
+        session.add(User(name="이나영", slack_user_id="U_NA", company_id=other.id))
+        session.commit()
+        assert error_of(slack_login(client)) == "other_workspace"
+
+    def test_everything_stays_inside_my_company(
+        self, client: TestClient, session: Session, company: Company, dept: Department
+    ) -> None:
+        company.slack_team_id = TEAM  # 이미 이 워크스페이스로 정해진 회사
+        other = Company(name="남의 회사", slack_team_id="T_OTHER")
+        session.add(other)
+        session.flush()
+        their_dept = Department(name="남의 부서", code="x", company_id=other.id)
+        mate = make_member("동료", company_id=company.id)
+        stranger = make_member("남", company_id=other.id)
+        session.add_all([their_dept, mate, stranger])
+        session.commit()
+
+        slack_login(client)
+        assert [d["name"] for d in client.get("/departments").json()] == ["경영관리"]
+        body = {"department_id": their_dept.id, "consent": True}
+        assert client.put("/api/me/signup", json=body).status_code == 400
+        client.put("/api/me/signup", json=body | {"department_id": dept.id})
+        assert [u["name"] for u in client.get("/api/users").json()] == ["동료"]
 
 
 # ---------- 세션 ----------

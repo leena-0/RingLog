@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.core import auth, throttle
 from app.core.config import settings
 from app.core.passwords import DUMMY_HASH, hash_password, verify_password
-from app.models import AuthToken, AuthTokenKind, User, UserRole
+from app.models import AuthToken, AuthTokenKind, Company, User, UserRole
 from app.reports.periods import local_now
 from app.slack.oidc import SlackIdentity, SlackMember
 
@@ -84,6 +84,30 @@ def sign_in(db: Session, response: Response, user: User) -> None:
 # ---------- Slack ----------
 
 
+def company_for(db: Session, identity: SlackIdentity) -> Company:
+    """워크스페이스(team_id)의 회사. 이름은 로그인할 때마다 워크스페이스 이름으로 맞춘다.
+
+    처음이면, 워크스페이스가 아직 정해지지 않은 회사(시드, 마이그레이션이 만든 '우리 회사')가
+    하나뿐일 때 그 회사를 이 워크스페이스로 삼는다. 이미 있는 부서·사용자를 그대로 쓰기 위해서다.
+    """
+    company = db.scalar(select(Company).where(Company.slack_team_id == identity.team_id))
+    if company is None:
+        companies = db.scalars(select(Company)).all()
+        if len(companies) == 1 and companies[0].slack_team_id is None:
+            company = companies[0]
+            company.slack_team_id = identity.team_id
+        else:
+            company = Company(
+                name=identity.team_name or identity.team_id, slack_team_id=identity.team_id
+            )
+            db.add(company)
+    if identity.team_name:
+        company.name = identity.team_name[:100]
+    company.slack_team_domain = identity.team_domain or company.slack_team_domain
+    db.flush()
+    return company
+
+
 def slack_user(db: Session, identity: SlackIdentity, member: SlackMember | None) -> User:
     """Slack 로그인한 사람의 계정을 찾거나 잇거나 만든다. (커밋은 sign_in이 한다)"""
     if identity.team_id != settings.slack_team_id:
@@ -104,6 +128,10 @@ def slack_user(db: Session, identity: SlackIdentity, member: SlackMember | None)
     if not user.is_active:
         raise AccountError("inactive", "사용할 수 없는 계정이에요. 관리자에게 문의해 주세요.", 403)
 
+    company = company_for(db, identity)
+    if user.company_id is not None and user.company_id != company.id:
+        raise AccountError("other_workspace", "다른 회사에 가입된 계정이에요.", 403)
+    user.company_id = company.id
     user.slack_user_id = identity.user_id
     user.name = identity.name[:50] or user.name
     user.avatar_url = identity.picture or user.avatar_url

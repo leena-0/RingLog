@@ -314,8 +314,10 @@ def create_goal(body: GoalIn, db: DB, me: CurrentUser) -> GoalOut:
     if company is None or company.quarter_id != q.id:
         raise HTTPException(status_code=400, detail="이번 분기 회사 목표를 골라 주세요")
     member_ids = [me.id, *dict.fromkeys(i for i in body.member_ids if i != me.id)]
-    found = set(db.scalars(select(User.id).where(User.id.in_(member_ids))))
-    if found != set(member_ids):
+    found = set(
+        db.scalars(select(User.id).where(User.id.in_(member_ids), User.company_id == me.company_id))
+    )
+    if found != set(member_ids):  # 없는 사람, 다른 회사 사람
         raise HTTPException(status_code=400, detail="없는 동료가 있어요")
     kpis = _kpis_for(db, q, me)
     if not kpis:

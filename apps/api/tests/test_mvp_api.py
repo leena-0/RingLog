@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.main import app
 from app.models import (
+    Company,
     CompanyGoal,
     Flower,
     Goal,
@@ -172,6 +173,7 @@ class TestLogin:
         me = client.get("/api/me").json()  # 쿠키로 로그인
         assert me == {
             "id": na.id, "name": "이나영", "slack_user_id": None, "profile": None,
+            "company": None,
             "email": None, "role": "member", "department_id": None, "job_title": None,
             "avatar_url": None, "has_password": False, "signed_up": True,
             "journal_count": 4 + 1 + 1 + 1,  # world의 이나영 일지(결제 4, 같은 날, 계획, 확인 대기)
@@ -261,6 +263,14 @@ class TestVillage:
             "done_criteria": "실패율 차트 공개",
             "member_ids": [ye.id, ye.id, na.id],
         }
+        other = Company(name="남의 회사")
+        session.add(other)
+        session.flush()
+        stranger = member("다른 회사 사람", company_id=other.id)
+        session.add(stranger)
+        session.commit()
+        outside = body | {"member_ids": [stranger.id]}
+        assert client.post("/api/goals", json=outside, headers=h(na)).status_code == 400
         res = client.post("/api/goals", json=body, headers=h(na))
         assert res.status_code == 201
         g = res.json()

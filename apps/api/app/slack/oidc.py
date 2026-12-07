@@ -42,6 +42,8 @@ class SlackIdentity:
     email: str | None
     email_verified: bool
     picture: str | None
+    team_name: str | None = None  # 워크스페이스 이름 = 회사 이름
+    team_domain: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,8 @@ def identity_from_claims(
         email=email.strip().lower() if email else None,
         email_verified=bool(claims.get("email_verified")),
         picture=claims.get("picture"),
+        team_name=claims.get("https://slack.com/team_name"),
+        team_domain=claims.get("https://slack.com/team_domain"),
     )
 
 

@@ -21,6 +21,8 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(50))
     email: Mapped[str | None] = mapped_column(String(255), unique=True)
     slack_user_id: Mapped[str | None] = mapped_column(String(32), unique=True)
+    # 회사 = Slack 워크스페이스. Slack 로그인 때 정해진다. (일지 봇이 먼저 만든 사용자는 비어 있다)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id"), index=True)
     # Slack에서 처음 들어온 사용자는 부서 없이 만들어진다. 가입을 마치면 반드시 있다.
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), index=True)
     job_title: Mapped[str | None] = mapped_column(String(100))  # 직무 (선택)

@@ -12,6 +12,7 @@ dependencies = [
     "slack-bolt>=1.31.0",
     "httpx>=0.29.0",
     "langfuse>=5.3.0",
+    "tzdata>=2024.1",
 ]
 
 [dependency-groups]

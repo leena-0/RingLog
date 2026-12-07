@@ -101,7 +101,13 @@ class TestRecognition:
         assert facts.total_period_days == 3  # 목표별 합: 가이드 1 + 결제 2
         assert facts.active_dates == 2
         assert facts.total_done_items == 4  # 두 목표에 연결된 항목은 1개
-        assert facts.item_counts == {"done": 7, "plan": 1, "blocker": 1, "other": 0}
+        assert facts.item_counts == {
+            "done": 7,
+            "plan": 1,
+            "blocker": 1,
+            "other": 0,
+            "resolution": 0,
+        }
 
     def test_excluded_links_go_to_appendix(self, facts) -> None:
         notes = {(n.item_text, n.status) for n in facts.excluded}

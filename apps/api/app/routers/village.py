@@ -1,0 +1,388 @@
+"""마을·목표·회사 목표. API_CONTRACT의 '마을·목표'와 '회사 목표 현황' 부분.
+
+응답 모양은 프론트 lib/api/types.ts의 Village, Goal, GoalDetail, CompanyGoal과 같다.
+목표는 참여자만 볼 수 있고(404), 공동 목표여도 일지 근거는 본인 것만 보여 준다.
+"""
+
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.auth import CurrentUser
+from app.core.db import get_db
+from app.models import (
+    CompanyGoal,
+    Flower,
+    Goal,
+    GoalKpi,
+    GoalLink,
+    GoalMember,
+    GoalStatus,
+    ItemType,
+    Journal,
+    JournalItem,
+    Kpi,
+    KpiRole,
+    LinkStatus,
+    Quarter,
+    User,
+)
+from app.services.village import current_quarter, goal_views, my_goals, today
+
+router = APIRouter(prefix="/api", tags=["village"])
+
+DB = Annotated[Session, Depends(get_db)]
+
+
+# ---------- 응답 ----------
+
+
+class QuarterOut(BaseModel):
+    id: int
+    label: str
+    start_date: date
+    end_date: date
+    is_current: bool
+
+    @classmethod
+    def of(cls, q: Quarter, current: Quarter | None) -> "QuarterOut":
+        return cls(
+            id=q.id,
+            label=q.label,
+            start_date=q.start_date,
+            end_date=q.end_date,
+            is_current=current is not None and q.id == current.id,
+        )
+
+
+class MemberOut(BaseModel):
+    user_id: int
+    name: str
+    character_id: str | None
+    outfit_id: str | None
+    work_days: int
+
+
+class GoalOut(BaseModel):
+    id: int
+    quarter_id: int
+    company_goal_id: int
+    company_goal_title: str
+    title: str  # = 건물 이름
+    done_criteria: str
+    is_shared: bool
+    members: list[MemberOut]
+    work_days: int  # 참여자 합계
+    floors: int  # work_days // 5
+    next_floor_in: int
+    last_work_date: date | None
+    crane_active: bool  # 완공 전이고 최근 7일 안에 작업일이 있다
+    stage: Literal["lot", "frame", "building", "completed"]
+    completed_at: date | None
+
+
+class MyLinkOut(BaseModel):
+    link_id: int
+    item_id: int
+    date: date
+    text: str
+    parent_text: str | None
+    confidence: float
+    status: LinkStatus
+    slack_permalink: str | None
+
+
+class GoalDetailOut(GoalOut):
+    my_links: list[MyLinkOut]  # 본인 일지만
+
+
+class RingOut(BaseModel):
+    quarter_id: int
+    label: str
+    goal_count: int
+    completed_count: int
+
+
+class FlowerOut(BaseModel):
+    id: int
+    date: date
+    topic: str
+    problem: str
+    solution: str
+
+
+class VillageOut(BaseModel):
+    quarter: QuarterOut
+    today: date
+    goals: list[GoalOut]
+    rings: list[RingOut]  # 지난 분기, 오래된 것 먼저
+    flowers: list[FlowerOut]
+    mailbox_count: int  # 확인이 필요한 연결 수
+
+
+class AlbumOut(BaseModel):
+    quarter: QuarterOut
+    goals: list[GoalOut]
+    flowers: list[FlowerOut]
+
+
+class CompanyGoalOut(BaseModel):
+    id: int
+    quarter_id: int
+    title: str
+    kpi: str | None
+    source: Literal["lemonbase", "manual"]
+
+    @classmethod
+    def of(cls, c: CompanyGoal) -> "CompanyGoalOut":
+        return cls(
+            id=c.id, quarter_id=c.quarter_id, title=c.title, kpi=c.description, source="manual"
+        )
+
+
+class CompanyGoalSummaryOut(BaseModel):
+    company_goal: CompanyGoalOut
+    goal_count: int
+    completed_count: int
+    work_days_total: int
+
+
+class GoalIn(BaseModel):
+    company_goal_id: int
+    title: str = Field(min_length=2, max_length=200)
+    done_criteria: str = Field(min_length=2, max_length=2000)
+    member_ids: list[int] = []  # 본인 외 공동 참여자
+
+
+# ---------- 도우미 ----------
+
+
+def _quarter(db: Session) -> Quarter:
+    q = current_quarter(db)
+    if q is None:
+        raise HTTPException(status_code=404, detail="분기 정보가 없어요")
+    return q
+
+
+def _goals_out(db: Session, goals: list[Goal]) -> list[GoalOut]:
+    return [GoalOut(**v.as_dict()) for v in goal_views(db, goals)]
+
+
+def _flowers(db: Session, user_id: int, start: date, end: date) -> list[FlowerOut]:
+    rows = db.scalars(
+        select(Flower)
+        .where(
+            Flower.owner_user_id == user_id,
+            func.date(Flower.created_at) >= start,
+            func.date(Flower.created_at) <= end,
+        )
+        .order_by(Flower.created_at)
+    )
+    return [
+        FlowerOut(
+            id=f.id,
+            date=f.created_at.date(),
+            topic=f.topic,
+            problem=f.problem_text,
+            solution=f.solution_text,
+        )
+        for f in rows
+    ]
+
+
+def pending_count(db: Session, user_id: int) -> int:
+    """우체통 숫자: 확인이 필요한 연결이 있는 일지 항목 수."""
+    return (
+        db.scalar(
+            select(func.count(func.distinct(GoalLink.journal_item_id)))
+            .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
+            .join(Journal, Journal.id == JournalItem.journal_id)
+            .where(Journal.user_id == user_id, GoalLink.status == LinkStatus.PENDING)
+        )
+        or 0
+    )
+
+
+def _my_goal(db: Session, goal_id: int, me: User) -> Goal:
+    goal = db.get(Goal, goal_id)
+    if goal is None or db.get(GoalMember, (goal.id, me.id)) is None:
+        raise HTTPException(status_code=404, detail="내 목표가 아니에요")
+    return goal
+
+
+# ---------- 마을 ----------
+
+
+@router.get("/village", response_model=VillageOut)
+def village(db: DB, me: CurrentUser) -> VillageOut:
+    """현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
+    q = _quarter(db)
+    past = db.scalars(
+        select(Quarter).where(Quarter.end_date < q.start_date).order_by(Quarter.start_date)
+    ).all()
+    rings = []
+    for pq in past:
+        goals = my_goals(db, me.id, pq.id)
+        rings.append(
+            RingOut(
+                quarter_id=pq.id,
+                label=pq.label,
+                goal_count=len(goals),
+                completed_count=sum(g.status == GoalStatus.COMPLETED for g in goals),
+            )
+        )
+    return VillageOut(
+        quarter=QuarterOut.of(q, q),
+        today=today(),
+        goals=_goals_out(db, my_goals(db, me.id, q.id)),
+        rings=rings,
+        flowers=_flowers(db, me.id, q.start_date, q.end_date),
+        mailbox_count=pending_count(db, me.id),
+    )
+
+
+@router.get("/quarters/{quarter_id}/album", response_model=AlbumOut)
+def album(quarter_id: int, db: DB, me: CurrentUser) -> AlbumOut:
+    """나이테를 누르면 여는 지난 분기 앨범: 그 분기 내 목표와 꽃."""
+    q = db.get(Quarter, quarter_id)
+    if q is None:
+        raise HTTPException(status_code=404, detail="없는 분기예요")
+    return AlbumOut(
+        quarter=QuarterOut.of(q, current_quarter(db)),
+        goals=_goals_out(db, my_goals(db, me.id, q.id)),
+        flowers=_flowers(db, me.id, q.start_date, q.end_date),
+    )
+
+
+# ---------- 목표 ----------
+
+
+@router.get("/goals/{goal_id}", response_model=GoalDetailOut)
+def goal_detail(goal_id: int, db: DB, me: CurrentUser) -> GoalDetailOut:
+    """목표 상세. 공동 목표여도 근거 일지는 본인 것만 (확정된 '수행' 항목)."""
+    goal = _my_goal(db, goal_id, me)
+    rows = db.execute(
+        select(GoalLink, JournalItem, Journal.work_date)
+        .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
+        .join(Journal, Journal.id == JournalItem.journal_id)
+        .where(
+            GoalLink.goal_id == goal.id,
+            GoalLink.status == LinkStatus.CONFIRMED,
+            JournalItem.item_type == ItemType.DONE,
+            Journal.user_id == me.id,
+        )
+        .order_by(Journal.work_date.desc(), JournalItem.seq)
+    ).all()
+    links = [
+        MyLinkOut(
+            link_id=link.id,
+            item_id=item.id,
+            date=work_date,
+            text=item.text,
+            parent_text=None,
+            confidence=link.confidence if link.confidence is not None else 1.0,
+            status=link.status,
+            slack_permalink=None,
+        )
+        for link, item, work_date in rows
+    ]
+    [view] = goal_views(db, [goal])
+    return GoalDetailOut(**view.as_dict(), my_links=links)
+
+
+def _kpis_for(db: Session, quarter: Quarter, me: User) -> list[Kpi]:
+    """새 목표에 기여 대상으로 연결할 KPI: 이번 분기 내 부서 KPI와 전사 KPI.
+
+    목표 등록 화면에 KPI 고르기가 생기기 전까지 쓰는 기본값이다. 없으면 이번 분기 KPI 전체.
+    """
+    base = select(Kpi).where(Kpi.quarter_id == quarter.id).order_by(Kpi.id)
+    mine = db.scalars(
+        base.where(or_(Kpi.department_id.is_(None), Kpi.department_id == me.department_id))
+    ).all()
+    return list(mine) or list(db.scalars(base))
+
+
+@router.post("/goals", response_model=GoalOut, status_code=201)
+def create_goal(body: GoalIn, db: DB, me: CurrentUser) -> GoalOut:
+    """이번 분기 목표 등록. 회사 목표 하나를 고르고, 동료를 넣으면 공동 목표가 된다."""
+    q = _quarter(db)
+    company = db.get(CompanyGoal, body.company_goal_id)
+    if company is None or company.quarter_id != q.id:
+        raise HTTPException(status_code=400, detail="이번 분기 회사 목표를 골라 주세요")
+    member_ids = [me.id, *dict.fromkeys(i for i in body.member_ids if i != me.id)]
+    found = set(db.scalars(select(User.id).where(User.id.in_(member_ids))))
+    if found != set(member_ids):
+        raise HTTPException(status_code=400, detail="없는 동료가 있어요")
+    kpis = _kpis_for(db, q, me)
+    if not kpis:
+        raise HTTPException(status_code=400, detail="이번 분기 KPI가 없어 목표를 만들 수 없어요")
+    goal = Goal(
+        quarter_id=q.id,
+        company_goal_id=company.id,
+        title=" ".join(body.title.split()),
+        done_criteria=body.done_criteria.strip(),
+        is_shared=len(member_ids) > 1,
+        created_by_id=me.id,
+        members=[GoalMember(user_id=i) for i in member_ids],
+        kpi_links=[GoalKpi(kpi_id=k.id, role=KpiRole.CONTRIBUTION) for k in kpis],
+    )
+    db.add(goal)
+    db.commit()
+    return _goals_out(db, [goal])[0]
+
+
+@router.post("/goals/{goal_id}/complete", response_model=GoalOut)
+def complete_goal(goal_id: int, db: DB, me: CurrentUser) -> GoalOut:
+    """완료 신고 → 완공. 참여자 누구나 할 수 있다. 이미 완공이면 그대로 돌려준다."""
+    goal = _my_goal(db, goal_id, me)
+    if goal.status != GoalStatus.COMPLETED:
+        goal.status = GoalStatus.COMPLETED
+        goal.completed_at = datetime.now()
+        db.commit()
+    return _goals_out(db, [goal])[0]
+
+
+# ---------- 회사 목표 ----------
+
+
+@router.get("/company-goals", response_model=list[CompanyGoalOut])
+def company_goals(
+    db: DB,
+    me: CurrentUser,
+    quarter: Annotated[Literal["current"], Query()] = "current",
+) -> list[CompanyGoalOut]:
+    """이번 분기 회사 목표. 목표를 등록할 때 하나를 고른다."""
+    q = _quarter(db)
+    rows = db.scalars(
+        select(CompanyGoal).where(CompanyGoal.quarter_id == q.id).order_by(CompanyGoal.id)
+    )
+    return [CompanyGoalOut.of(c) for c in rows]
+
+
+@router.get("/company-goals/summary", response_model=list[CompanyGoalSummaryOut])
+def company_summary(
+    db: DB,
+    me: CurrentUser,
+    quarter: Annotated[Literal["current"], Query()] = "current",
+) -> list[CompanyGoalSummaryOut]:
+    """회사 목표 현황: 목표 수, 완공 수, 작업일 합계만. 개인 일지는 없다."""
+    q = _quarter(db)
+    out = []
+    for c in db.scalars(
+        select(CompanyGoal).where(CompanyGoal.quarter_id == q.id).order_by(CompanyGoal.id)
+    ):
+        goals = list(db.scalars(select(Goal).where(Goal.company_goal_id == c.id)))
+        views = goal_views(db, goals)
+        out.append(
+            CompanyGoalSummaryOut(
+                company_goal=CompanyGoalOut.of(c),
+                goal_count=len(goals),
+                completed_count=sum(v.completed for v in views),
+                work_days_total=sum(v.work_days for v in views),
+            )
+        )
+    return out

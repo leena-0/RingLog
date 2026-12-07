@@ -30,7 +30,7 @@ export default function AlbumPage() {
           <Card>
             <h2 className="font-[family-name:var(--font-display)] text-[17px]">그때 핀 꽃</h2>
             <div className="mt-2 flex flex-wrap gap-2">
-              {data.flowers.map((f) => <Pill key={f.id} tone="pink">✿ {f.name} · {shortDate(f.date)}</Pill>)}
+              {data.flowers.map((f) => <Pill key={f.id} tone="pink">✿ {f.topic} · {shortDate(f.date)}</Pill>)}
             </div>
           </Card>
         )}

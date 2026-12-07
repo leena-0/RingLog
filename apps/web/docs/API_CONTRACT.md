@@ -8,23 +8,26 @@
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/auth/slack/login` | Sign in with Slack 시작 → 콜백에서 `users.slack_user_id`로 사용자 찾고 세션 쿠키 발급 → 프론트 `/`로 리다이렉트 |
+| GET | `/auth/slack/login` | (아직 없음) Sign in with Slack 시작 → 콜백에서 `users.slack_user_id`로 사용자 찾고 세션 쿠키 발급 → 프론트 `/`로 리다이렉트 |
+| GET | `/auth/dev-users` | 시연용 로그인 사용자 목록. 백엔드 `DEV_LOGIN=true`일 때만 (아니면 404 → 프론트는 목록을 숨김) |
+| POST | `/auth/dev-login` | body: `user_id`. 시연용 로그인 → 세션 쿠키. `DEV_LOGIN=true`일 때만 |
 | POST | `/auth/logout` | 세션 삭제 |
 | GET | `/api/me` | `User` (`profile`이 null이면 프론트가 온보딩으로 보냄) |
 | PUT | `/api/me/profile` | `User` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
 
-`users` 테이블에 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼(또는 `profiles` 테이블)을 추가해 주세요.
-`GoalMember`에도 `character_id`, `outfit_id`를 같이 내려주면 공동 목표 건물 옆 인부가 각자 고른 캐릭터로 보입니다.
+- 세션 쿠키 `ringlog_session` = `user_id.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. Slack 로그인도 같은 쿠키를 만들면 됩니다 (`app/core/auth.py`)
+- 테스트·Swagger에서는 `X-User-Id` 헤더로도 로그인한 사용자를 정할 수 있습니다
+- 프로필은 `users`의 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. `GoalMember`에도 `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다
 
 ## 마을·목표
 
 | 메서드 | 경로 | 응답 | 비고 |
 | --- | --- | --- | --- |
-| GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자 |
+| GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃(내 해결 경험이 도움이 된 일), 우체통 숫자(확인 필요 연결) |
 | GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. 본인이 참여자가 아니면 404 |
-| POST | `/api/goals` | `Goal` | body: `company_goal_id, title, done_criteria, member_ids` (본인은 자동 포함) |
-| POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록 |
-| GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 레몬베이스에서 동기화한 회사 목표. `source: "lemonbase" \| "manual"` |
+| POST | `/api/goals` | `Goal` (201) | body: `company_goal_id, title, done_criteria, member_ids` (본인은 자동 포함). 회사 목표는 이번 분기 것만. KPI 고르기 화면이 생기기 전까지는 이번 분기 내 부서·전사 KPI에 '기여 대상'으로 자동 연결 |
+| POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록. 참여자만 (아니면 404) |
+| GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 지금은 DB의 회사 목표(`source: "manual"`). 레몬베이스 동기화는 나중에 |
 | GET | `/api/users` | `User[]` | 공동 목표 참여자 고르기용 (본인 제외) |
 | GET | `/api/quarters/{id}/album` | `Album` | 지난 분기 내 목표와 꽃 |
 
@@ -40,15 +43,48 @@
 
 | 메서드 | 경로 | 응답 | 비고 |
 | --- | --- | --- | --- |
-| GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. 후보 목표와 확률 포함 |
-| POST | `/api/goal-links/{id}/resolve` | 204 | body: `goal_id` (null = 목표 밖 업무). confirmed로 바꾸고 이후 분류 예시로 저장 |
-| GET | `/api/help-requests` | `HelpRequest[]` | 받은 것·보낸 것. 원문 대신 `topic`만 |
-| POST | `/api/help-requests` | 204 | body: `to_user_id, topic` |
-| POST | `/api/help-requests/{id}/respond` | 204 | body: `accept` |
-| POST | `/api/help-requests/{id}/resolve` | 204 | 요청자가 "도움받아 해결했어요" → 요청자(도움받은 사람) 정원에 꽃 (이름 = 도와준 사람 이름, `topic` = 도움 요청 주제) |
-| GET | `/api/help-candidates?topic=` | `HelpCandidate[]` | 비슷한 문제를 해결한 일지가 있는 동료 최대 3명 (지금 같은 문제로 막힌 사람 제외) |
-| GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일 |
-| GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 목표별 평가 근거 |
+| GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. 일지 항목 하나에 한 줄, 후보 목표는 확률 높은 순. 우체통 숫자도 항목 수 |
+| POST | `/api/goal-links/{id}/resolve` | 204 | body: `goal_id` (null = 목표 밖 업무). 고른 목표는 confirmed(`source: user`), 같은 항목의 나머지 후보는 rejected. 후보에 없던 내 목표도 고를 수 있음 |
+| GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일 (아직 없음) |
+| GET | `/api/reports/evidence.pdf?quarter_id=` | PDF | 목표별 평가 근거 (아직 없음) |
+
+## 도움: 막힌 일 도우미 (AI 에이전트)
+
+동료에게 직접 요청하던 방식(우체통 > 도움)을 바꿨습니다. 도움은 사이드바의 별도 탭입니다.
+
+도움 탭 → 새 카드(막힌 업무 이름) → 카드 선택 → AI와 대화 → 동료 해결 경험(익명) 최대 3개 → 하나 고르기 → 그 경험 주인 정원에 꽃 → 해결 가이드 리포트
+
+| 메서드 | 경로 | 응답 | 비고 |
+| --- | --- | --- | --- |
+| GET | `/api/help-cards` | `HelpCard[]` | 내 카드만. 최근 것 먼저 |
+| POST | `/api/help-cards` | `HelpCardDetail` (201) | body: `title, goal_id?`. 인사와 첫 질문이 같이 생김. 목표는 내가 참여한 것만 (400) |
+| GET | `/api/help-cards/{id}` | `HelpCardDetail` | **분기**: `status = reported`면 리포트 화면, 아니면 대화 화면 |
+| POST | `/api/help-cards/{id}/messages` | `HelpCardDetail` | body: `text`. AI가 항목을 정리하고 다음 질문. 대화가 끝난 카드는 409 |
+| POST | `/api/help-cards/{id}/solutions` | `HelpCardDetail` | 동료 해결 경험(익명) 최대 3개. `ready`면 언제든. 검색 서버가 꺼져 있으면 503 |
+| POST | `/api/help-cards/{id}/choose` | `HelpCardDetail` | body: `solution_id` (null = 맞는 게 없음). 꽃 + 리포트. 두 번 고르면 409 |
+| DELETE | `/api/help-cards/{id}` | 204 | 그 카드로 핀 꽃도 같이 사라짐 |
+| GET | `/api/flowers` | `Flower[]` | 내 정원의 꽃 (내 해결 경험이 도움이 된 일, 내 [문제]·[해결]). 누가 골랐는지는 없음 |
+
+- 카드 상태: `draft` → `chatting`(대화) → `choosing`(3개 중 고르기) → `reported`(리포트)
+- AI가 대화로 모으는 항목: 막힌 점(막힌 점·시도해 본 것), 상세 정보(계기·목표, 진행 기간, 역할·구성, 대상·고객, 기술·방법론·툴), 담당 업무(담당 업무, 업무 목적, 조사·학습, 진행 과정, 결과·배운 점). 같은 항목은 두 번까지만 묻고 질문은 최대 6번
+- 해결 경험 = 업무일지 '어려웠던 점 · 해결'의 `[문제]`·`[해결]` 쌍 (본인 것과 `(비공개)`는 제외, 한 사람 최대 2개). 요약에서 사람 이름은 가림
+- 카드는 본인만 볼 수 있음 (남의 카드는 404)
+- Slack 로그인 세션 전까지는 `X-User-Id` 헤더로 사용자를 받음 (`app/core/auth.py`)
+
+## 업무일지 형식: 어려웠던 점 · 해결
+
+```
+- 어려웠던 점 · 해결
+  1. [문제] 면접 영상 업로드가 30초 넘으면 타임아웃
+     [해결] 업로드를 5MB 청크로 나누고, 서버 타임아웃을 60초로 늘림 → 실패 0건
+  2. [문제] GA 이벤트가 앱/웹에서 중복 집계
+     [해결] 아직 (도움 필요)
+```
+
+- `[문제]`·`[해결]` 표시는 LLM 없이 규칙으로 읽음 (`app/services/resolutions.py`). 한 줄에 이어 써도 됨
+- `[해결] 아직`이면 문제(어려움)만 남음. 해결 끝에 `(비공개)`를 붙이면 도우미가 쓰지 않음
+- 표시가 없는 예전 형식은 지금처럼 LLM이 어려움 항목을 뽑음
+- 항목 유형에 `resolution`(해결) 추가. 작업일에는 들어가지 않음
 
 ## 회사 목표 현황
 

@@ -18,6 +18,7 @@ const TYPE: Record<ItemType, { label: string; tone: Tone }> = {
   plan: { label: "계획", tone: "sky" },
   blocker: { label: "어려움", tone: "pink" },
   other: { label: "기타", tone: "lavender" },
+  resolution: { label: "해결", tone: "lemon" },
 };
 
 function resultPill(it: ParsedItem) {

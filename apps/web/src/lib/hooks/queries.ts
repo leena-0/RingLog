@@ -13,7 +13,8 @@ export const keys = {
   colleagues: ["colleagues"] as const,
   album: (id: number) => ["album", id] as const,
   pending: ["pendingLinks"] as const,
-  help: ["help"] as const,
+  helpCards: ["helpCards"] as const,
+  helpCard: (id: number) => ["helpCard", id] as const,
   weekly: ["weekly"] as const,
   company: ["companySummary"] as const,
 };
@@ -25,7 +26,8 @@ export const useCompanyGoals = () => useQuery({ queryKey: keys.companyGoals, que
 export const useColleagues = () => useQuery({ queryKey: keys.colleagues, queryFn: api.colleagues });
 export const useAlbum = (id: number) => useQuery({ queryKey: keys.album(id), queryFn: () => api.album(id) });
 export const usePendingLinks = () => useQuery({ queryKey: keys.pending, queryFn: api.pendingLinks });
-export const useHelpRequests = () => useQuery({ queryKey: keys.help, queryFn: api.helpRequests });
+export const useHelpCards = () => useQuery({ queryKey: keys.helpCards, queryFn: api.helpCards });
+export const useHelpCard = (id: number) => useQuery({ queryKey: keys.helpCard(id), queryFn: () => api.helpCard(id) });
 export const useWeeklyReport = () => useQuery({ queryKey: keys.weekly, queryFn: api.weeklyReport });
 export const useCompanySummary = () => useQuery({ queryKey: keys.company, queryFn: api.companySummary });
 
@@ -50,15 +52,39 @@ export function useResolveLink() {
     onSuccess: invalidate,
   });
 }
-export function useRespondHelp() {
-  const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: ({ id, accept }: { id: number; accept: boolean }) => api.respondHelp(id, accept), onSuccess: invalidate });
+
+/** 막힌 일 도우미: 카드 하나의 대화·검색·고르기는 모두 카드 상세를 돌려준다 */
+export function useHelpCardActions(id: number) {
+  const qc = useQueryClient();
+  const onSuccess = (card: import("../api/types").HelpCardDetail) => {
+    qc.setQueryData(keys.helpCard(id), card);
+    qc.invalidateQueries({ queryKey: keys.helpCards });
+  };
+  return {
+    send: useMutation({ mutationFn: (text: string) => api.sendHelpMessage(id, text), onSuccess }),
+    find: useMutation({ mutationFn: () => api.findSolutions(id), onSuccess }),
+    choose: useMutation({
+      mutationFn: (solutionId: number | null) => api.chooseSolution(id, solutionId),
+      onSuccess: (card) => {
+        onSuccess(card);
+        qc.invalidateQueries({ queryKey: keys.village }); // 꽃
+      },
+    }),
+  };
 }
-export function useResolveHelp() {
-  const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: (id: number) => api.resolveHelp(id), onSuccess: invalidate });
+
+export function useCreateHelpCard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ title, goalId }: { title: string; goalId: number | null }) => api.createHelpCard(title, goalId),
+    onSuccess: (card) => {
+      qc.setQueryData(keys.helpCard(card.id), card);
+      qc.invalidateQueries({ queryKey: keys.helpCards });
+    },
+  });
 }
-export function useSendHelp() {
-  const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: ({ to, topic }: { to: number; topic: string }) => api.sendHelp(to, topic), onSuccess: invalidate });
+
+export function useDeleteHelpCard() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => api.deleteHelpCard(id), onSuccess: () => qc.invalidateQueries({ queryKey: keys.helpCards }) });
 }

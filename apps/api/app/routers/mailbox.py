@@ -1,0 +1,96 @@
+"""우체통: 확인이 필요한 연결. API_CONTRACT의 '우체통' 부분.
+
+linker가 어느 목표인지 애매하다고 본 항목(goal_links.status = pending)을 본인이 고른다.
+한 항목에 후보 목표가 여럿이면 한 줄로 묶어 보여 주고, 고르면 나머지 후보는 거절한다.
+"""
+
+from datetime import date, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.auth import CurrentUser
+from app.core.db import get_db
+from app.models import Goal, GoalLink, GoalMember, Journal, JournalItem, LinkSource, LinkStatus
+
+router = APIRouter(prefix="/api", tags=["mailbox"])
+
+DB = Annotated[Session, Depends(get_db)]
+
+
+class CandidateOut(BaseModel):
+    goal_id: int
+    title: str
+    confidence: float
+
+
+class PendingLinkOut(BaseModel):
+    link_id: int  # 이 항목의 대표 연결 (확신도가 가장 높은 후보)
+    item_id: int
+    date: date
+    text: str
+    parent_text: str | None
+    candidates: list[CandidateOut]  # 확신도 높은 순
+
+
+class ResolveIn(BaseModel):
+    goal_id: int | None  # None = 목표 밖 업무
+
+
+@router.get("/mailbox/pending-links", response_model=list[PendingLinkOut])
+def pending_links(db: DB, me: CurrentUser) -> list[PendingLinkOut]:
+    rows = db.execute(
+        select(GoalLink, JournalItem, Journal.work_date, Goal.title)
+        .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
+        .join(Journal, Journal.id == JournalItem.journal_id)
+        .join(Goal, Goal.id == GoalLink.goal_id)
+        .where(Journal.user_id == me.id, GoalLink.status == LinkStatus.PENDING)
+        .order_by(Journal.work_date.desc(), JournalItem.id, GoalLink.confidence.desc())
+    ).all()
+    by_item: dict[int, PendingLinkOut] = {}
+    for link, item, work_date, title in rows:
+        out = by_item.get(item.id)
+        if out is None:
+            out = by_item[item.id] = PendingLinkOut(
+                link_id=link.id,
+                item_id=item.id,
+                date=work_date,
+                text=item.text,
+                parent_text=None,
+                candidates=[],
+            )
+        out.candidates.append(
+            CandidateOut(goal_id=link.goal_id, title=title, confidence=link.confidence or 0.0)
+        )
+    return list(by_item.values())
+
+
+@router.post("/goal-links/{link_id}/resolve", status_code=204)
+def resolve_link(link_id: int, body: ResolveIn, db: DB, me: CurrentUser) -> Response:
+    """고른 목표로 확정하고 나머지 후보는 거절한다. goal_id가 없으면 목표 밖 업무(모두 거절).
+
+    후보에 없던 내 목표를 골라도 된다. 사람이 정한 연결(source=user)은 다음 분류의 예시가 된다.
+    """
+    link = db.get(GoalLink, link_id)
+    item = db.get(JournalItem, link.journal_item_id) if link else None
+    if link is None or item is None or item.journal.user_id != me.id:
+        raise HTTPException(status_code=404, detail="연결을 찾을 수 없어요")
+    if body.goal_id is not None and db.get(GoalMember, (body.goal_id, me.id)) is None:
+        raise HTTPException(status_code=400, detail="내 목표가 아니에요")
+    now = datetime.now()
+    chosen = None
+    for other in item.links:
+        if other.goal_id == body.goal_id:
+            chosen = other
+        elif other.status == LinkStatus.PENDING:
+            other.status, other.source, other.decided_at = LinkStatus.REJECTED, LinkSource.USER, now
+    if body.goal_id is not None:
+        if chosen is None:
+            chosen = GoalLink(goal_id=body.goal_id, confidence=1.0)
+            item.links.append(chosen)
+        chosen.status, chosen.source, chosen.decided_at = LinkStatus.CONFIRMED, LinkSource.USER, now
+    db.commit()
+    return Response(status_code=204)

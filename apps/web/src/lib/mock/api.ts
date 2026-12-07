@@ -3,7 +3,6 @@ import { ApiError } from "../api/client";
 import type {
   Goal,
   GoalDetail,
-  HelpRequest,
   ISODate,
   JournalResult,
   MyLink,
@@ -14,6 +13,7 @@ import type {
   WeeklyReport,
 } from "../api/types";
 import { floorsOf, isCraneActive, nextFloorIn, stageOf } from "../rules";
+import { chooseSolution, findSolutions, replyCard, startCard, toCard, toDetail } from "./helpAgent";
 import { SCENARIOS } from "./scenarios";
 import { createSeed, type MockGoal, type MockLink, type MockStore } from "./seed";
 
@@ -21,7 +21,7 @@ import { createSeed, type MockGoal, type MockLink, type MockStore } from "./seed
  * 백엔드 없이 도는 가짜 API. 상태는 브라우저 localStorage에 저장한다.
  * 규칙(작업일 = 확정된 '수행' 항목이 있는 날짜 수)은 백엔드와 같게 계산한다.
  */
-const STORE_KEY = "ringlog-mock-v2";
+const STORE_KEY = "ringlog-mock-v3"; // v3: 도움 = 막힌 일 도우미(카드·해결 경험)
 const USER_KEY = "ringlog-mock-user";
 
 let memory: MockStore | null = null;
@@ -67,7 +67,15 @@ function requireUser(store: MockStore): User {
   return user;
 }
 
-const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 120));
+/** ms: 막힌 일 도우미는 AI가 생각하는 시간을 흉내 내려고 조금 길게 기다린다 */
+const delay = <T,>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+
+function myCard(store: MockStore, id: number) {
+  const me = requireUser(store);
+  const card = store.helpCards.find((c) => c.id === id && c.userId === me.id);
+  if (!card) throw new ApiError(404, "카드를 찾을 수 없어요");
+  return card;
+}
 
 /** 작업일 = 확정된 수행 항목이 있는 '서로 다른 날짜' 수 */
 function workDatesOf(store: MockStore, goalId: number, userId: number): ISODate[] {
@@ -167,7 +175,6 @@ export const mockApi: RingLogApi = {
         return { quarterId: x.id, label: x.label, goalCount: goals.length, completedCount: goals.filter((g) => g.completedAt).length };
       });
     const pending = store.links.filter((l) => l.userId === me.id && l.status === "pending").length;
-    const helpPending = store.help.filter((h) => h.toUserId === me.id && h.status === "pending").length;
     return delay({
       quarter: q,
       today: store.today,
@@ -175,8 +182,8 @@ export const mockApi: RingLogApi = {
       rings,
       flowers: store.flowers
         .filter((f) => f.ownerId === me.id && f.date >= q.startDate)
-        .map(({ id, name, date, topic }) => ({ id, name, date, topic })),
-      mailboxCount: pending + helpPending,
+        .map(({ id, date, topic, problem, solution }) => ({ id, date, topic, problem, solution })),
+      mailboxCount: pending,
     });
   },
 
@@ -240,7 +247,7 @@ export const mockApi: RingLogApi = {
       goals: store.goals.filter((g) => g.quarterId === quarterId && g.memberIds.includes(me.id)).map((g) => computeGoal(store, g)),
       flowers: store.flowers
         .filter((f) => f.ownerId === me.id && f.date >= quarter.startDate && f.date <= quarter.endDate)
-        .map(({ id, name, date, topic }) => ({ id, name, date, topic })),
+        .map(({ id, date, topic, problem, solution }) => ({ id, date, topic, problem, solution })),
     });
   },
 
@@ -275,58 +282,6 @@ export const mockApi: RingLogApi = {
     await delay(null);
   },
 
-  async helpRequests(): Promise<HelpRequest[]> {
-    const store = load();
-    const me = requireUser(store);
-    const name = (id: number) => store.users.find((u) => u.id === id)!.name;
-    return delay(
-      store.help
-        .filter((h) => h.toUserId === me.id || h.fromUserId === me.id)
-        .map((h) => {
-          const received = h.toUserId === me.id;
-          const other = received ? h.fromUserId : h.toUserId;
-          return { id: h.id, direction: received ? "received" : "sent", otherUser: { id: other, name: name(other) }, topic: h.topic, status: h.status, createdAt: h.createdAt };
-        }),
-    );
-  },
-
-  async respondHelp(id, accept) {
-    const store = load();
-    store.help.find((h) => h.id === id)!.status = accept ? "accepted" : "declined";
-    save(store);
-    await delay(null);
-  },
-
-  async resolveHelp(id) {
-    const store = load();
-    const h = store.help.find((x) => x.id === id)!;
-    h.status = "resolved";
-    // 도움받은 사람 정원에 꽃 한 송이. 꽃 이름 = 도와준 사람 이름
-    const helper = store.users.find((u) => u.id === h.toUserId)!;
-    store.flowers.push({ id: store.nextId++, ownerId: h.fromUserId, name: helper.name, date: store.today, topic: h.topic });
-    save(store);
-    await delay(null);
-  },
-
-  async helpCandidates() {
-    const store = load();
-    const me = requireUser(store);
-    const reasons: Record<number, string> = {
-      1: "비슷한 문제를 해결했다고 쓴 일지가 있어요",
-      2: "결제·PG 연동 일지가 많아요",
-      3: "분류·데이터 정리 경험 일지가 있어요",
-    };
-    return delay(store.users.filter((u) => u.id !== me.id).slice(0, 3).map((u) => ({ userId: u.id, name: u.name, reason: reasons[u.id] ?? "관련 일지가 있어요" })));
-  },
-
-  async sendHelp(toUserId, topic) {
-    const store = load();
-    const me = requireUser(store);
-    store.help.push({ id: store.nextId++, fromUserId: me.id, toUserId, topic, status: "pending", createdAt: store.today });
-    save(store);
-    await delay(null);
-  },
-
   async weeklyReport(): Promise<WeeklyReport> {
     const store = load();
     const me = requireUser(store);
@@ -349,8 +304,9 @@ export const mockApi: RingLogApi = {
       idleGoals: rows.filter((r) => r.weekDays === 0).map((r) => r.title),
       outOfGoal: myWeekLinks.filter((l) => l.goalId === null).map((l) => ({ date: l.date, text: l.text })),
       pendingCount: store.links.filter((l) => l.userId === me.id && l.status === "pending").length,
-      helpGiven: store.help.filter((h) => h.toUserId === me.id && h.status === "resolved" && inWeek(h.createdAt)).length,
-      helpReceived: store.help.filter((h) => h.fromUserId === me.id && inWeek(h.createdAt)).length,
+      // 도움 준 것 = 내 해결 경험이 고른 받은 꽃, 도움 받은 것 = 리포트까지 받은 내 카드
+      helpGiven: store.flowers.filter((f) => f.ownerId === me.id && inWeek(f.date)).length,
+      helpReceived: store.helpCards.filter((c) => c.userId === me.id && c.status === "reported" && inWeek(c.updatedAt)).length,
       flowersReceived: store.flowers.filter((f) => f.ownerId === me.id && inWeek(f.date)).length,
     });
   },
@@ -389,6 +345,10 @@ export const mockApi: RingLogApi = {
     const before = new Map(store.goals.map((g) => [g.id, computeGoal(store, g)]));
     const items: ParsedItem[] = [];
     for (const it of sc.items) {
+      if (it.type === "resolution" && it.problemText) {
+        // [문제]·[해결] 쌍 → 해결 경험. 막힌 일 도우미가 이름 없이 참고한다
+        store.resolutions.push({ id: store.nextId++, userId: sc.userId, date: sc.date, problem: it.problemText, solution: it.text, shared: true });
+      }
       if (it.type !== "done") {
         items.push({ text: it.text, parentText: it.parentText, type: it.type, goalTitle: null, confidence: null, status: "not_linked" });
         continue;
@@ -411,11 +371,84 @@ export const mockApi: RingLogApi = {
       if (a.workDays !== b.workDays) notes.push(`${g.title}: 작업일 ${b.workDays}일 → ${a.workDays}일${a.floors > b.floors ? ` · ${a.floors}층 완성!` : ""}`);
       if (a.craneActive && !b.craneActive) notes.push(`${g.title}: 멈춰 있던 크레인이 다시 움직여요`);
     }
+    const solved = sc.items.filter((it) => it.type === "resolution").length;
+    if (solved) notes.push(`해결 경험 ${solved}건이 막힌 일 도우미에 추가됐어요 (이름 없이 참고)`);
     const result: JournalResult = { journalId, userName: user.name, date: sc.date, rawText: sc.rawText, items, skippedEmpty: sc.skippedEmpty, notes };
     store.journals.push(result);
     store.postedScenarios[scenarioId] = journalId;
     save(store);
     return delay(result);
+  },
+
+  async helpCards() {
+    const store = load();
+    const me = requireUser(store);
+    return delay(
+      store.helpCards
+        .filter((c) => c.userId === me.id)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+        .map((c) => toCard(store, c)),
+    );
+  },
+
+  async createHelpCard(title, goalId) {
+    const store = load();
+    const me = requireUser(store);
+    const card = {
+      id: store.nextId++, userId: me.id, title: title.replace(/\s+/g, " ").trim(), goalId, status: "draft" as const,
+      answers: {}, asked: {}, lastAsked: [], messages: [], solutions: [], steps: [], report: null, createdAt: store.today, updatedAt: store.today,
+    };
+    startCard(store, card);
+    store.helpCards.push(card);
+    save(store);
+    return delay(toDetail(store, card));
+  },
+
+  async helpCard(id) {
+    const store = load();
+    return delay(toDetail(store, myCard(store, id)));
+  },
+
+  async sendHelpMessage(id, text) {
+    const store = load();
+    const card = myCard(store, id);
+    if (card.status !== "chatting" && card.status !== "draft") throw new ApiError(409, "대화가 끝난 카드예요");
+    replyCard(store, card, text.trim());
+    card.updatedAt = store.today;
+    save(store);
+    return delay(toDetail(store, card), 700);
+  },
+
+  async findSolutions(id) {
+    const store = load();
+    const card = myCard(store, id);
+    if (card.status === "reported") throw new ApiError(409, "이미 리포트가 있어요");
+    findSolutions(store, card);
+    card.updatedAt = store.today;
+    save(store);
+    return delay(toDetail(store, card), 1600);
+  },
+
+  async chooseSolution(id, solutionId) {
+    const store = load();
+    const card = myCard(store, id);
+    try {
+      chooseSolution(store, card, solutionId, store.today);
+    } catch (e) {
+      throw new ApiError(409, e instanceof Error ? e.message : "고를 수 없어요");
+    }
+    card.updatedAt = store.today;
+    save(store);
+    return delay(toDetail(store, card), 1200);
+  },
+
+  async deleteHelpCard(id) {
+    const store = load();
+    const card = myCard(store, id);
+    store.helpCards = store.helpCards.filter((c) => c.id !== card.id);
+    store.flowers = store.flowers.filter((f) => f.cardId !== card.id);
+    save(store);
+    await delay(null);
   },
 
   async resetDemo() {

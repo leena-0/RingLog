@@ -2,7 +2,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import departments, goals, health, kpis, reports
+from app.routers import (
+    departments,
+    goals,
+    health,
+    help_cards,
+    kpis,
+    mailbox,
+    me,
+    reports,
+    village,
+)
 
 app = FastAPI(title=settings.app_name)
 
@@ -18,4 +28,8 @@ app.include_router(health.router)
 app.include_router(goals.router)
 app.include_router(kpis.router)
 app.include_router(departments.router)
+app.include_router(help_cards.router)
+app.include_router(me.router)
+app.include_router(village.router)
+app.include_router(mailbox.router)
 app.include_router(reports.router)

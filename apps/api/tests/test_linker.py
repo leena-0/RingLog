@@ -239,7 +239,7 @@ def test_work_days_exclude_plan_and_pending(session: Session, world: dict) -> No
 
 class TestSlackHook:
     def test_saved_message_is_linked(self, engine, world, monkeypatch) -> None:
-        monkeypatch.setattr("app.slack.bot.settings.slack_journal_channel_id", "C1")
+        monkeypatch.setattr("app.core.config.settings.slack_journal_channel_id", "C1")
         factory = sessionmaker(bind=engine, expire_on_commit=False)
         with factory() as s:
             s.get(User, world["me"].id).slack_user_id = "U1"
@@ -252,7 +252,7 @@ class TestSlackHook:
             assert j.processed_at is not None and [i.text for i in j.items] == ["가이드 수정"]
 
     def test_llm_failure_does_not_lose_journal(self, engine, world, monkeypatch) -> None:
-        monkeypatch.setattr("app.slack.bot.settings.slack_journal_channel_id", "C1")
+        monkeypatch.setattr("app.core.config.settings.slack_journal_channel_id", "C1")
         factory = sessionmaker(bind=engine, expire_on_commit=False)
         with factory() as s:
             s.get(User, world["me"].id).slack_user_id = "U1"

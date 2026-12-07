@@ -124,10 +124,11 @@ def publish_home(
     client: WebClient,
     fetch_profile: Callable[[str], SlackProfile],
     session_factory: Callable[[], Session] = SessionLocal,
+    company_id: int | None = None,
 ) -> None:
     """앱 홈을 연 Slack 사용자를 연결하고, 그 사람에게만 홈 뷰를 게시한다."""
     with session_factory() as session:
-        user = get_or_create_user(session, slack_user_id, fetch_profile)
+        user = get_or_create_user(session, slack_user_id, fetch_profile, company_id)
         session.commit()
         view = home_view(session, user.id, user.name)
     client.views_publish(user_id=slack_user_id, view=view)

@@ -2,6 +2,9 @@
 
 uv run python -m app.slack            # 실시간 수집
 uv run python -m app.slack backfill   # 채널 과거 메시지 가져오기 (분류는 app.services.linker로)
+
+봇 하나가 설치된 모든 워크스페이스의 이벤트를 받는다. 이벤트의 team_id로 그 워크스페이스
+봇 토큰(authorize)과 회사·업무일지 채널을 찾는다. (app/slack/workspaces.py)
 """
 
 import logging
@@ -9,15 +12,16 @@ from collections.abc import Callable
 from typing import Any
 
 from slack_bolt import App
+from slack_bolt.authorization import AuthorizeResult
 from slack_sdk import WebClient
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models import Journal
 from app.services.embeddings import Embedder, EmbedError, OllamaEmbedder, index_missing
 from app.services.linker import process_journal
 from app.services.llm import LLM, LLMError, OllamaLLM
+from app.slack import workspaces
 from app.slack.home import publish_home
 from app.slack.ingest import (
     SlackProfile,
@@ -71,12 +75,15 @@ def handle_event(
     client: WebClient,
     session_factory: Callable[[], Session] = SessionLocal,
     link: Linker | None = None,
+    team_id: str | None = None,
 ) -> None:
-    channel_id = settings.slack_journal_channel_id
-    if event.get("channel") != channel_id:
-        return
+    """team_id: 이벤트가 온 워크스페이스. 그 회사의 업무일지 채널 메시지만 받는다."""
     subtype = event.get("subtype")
     with session_factory() as session:
+        company_id, channel_id = workspaces.journal_target(session, team_id)
+        session.commit()  # 기본 워크스페이스 회사를 처음 만들었으면 저장
+        if not channel_id or event.get("channel") != channel_id:
+            return
         if subtype == "message_deleted":
             if delete_message(session, channel_id, event["deleted_ts"]):
                 logger.info("일지 삭제 ts=%s", event["deleted_ts"])
@@ -91,33 +98,66 @@ def handle_event(
                 return
             event = msg  # 저장된 적 없는 메시지가 수정되면 새 일지로 본다.
         if is_journal_message(event, channel_id):
-            journal = save_message(session, event, profile_fetcher(client))
+            journal = save_message(session, event, profile_fetcher(client), company_id)
             if journal:
                 logger.info("일지 저장 id=%s user=%s", journal.id, journal.user_id)
                 if link:
                     link(session, journal)
 
 
+def authorize_from_db(
+    session_factory: Callable[[], Session] = SessionLocal,
+    auth_test: Callable[[str], Any] = lambda token: WebClient(token=token).auth_test(),
+) -> Callable[..., AuthorizeResult | None]:
+    """Bolt authorize: 이벤트의 워크스페이스(team_id) 봇 토큰. 설치 안 된 워크스페이스면 None."""
+    cache: dict[str, AuthorizeResult] = {}
+
+    def authorize(enterprise_id: str | None, team_id: str | None) -> AuthorizeResult | None:
+        if not team_id:
+            return None
+        with session_factory() as session:
+            token = workspaces.token_for_team(session, team_id)
+        if not token:
+            logger.info("봇 토큰이 없는 워크스페이스의 이벤트 team=%s", team_id)
+            return None
+        if token not in cache:  # 토큰이 바뀌면(다시 설치) 새로 확인한다
+            cache[token] = AuthorizeResult.from_auth_test_response(
+                bot_token=token, auth_test_response=auth_test(token)
+            )
+        return cache[token]
+
+    return authorize
+
+
+def _team(context: dict[str, Any], body: dict[str, Any]) -> str | None:
+    return context.get("team_id") or body.get("team_id")
+
+
 def create_app() -> App:
-    app = App(token=settings.slack_bot_token.get_secret_value())
+    app = App(authorize=authorize_from_db())
     link = make_linker(OllamaLLM(), OllamaEmbedder())
 
     # Bolt는 이벤트를 먼저 ack하고 리스너를 실행하므로 LLM 호출이 길어도 재전송되지 않는다.
     @app.event("message")
-    def on_message(event: dict[str, Any], client: WebClient) -> None:
-        handle_event(event, client, link=link)
+    def on_message(event: dict[str, Any], client: WebClient, context, body) -> None:
+        handle_event(event, client, link=link, team_id=_team(context, body))
 
     @app.event("app_home_opened")
-    def on_home_opened(event: dict[str, Any], client: WebClient) -> None:
-        if event.get("tab") == "home" and event.get("user"):
-            publish_home(event["user"], client, profile_fetcher(client))
+    def on_home_opened(event: dict[str, Any], client: WebClient, context, body) -> None:
+        if event.get("tab") != "home" or not event.get("user"):
+            return
+        with SessionLocal() as session:
+            company_id, _ = workspaces.journal_target(session, _team(context, body))
+            session.commit()
+        publish_home(event["user"], client, profile_fetcher(client), company_id=company_id)
 
     return app
 
 
-def backfill(client: WebClient, oldest: str | None = None) -> int:
-    """채널 기록을 처음부터 읽어 저장한다. 이미 저장된 메시지는 건너뛴다."""
-    channel_id = settings.slack_journal_channel_id
+def backfill(
+    client: WebClient, channel_id: str, company_id: int | None, oldest: str | None = None
+) -> int:
+    """한 워크스페이스 일지 채널 기록을 처음부터 읽어 저장한다. 이미 저장된 메시지는 건너뛴다."""
     fetch = profile_fetcher(client)
     saved, cursor = 0, None
     with SessionLocal() as session:
@@ -127,7 +167,9 @@ def backfill(client: WebClient, oldest: str | None = None) -> int:
             )
             for msg in res["messages"]:
                 event = {**msg, "channel": channel_id}
-                if is_journal_message(event, channel_id) and save_message(session, event, fetch):
+                if is_journal_message(event, channel_id) and save_message(
+                    session, event, fetch, company_id
+                ):
                     saved += 1
             cursor = (res.get("response_metadata") or {}).get("next_cursor")
             if not cursor:

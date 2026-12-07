@@ -110,3 +110,50 @@ def save_installation(db: Session, inst: Installation) -> Company:
     company.installed_at = local_now()
     db.flush()
     return company
+
+
+def company_of_team(db: Session, team_id: str) -> Company | None:
+    """봇 이벤트가 온 워크스페이스의 회사. 기본 워크스페이스면 회사가 없을 때 만든다."""
+    company = by_team(db, team_id)
+    if company is None and is_env_team(team_id):
+        company = claim(db, team_id, None)
+    return company
+
+
+def journal_target(db: Session, team_id: str | None) -> tuple[int | None, str | None]:
+    """(회사 id, 업무일지 채널). 일지를 받지 않는 워크스페이스면 채널이 None.
+
+    team_id를 모르면(예전 방식으로 부를 때) .env의 채널을 쓴다.
+    """
+    company = company_of_team(db, team_id) if team_id else None
+    if company is not None:
+        return company.id, journal_channel(company)
+    if not team_id:
+        return None, settings.slack_journal_channel_id or None
+    return None, None
+
+
+def base_url(company: Company | None) -> str | None:
+    """리포트의 Slack 원문 링크용 워크스페이스 주소. 모르면 None."""
+    if company is None:
+        return None
+    if is_env_team(company.slack_team_id) and settings.slack_workspace_url:
+        return settings.slack_workspace_url
+    if company.slack_team_domain:
+        return f"https://{company.slack_team_domain}.slack.com"
+    return None
+
+
+def journal_workspaces(db: Session) -> list[tuple[int | None, str, str]]:
+    """일지를 받는 워크스페이스들: (회사 id, 봇 토큰, 일지 채널). 과거 메시지 가져오기에 쓴다."""
+    out: list[tuple[int | None, str, str]] = []
+    env_seen = False
+    for company in db.scalars(select(Company).order_by(Company.id)):
+        env_seen = env_seen or is_env_team(company.slack_team_id)
+        token, channel = bot_token(company), journal_channel(company)
+        if token and channel:
+            out.append((company.id, token, channel))
+    env_token = settings.slack_bot_token.get_secret_value()
+    if not env_seen and env_token and settings.slack_journal_channel_id:
+        out.append((None, env_token, settings.slack_journal_channel_id))
+    return out

@@ -104,7 +104,7 @@ def test_delete(session: Session) -> None:
 class TestHandleEvent:
     @pytest.fixture(autouse=True)
     def _setup(self, engine, monkeypatch) -> None:
-        monkeypatch.setattr("app.slack.bot.settings.slack_journal_channel_id", CH)
+        monkeypatch.setattr("app.core.config.settings.slack_journal_channel_id", CH)
         self.factory = sessionmaker(bind=engine, expire_on_commit=False)
         self.client = FakeClient()
 

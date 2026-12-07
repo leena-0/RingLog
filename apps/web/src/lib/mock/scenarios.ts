@@ -1,7 +1,8 @@
 import type { ISODate, ItemType } from "../api/types";
 
 /**
- * 시연 시나리오 4개. 원문은 사내 업무일지 형식(오늘 한 일 / 잘된 점 / 개선할 점 / 내일 계획).
+ * 시연 시나리오 4개. 원문은 사내 업무일지 형식(오늘 한 일 / 잘된 점 / 어려웠던 점 · 해결 / 내일 계획).
+ * '어려웠던 점 · 해결'은 [문제]·[해결] 쌍으로 쓴다. [해결]은 막힌 일 도우미가 참고하는 해결 경험이 된다.
  * mock 모드에서는 '백엔드가 이렇게 처리해야 한다'는 기대 결과를 그대로 적용한다.
  * live 모드에서는 같은 원문을 Slack 채널에 올려 실제 결과와 비교하면 된다.
  */
@@ -14,6 +15,8 @@ export interface ScenarioItem {
   goalId?: number;
   confidence?: number;
   candidates?: { goalId: number; confidence: number }[];
+  /** resolution 항목만: 짝이 되는 [문제] */
+  problemText?: string;
 }
 
 export interface Scenario {
@@ -42,8 +45,11 @@ export const SCENARIOS: Scenario[] = [
   3. 팀 주간 회의 참석
 - 잘된 점
   1. 인터뷰에서 나온 질문을 가이드 FAQ로 바로 옮길 수 있었음
-- 개선할 점(어려웠던 점)
-  1. PG사 테스트 서버 응답이 느려 재시도 테스트가 오래 걸림
+- 어려웠던 점 · 해결
+  1. [문제] PG사 테스트 서버 응답이 느려 재시도 테스트가 오래 걸림
+     [해결] 재시도 테스트는 목 서버로 돌리고, 실제 PG 연동 테스트는 하루 한 번만 실행
+  2. [문제] 3장 스크린샷이 계속 바뀌어 다시 찍어야 함
+     [해결] 아직
 - 내일 계획
   1. 온보딩 가이드 3장 리뷰 요청
   2. 재시도 로직 통합 테스트 추가`,
@@ -54,6 +60,8 @@ export const SCENARIOS: Scenario[] = [
       { text: "팀 주간 회의 참석", parentText: null, type: "done", outcome: "out_of_goal", confidence: 0.11 },
       { text: "인터뷰에서 나온 질문을 가이드 FAQ로 바로 옮길 수 있었음", parentText: null, type: "other" },
       { text: "PG사 테스트 서버 응답이 느려 재시도 테스트가 오래 걸림", parentText: null, type: "blocker" },
+      { text: "재시도 테스트는 목 서버로 돌리고, 실제 PG 연동 테스트는 하루 한 번만 실행", parentText: null, type: "resolution", problemText: "PG사 테스트 서버 응답이 느려 재시도 테스트가 오래 걸림" },
+      { text: "3장 스크린샷이 계속 바뀌어 다시 찍어야 함", parentText: null, type: "blocker" },
       { text: "온보딩 가이드 3장 리뷰 요청", parentText: null, type: "plan" },
       { text: "재시도 로직 통합 테스트 추가", parentText: null, type: "plan" },
     ],
@@ -61,7 +69,8 @@ export const SCENARIOS: Scenario[] = [
     checks: [
       "온보딩 가이드 리뉴얼·결제 모듈 안정화 건물에 작업일이 1일씩 더해져요 (온보딩은 항목이 2개여도 같은 날이라 1일).",
       "팀 주간 회의 참석은 목표 밖 업무로 분류돼요.",
-      "잘된 점은 기타, 어려웠던 점은 어려움, 내일 계획은 계획으로 분류되고 작업일에는 들어가지 않아요.",
+      "잘된 점은 기타, [문제]는 어려움, 내일 계획은 계획으로 분류되고 작업일에는 들어가지 않아요.",
+      "[문제]·[해결] 쌍은 해결 경험으로 저장돼요. 다른 동료가 막힌 일 도우미에서 비슷한 문제를 겪으면 이름 없이 참고해요. '[해결] 아직'은 문제만 남아요.",
     ],
   },
   {
@@ -74,7 +83,7 @@ export const SCENARIOS: Scenario[] = [
   2. 온보딩 가이드 스크린샷 최신 화면으로 교체
 - 잘된 점
   1.
-- 개선할 점(어려웠던 점)
+- 어려웠던 점 · 해결
   1.
 - 내일 계획
   1. 안내 문서 CS팀 공유`,
@@ -86,7 +95,7 @@ export const SCENARIOS: Scenario[] = [
     skippedEmpty: 2,
     checks: [
       "1번은 온보딩 가이드와 결제 모듈 사이에서 확률이 낮아, 우체통의 '확인이 필요한 연결'로 들어가요. 답하기 전에는 작업일에 넣지 않아요.",
-      "잘된 점·개선할 점의 빈 '1.'은 항목으로 뽑지 않아요.",
+      "잘된 점·어려웠던 점의 빈 '1.'은 항목으로 뽑지 않아요.",
     ],
   },
   {
@@ -100,7 +109,7 @@ export const SCENARIOS: Scenario[] = [
      - 색상 토큰 이름 규칙 팀 공유
 - 잘된 점
   1. 디자이너분과 토큰 규칙 바로 합의함
-- 개선할 점(어려웠던 점)
+- 어려웠던 점 · 해결
   1.
 - 내일 계획
   1. 공통 컴포넌트 문서화 5개`,

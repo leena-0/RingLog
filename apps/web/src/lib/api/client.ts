@@ -5,8 +5,8 @@ import type {
   CreateGoalInput,
   Goal,
   GoalDetail,
-  HelpCandidate,
-  HelpRequest,
+  HelpCard,
+  HelpCardDetail,
   JournalResult,
   PendingLink,
   User,
@@ -40,13 +40,17 @@ export interface RingLogApi {
   // 우체통
   pendingLinks(): Promise<PendingLink[]>;
   resolveLink(linkId: number, goalId: number | null): Promise<void>; // null = 목표 밖 업무
-  helpRequests(): Promise<HelpRequest[]>;
-  respondHelp(id: number, accept: boolean): Promise<void>;
-  resolveHelp(id: number): Promise<void>; // "도움받아 해결했어요"
-  helpCandidates(topic: string): Promise<HelpCandidate[]>;
-  sendHelp(toUserId: number, topic: string): Promise<void>;
   weeklyReport(): Promise<WeeklyReport>;
   evidencePdfUrl(quarterId: number): string;
+
+  // 도움: 막힌 일 도우미
+  helpCards(): Promise<HelpCard[]>;
+  createHelpCard(title: string, goalId: number | null): Promise<HelpCardDetail>; // 인사·첫 질문 포함
+  helpCard(id: number): Promise<HelpCardDetail>;
+  sendHelpMessage(id: number, text: string): Promise<HelpCardDetail>;
+  findSolutions(id: number): Promise<HelpCardDetail>; // 동료 해결 경험(익명) 최대 3개
+  chooseSolution(id: number, solutionId: number | null): Promise<HelpCardDetail>; // null = 맞는 게 없음
+  deleteHelpCard(id: number): Promise<void>;
 
   // 회사 목표 현황
   companySummary(): Promise<CompanyGoalSummary[]>;
@@ -125,12 +129,14 @@ export const liveApi: RingLogApi = {
   pendingLinks: () => http<PendingLink[]>("/api/mailbox/pending-links"),
   resolveLink: (linkId, goalId) =>
     http<void>(`/api/goal-links/${linkId}/resolve`, { method: "POST", json: { goalId } }),
-  helpRequests: () => http<HelpRequest[]>("/api/help-requests"),
-  respondHelp: (id, accept) =>
-    http<void>(`/api/help-requests/${id}/respond`, { method: "POST", json: { accept } }),
-  resolveHelp: (id) => http<void>(`/api/help-requests/${id}/resolve`, { method: "POST" }),
-  helpCandidates: (topic) => http<HelpCandidate[]>(`/api/help-candidates?topic=${encodeURIComponent(topic)}`),
-  sendHelp: (toUserId, topic) => http<void>("/api/help-requests", { method: "POST", json: { toUserId, topic } }),
+  helpCards: () => http<HelpCard[]>("/api/help-cards"),
+  createHelpCard: (title, goalId) => http<HelpCardDetail>("/api/help-cards", { method: "POST", json: { title, goalId } }),
+  helpCard: (id) => http<HelpCardDetail>(`/api/help-cards/${id}`),
+  sendHelpMessage: (id, text) => http<HelpCardDetail>(`/api/help-cards/${id}/messages`, { method: "POST", json: { text } }),
+  findSolutions: (id) => http<HelpCardDetail>(`/api/help-cards/${id}/solutions`, { method: "POST" }),
+  chooseSolution: (id, solutionId) =>
+    http<HelpCardDetail>(`/api/help-cards/${id}/choose`, { method: "POST", json: { solutionId } }),
+  deleteHelpCard: (id) => http<void>(`/api/help-cards/${id}`, { method: "DELETE" }),
   weeklyReport: () => http<WeeklyReport>("/api/reports/weekly?week=last"),
   evidencePdfUrl: (quarterId) => `${BASE}/api/reports/evidence.pdf?quarter_id=${quarterId}`,
 

@@ -2,32 +2,25 @@
 
 import clsx from "clsx";
 import { useState } from "react";
-import { HelpBox } from "@/components/mailbox/HelpBox";
 import { PendingLinks } from "@/components/mailbox/PendingLinks";
 import { WeeklyReportCard } from "@/components/mailbox/WeeklyReportCard";
 import { TopBar } from "@/components/ui/TopBar";
-import { useHelpRequests, usePendingLinks } from "@/lib/hooks/queries";
+import { usePendingLinks } from "@/lib/hooks/queries";
 
 const TABS = [
   { id: "confirm", label: "확인 필요" },
-  { id: "help", label: "도움" },
   { id: "news", label: "소식" },
 ] as const;
 
 export default function MailboxPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("confirm");
   const pending = usePendingLinks();
-  const help = useHelpRequests();
-  const counts = {
-    confirm: pending.data?.length ?? 0,
-    help: help.data?.filter((h) => h.direction === "received" && h.status === "pending").length ?? 0,
-    news: 0,
-  };
+  const counts = { confirm: pending.data?.length ?? 0, news: 0 };
 
   return (
     <main>
       <TopBar title="우체통" />
-      <div role="tablist" aria-label="우체통 종류" className="mx-5 lg:mx-0 lg:max-w-xl mb-4 grid grid-cols-3 gap-1 rounded-full bg-paper/80 p-1 border-2 border-line">
+      <div role="tablist" aria-label="우체통 종류" className="mx-5 lg:mx-0 lg:max-w-xl mb-4 grid grid-cols-2 gap-1 rounded-full bg-paper/80 p-1 border-2 border-line">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -44,7 +37,6 @@ export default function MailboxPage() {
       </div>
       <div role="tabpanel" className="px-5 lg:px-0 lg:max-w-2xl">
         {tab === "confirm" && <PendingLinks />}
-        {tab === "help" && <HelpBox />}
         {tab === "news" && <WeeklyReportCard />}
       </div>
     </main>

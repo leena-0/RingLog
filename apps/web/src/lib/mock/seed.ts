@@ -33,21 +33,42 @@ export interface MockLink {
   candidates?: { goalId: number; confidence: number }[];
 }
 
-export interface MockHelp {
+/** 업무일지 '어려웠던 점 · 해결'의 [문제]·[해결] 한 쌍 = 해결 경험 */
+export interface MockResolution {
   id: number;
-  fromUserId: number;
-  toUserId: number;
-  topic: string;
-  status: "pending" | "accepted" | "declined" | "resolved";
+  userId: number;
+  date: ISODate;
+  problem: string;
+  solution: string;
+  shared: boolean; // false = (비공개)
+}
+
+/** 막힌 일 카드. 백엔드 help_cards와 같은 모양 */
+export interface MockHelpCard {
+  id: number;
+  userId: number;
+  title: string;
+  goalId: number | null;
+  status: import("../api/types").HelpCardStatus;
+  answers: Record<string, string>;
+  asked: Record<string, number>;
+  lastAsked: string[]; // 방금 물어본 항목
+  messages: import("../api/types").HelpMessage[];
+  solutions: (import("../api/types").HelpSolution & { resolutionId: number })[];
+  steps: import("../api/types").HelpStep[];
+  report: import("../api/types").HelpReport | null;
   createdAt: ISODate;
+  updatedAt: ISODate;
 }
 
 export interface MockFlower {
   id: number;
-  ownerId: number; // 꽃이 피는 정원 = 도움받은 사람
-  name: string; // 도와준 사람 이름
+  ownerId: number; // 꽃이 피는 정원 = 해결 경험을 남긴 사람
+  cardId: number | null;
   date: ISODate;
-  topic?: string; // 어떤 도움이었는지
+  topic: string; // 도움이 된 막힌 일
+  problem: string;
+  solution: string;
 }
 
 export interface MockStore {
@@ -58,12 +79,26 @@ export interface MockStore {
   companyGoals: CompanyGoal[];
   goals: MockGoal[];
   links: MockLink[];
-  help: MockHelp[];
+  resolutions: MockResolution[];
+  helpCards: MockHelpCard[];
   flowers: MockFlower[];
   postedScenarios: Record<string, number>; // scenarioId → journalId
   journals: import("../api/types").JournalResult[];
   nextId: number;
 }
+
+/** 해결 경험. 백엔드 시드(app/seed.py SOLVED)와 같은 문장 (+ mock 전용 디자인 토큰 1개) */
+export const RESOLUTIONS: MockResolution[] = [
+  { id: 801, userId: 1, date: "2026-11-03", problem: "신규 입사자마다 막히는 부분이 달라 목차 정하기 어려움", solution: "입사 3개월 이내 5명을 인터뷰해서 공통으로 막힌 순서대로 목차를 다시 배치", shared: true },
+  { id: 802, userId: 1, date: "2026-10-13", problem: "색상 토큰 이름이 디자이너마다 달라 헷갈림", solution: "용도-단계 규칙(primary-500처럼)으로 이름을 통일하고 예시표를 위키에 올림", shared: true },
+  { id: 803, userId: 2, date: "2026-11-10", problem: "PG사 테스트 서버 응답이 느려 결제 승인 타임아웃 발생", solution: "커넥션 타임아웃을 3초에서 10초로 늘리고, 실패하면 간격을 두고 2번 재시도 → 승인 실패 0건", shared: true },
+  { id: 804, userId: 2, date: "2026-11-18", problem: "환불 API가 두 번 호출돼 중복 환불 발생", solution: "환불 요청마다 멱등성 키를 붙이고, 같은 키로 다시 오면 첫 응답을 그대로 돌려주도록 수정", shared: true },
+  { id: 805, userId: 2, date: "2026-11-24", problem: "PG사마다 에러 코드가 달라 실패 원인 파악이 어려움", solution: "PG사별 에러 코드를 공통 코드표로 매핑하고, 로그에 원본 코드도 같이 남김", shared: true },
+  { id: 806, userId: 2, date: "2026-12-01", problem: "스테이징과 운영의 결제 설정이 달라 배포 후 오류", solution: "환경별 결제 설정을 체크리스트로 만들고 배포 전에 설정 차이를 비교하는 단계를 추가", shared: true },
+  { id: 807, userId: 2, date: "2026-12-02", problem: "결제 장애 회고 일정이 계속 밀림", solution: "팀장님께 회고를 주간 회의 고정 안건으로 요청", shared: false },
+  { id: 808, userId: 3, date: "2026-11-05", problem: "문의 카테고리 기준이 사람마다 달라 라벨이 일치하지 않음", solution: "헷갈리는 문의 예시 30개로 기준표를 만들고 2명이 교차 라벨링해 다른 것만 다시 논의 → 일치율 92%", shared: true },
+  { id: 809, userId: 3, date: "2026-11-19", problem: "라벨링 데이터가 적어 분류 정확도가 낮음", solution: "최근 3개월 문의를 더 모으고 비슷한 카테고리를 합쳐 12개를 7개로 줄임", shared: true },
+];
 
 // 이나영은 프로필이 없어 처음 로그인하면 온보딩(캐릭터·땅 고르기)부터 시작한다
 export const USERS: User[] = [
@@ -168,15 +203,13 @@ export function createSeed(): MockStore {
     companyGoals: COMPANY_GOALS,
     goals: GOALS,
     links,
-    help: [
-      { id: 1, fromUserId: 3, toUserId: 1, topic: "디자인 토큰 이름 규칙", status: "pending", createdAt: "2026-12-04" },
-      { id: 2, fromUserId: 1, toUserId: 2, topic: "PG사 테스트 서버 응답 지연", status: "accepted", createdAt: "2026-12-01" },
-    ],
+    resolutions: RESOLUTIONS,
+    helpCards: [],
     flowers: [
-      { id: 1, ownerId: 1, name: "박서연", date: "2026-10-22", topic: "온보딩 화면 접근성 검토" },
-      { id: 2, ownerId: 1, name: "이예린", date: "2026-11-12", topic: "결제 실패 로그 같이 분석" },
-      { id: 3, ownerId: 1, name: "박서연", date: "2026-11-27", topic: "디자인 시스템 컬러 토큰 정리" },
-      { id: 4, ownerId: 2, name: "이나영", date: "2026-09-10", topic: "PG사 연동 테스트 환경 세팅" },
+      // 이나영이 남긴 해결 경험이 다른 동료에게 도움이 됐던 꽃
+      { id: 901, ownerId: 1, cardId: null, date: "2026-10-22", topic: "신규 입사자 교육 자료 목차", problem: RESOLUTIONS[0].problem, solution: RESOLUTIONS[0].solution },
+      { id: 902, ownerId: 1, cardId: null, date: "2026-11-27", topic: "디자인 토큰 이름 정하기", problem: RESOLUTIONS[1].problem, solution: RESOLUTIONS[1].solution },
+      { id: 903, ownerId: 2, cardId: null, date: "2026-11-12", topic: "결제 실패 원인 찾기", problem: RESOLUTIONS[4].problem, solution: RESOLUTIONS[4].solution },
     ],
     postedScenarios: {},
     journals: [],

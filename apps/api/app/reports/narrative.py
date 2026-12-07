@@ -11,12 +11,15 @@
 - 출력 구조: 성과·임팩트는 "무엇을 했다" 한 문장과 근거 ID만 받는다. KPI↔목표 관계는 LLM이
   단계(준비/실행/적용/활동 없음)와 그 단계의 작업 한 문장만 고르고, 인과(가설)는 사용자가 등록한
   가설을 서버가 붙인다. 리뷰 초안은 강점·기여·보완 문단으로 받는다.
+- 2차 검증: 규칙 검증을 통과한 성과·임팩트·관계 작업·리뷰 문장을 LLM에 한 번 더 보내, 함께 준
+  근거만으로 뒷받침되는지 판정받는다. 뒷받침되지 않는다고 답한 문장만 뺀다. 2차 검증 호출이
+  실패하면 규칙 검증만 거친 문장을 쓰고, 리포트에 그 사실을 적는다.
 - LLM 호출이 실패하거나 결과가 모두 검증에서 빠져도 리포트는 숫자와 근거만으로 만든다.
 """
 
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.core.config import settings
@@ -69,6 +72,10 @@ class Narrative:
     agenda: list[Claim] = field(default_factory=list)
     review: list[Claim] = field(default_factory=list)  # 성과 리뷰 초안 (평가)
     dropped: list[dict[str, Any]] = field(default_factory=list)  # 검증에서 버린 것
+    # 2차 검증: None = 검증할 문장 없음, True = 검증함, False = 검증 호출 실패
+    verified: bool | None = None
+    # 관계 문장에서 LLM이 쓴 작업 부분. (goal_id, 순서) → (작업을 뺀 문장, 작업 문장)
+    relation_work: dict[tuple[int, int], tuple[str, str]] = field(default_factory=dict, repr=False)
 
 
 # ---------- 문장 검증 ----------
@@ -428,6 +435,8 @@ class _Validator:
         own = [e.quote for _, evs in g.done_by_date for e in evs]
         work = self.sentence(section, row.get("work"), own + _goal_sources(self.facts, gid))
         line = f"{prefix}가설: {hypothesis}. {when}는 {stage} 단계입니다."
+        if work:
+            self.n.relation_work[(gid, len(texts))] = (line, work)
         texts.append(f"{line} {work}" if work else line)
 
 
@@ -507,6 +516,141 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
+# ---------- 2차 검증 ----------
+
+VERIFY_SYSTEM = """\
+너는 리포트 문장 검수자다. 각 문장이 그 문장과 함께 주어진 [근거]만으로 뒷받침되는지 판정한다.
+- 근거의 작업을 요약하거나 바꿔 말한 문장은 supported=true.
+- 기대, 가설, 계획, 다음에 할 일로 쓴 문장은 true.
+- 근거에 없는 작업, 효과(향상, 만족, 감소, 해결 등), 평가(훌륭함, 성공적 등)를 단정하면 false.
+- 판단이 어려우면 false.
+모든 문장 id에 하나씩 답한다."""
+
+
+VERIFY_REASON = "2차 검증: 근거로 확인되지 않음"
+
+
+@dataclass(frozen=True)
+class _Unit:
+    section: str
+    sentence: str
+    sources: tuple[str, ...]
+
+
+def _sentences(text: str) -> list[str]:
+    return [s.strip() for s in _SENTENCE.split(text) if s.strip()]
+
+
+def _overview(facts: ReportFacts) -> list[str]:
+    """리뷰 보완 문단이 기댈 수 있는 사실: 목표 활동 여부, 완료 기준 상태, KPI 방향."""
+    lines = []
+    for g in facts.goals:
+        lines.append(f"목표 {g.title}: 이번 기간 {'활동 있음' if g.period_days else '활동 없음'}")
+        lines += [f"완료 기준 {c.title}: {c.status.value}" for c in g.criteria]
+        lines += [f"KPI {k.name}: 기간 중 {_TREND_WORD[k.trend]}" for k in g.kpis]
+    return lines
+
+
+class _Checker:
+    def __init__(self) -> None:
+        self.units: list[_Unit] = []
+
+    def add(self, section: str, sentences: list[str], sources: list[str]) -> list[int]:
+        start = len(self.units)
+        self.units += [_Unit(section, s, tuple(sources)) for s in sentences]
+        return list(range(start, len(self.units)))
+
+    def claims(self, section: str, claims: list[Claim], extra: list[str]) -> list[list[int]]:
+        return [
+            self.add(section, _sentences(c.text), [e.quote for e in c.evidence] + extra)
+            for c in claims
+        ]
+
+    def prompt(self) -> str:
+        lines = ["[판정할 문장]"]
+        for i, u in enumerate(self.units, 1):
+            lines.append(f"- id={i} | 문장: {u.sentence}")
+            lines.append("  근거:")
+            lines += [f"  · {src}" for src in u.sources if src] or ["  · (없음)"]
+        return "\n".join(lines)
+
+    def schema(self) -> dict[str, Any]:
+        verdict = _object(id={"type": "integer"}, supported={"type": "boolean"})
+        return _object(verdicts=_array(verdict, len(self.units)))
+
+    def rejected(self, out: Any) -> set[int]:
+        """명시적으로 supported=false라고 답한 문장 번호(0부터). 답이 없는 문장은 남긴다."""
+        bad = set()
+        for row in _rows(out if isinstance(out, dict) else {}, "verdicts"):
+            i = row.get("id")
+            if row.get("supported") is False and isinstance(i, int) and 1 <= i <= len(self.units):
+                bad.add(i - 1)
+        return bad
+
+
+def _keep(claims: list[Claim], ids: list[list[int]], chk: _Checker, bad: set[int]) -> list[Claim]:
+    out = []
+    for c, unit_ids in zip(claims, ids, strict=True):
+        kept = [chk.units[i].sentence for i in unit_ids if i not in bad]
+        if kept:
+            out.append(replace(c, text=" ".join(kept)))
+    return out
+
+
+def verify_narrative(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
+    """규칙 검증을 통과한 문장을 LLM에 다시 판정받아, 근거로 뒷받침되지 않는 문장을 뺀다.
+
+    우선순위·1on1 아젠다는 제안이라 판정하지 않는다.
+    """
+    chk = _Checker()
+    overview = _overview(facts)
+    highlight_ids = chk.claims("highlights", n.highlights, [])
+    impact_ids = {gid: chk.claims("goal_impacts", cs, []) for gid, cs in n.impacts.items()}
+    review_ids = chk.claims("review", n.review, overview)
+    goals = {g.goal_id: g for g in facts.goals}
+    work_ids = {
+        key: chk.add(
+            "goal_relations",
+            [work],
+            [e.quote for _, evs in goals[key[0]].done_by_date for e in evs],
+        )[0]
+        for key, (_, work) in n.relation_work.items()
+    }
+    if not chk.units:
+        return
+    with langfuse().start_as_current_observation(
+        name="report-verify", as_type="chain", input={"sentences": len(chk.units)}
+    ) as span:
+        try:
+            bad = chk.rejected(llm.complete_json(VERIFY_SYSTEM, chk.prompt(), chk.schema()))
+        except Exception as e:  # 2차 검증이 실패해도 규칙 검증을 거친 문장은 쓴다.
+            logger.warning("리포트 2차 검증 실패 user=%s: %s", facts.user_id, e)
+            span.update(level="ERROR", status_message=str(e))
+            n.verified = False
+            return
+        n.verified = True
+        for i in sorted(bad):
+            u = chk.units[i]
+            n.dropped.append(
+                {
+                    "section": u.section,
+                    "reason": "2차 검증: 근거로 확인되지 않음",
+                    "value": u.sentence,
+                }
+            )
+        span.update(output={"rejected": [chk.units[i].sentence for i in sorted(bad)]})
+    if not bad:
+        return
+    n.highlights = _keep(n.highlights, highlight_ids, chk, bad)
+    n.impacts = {
+        gid: kept for gid, cs in n.impacts.items() if (kept := _keep(cs, impact_ids[gid], chk, bad))
+    }
+    n.review = _keep(n.review, review_ids, chk, bad)
+    for (gid, idx), unit in work_ids.items():
+        if unit in bad:
+            n.relations[gid][idx] = n.relation_work[(gid, idx)][0]
+
+
 # ---------- 호출 ----------
 
 
@@ -539,7 +683,8 @@ def write_narrative(facts: ReportFacts, llm: LLM | None) -> Narrative:
             logger.warning("리포트 문장 생성 실패 user=%s: %s", facts.user_id, e)
             span.update(level="ERROR", status_message=str(e))
             return Narrative(error=str(e) or type(e).__name__)
-        span.update(metadata={"dropped": narrative.dropped})
+        verify_narrative(facts, narrative, llm)
+        span.update(metadata={"dropped": narrative.dropped, "verified": narrative.verified})
         if narrative.dropped:
             span.update(level="WARNING", status_message=f"검증에서 {len(narrative.dropped)}건 버림")
         return narrative

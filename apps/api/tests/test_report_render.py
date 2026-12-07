@@ -76,6 +76,12 @@ def text_of(html: str) -> str:
 
 
 class TestWeeklyHtml:
+    def test_unverified_notice(self, weekly: ReportFacts) -> None:
+        text = text_of(render_html(weekly, Narrative(llm_ok=True, verified=False)))
+        assert "2차 검증을 하지 못해" in text
+        text = text_of(render_html(weekly, Narrative(llm_ok=True, verified=True)))
+        assert "2차 검증을 하지 못해" not in text
+
     def test_disabled_llm_notice(self, weekly: ReportFacts) -> None:
         text = text_of(render_html(weekly, Narrative(error="LLM을 쓰지 않음")))
         assert "AI 요약을 사용하지 않고" in text

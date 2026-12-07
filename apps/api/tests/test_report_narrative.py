@@ -14,6 +14,7 @@ from app.reports.narrative import (
     drop_effects,
     validate_evaluation,
     validate_weekly,
+    verify_narrative,
     write_narrative,
 )
 from app.reports.periods import quarter_period, week_of
@@ -31,6 +32,21 @@ class FakeLLM:
         if self.error:
             raise self.error
         return self.out
+
+
+class SeqLLM:
+    """호출마다 차례로 답한다. 예외면 던진다."""
+
+    def __init__(self, *outs: Any) -> None:
+        self.outs = list(outs)
+        self.calls: list[tuple[str, str, dict]] = []
+
+    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> Any:
+        self.calls.append((system, user, schema))
+        out = self.outs.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        return out
 
 
 @pytest.fixture
@@ -393,3 +409,96 @@ class TestWrite:
         facts.goals.clear()
         llm = FakeLLM(out={})
         assert not write_narrative(facts, llm).llm_ok and llm.calls == []
+
+
+class TestVerify:
+    def weekly_out(self, w: dict) -> dict:
+        guide_item, payment_item = ids(w, "mon")
+        return {
+            "highlights": [
+                {"did": "가이드 1장 초안을 썼습니다.", "item_ids": [guide_item]},
+                {"did": "결제 모듈 전체를 다시 설계했습니다.", "item_ids": [payment_item]},
+            ],
+            "goal_relations": [
+                {"goal_id": w["payment"].id, "kpi_id": w["fail"].id, "stage": "실행",
+                 "work": "재시도 로직을 고쳤습니다."},
+            ],
+            "priorities": [],
+            "agenda": [],
+        }  # fmt: skip
+
+    def test_rejected_sentences_are_removed(self, facts: ReportFacts, w: dict) -> None:
+        # 판정할 문장: 1 가이드, 2 재설계, 3 관계 작업
+        llm = SeqLLM(
+            self.weekly_out(w),
+            {"verdicts": [{"id": 1, "supported": True}, {"id": 2, "supported": False},
+                          {"id": 3, "supported": False}]},
+        )  # fmt: skip
+        n = write_narrative(facts, llm)
+        assert n.verified is True
+        assert [c.text for c in n.highlights] == ["가이드 1장 초안을 썼습니다."]
+        # 관계 문장은 작업 부분만 빠지고 등록 가설 문장은 남는다
+        assert n.relations[w["payment"].id] == [
+            "결제 실패율 — 가설: 재시도 개선 → 실패율 감소. 이번 주는 실행 단계입니다."
+        ]
+        assert {"section": "highlights", "reason": "2차 검증: 근거로 확인되지 않음",
+                "value": "결제 모듈 전체를 다시 설계했습니다."} in n.dropped  # fmt: skip
+
+    def test_verifier_sees_evidence_and_has_bounded_schema(
+        self, facts: ReportFacts, w: dict
+    ) -> None:
+        llm = SeqLLM(self.weekly_out(w), {"verdicts": []})
+        write_narrative(facts, llm)
+        system, prompt, schema = llm.calls[1]
+        assert "검수자" in system
+        assert "id=2 | 문장: 결제 모듈 전체를 다시 설계했습니다." in prompt
+        assert "· 재시도 로직 수정" in prompt  # 그 문장이 고른 근거 원문
+        assert schema["properties"]["verdicts"]["maxItems"] == 3
+
+    def test_missing_or_bad_verdicts_keep_sentences(self, facts: ReportFacts, w: dict) -> None:
+        llm = SeqLLM(
+            self.weekly_out(w),
+            {"verdicts": [{"id": 99, "supported": False}, {"id": "2", "supported": False},
+                          {"id": 1}]},
+        )  # fmt: skip
+        n = write_narrative(facts, llm)
+        assert len(n.highlights) == 2 and n.verified is True
+
+    def test_verifier_failure_keeps_rule_checked_text(self, facts: ReportFacts, w: dict) -> None:
+        n = write_narrative(facts, SeqLLM(self.weekly_out(w), LLMError("시간 초과")))
+        assert (n.llm_ok, n.verified, len(n.highlights)) == (True, False, 2)
+
+    def test_nothing_to_verify_skips_call(self, facts: ReportFacts) -> None:
+        llm = SeqLLM({"highlights": [], "goal_relations": [], "priorities": [], "agenda": []})
+        n = write_narrative(facts, llm)
+        assert len(llm.calls) == 1 and n.verified is None
+
+    def test_evaluation_sections(self, session: Session, w: dict) -> None:
+        facts = collect(session, w["me"].id, quarter_period(w["q4"]))
+        guide_item = ids(w, "mon")[0]
+        n = validate_evaluation(
+            facts,
+            {
+                "goal_impacts": [
+                    {"goal_id": w["guide"].id, "actions": [
+                        {"did": "가이드 초안을 썼습니다.", "item_ids": [guide_item]},
+                        {"did": "온보딩 세션을 운영했습니다.", "item_ids": [guide_item]},
+                    ]}
+                ],
+                "review": [
+                    {"aspect": "강점", "text": "문서화를 꾸준히 했습니다. 리더십이 뛰어납니다.",
+                     "item_ids": [guide_item]},
+                    {"aspect": "보완", "text": "디자인 시스템 목표를 시작해야 합니다.",
+                     "item_ids": []},
+                ],
+            },
+        )  # fmt: skip
+        # 판정할 문장: 1 초안, 2 세션, 3 문서화, 4 리더십, 5 보완
+        llm = SeqLLM({"verdicts": [{"id": 2, "supported": False}, {"id": 4, "supported": False}]})
+        verify_narrative(facts, n, llm)
+        assert [c.text for c in n.impacts[w["guide"].id]] == ["가이드 초안을 썼습니다."]
+        assert [c.text for c in n.review] == [
+            "문서화를 꾸준히 했습니다.",
+            "디자인 시스템 목표를 시작해야 합니다.",
+        ]
+        assert "목표 디자인 시스템: 이번 기간 활동 없음" in llm.calls[0][1]  # 보완 문단의 근거

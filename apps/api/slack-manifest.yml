@@ -13,6 +13,7 @@ oauth_config:
   # 배포 주소로 바꾼다.
   # - Sign in with Slack 콜백: <API_BASE_URL>/auth/slack/callback
   # - 봇 설치 콜백: <API_BASE_URL>/slack/oauth/callback (워크스페이스마다 /slack/install로 설치)
+  # - 이벤트: 아래 settings.event_subscriptions.request_url = <API_BASE_URL>/slack/events
   # 다른 워크스페이스에도 설치하려면 앱 설정 > Manage Distribution에서 배포를 켠다.
   redirect_urls:
     - https://api.example.com/auth/slack/callback
@@ -34,10 +35,12 @@ oauth_config:
       - files:write        # 리포트 PDF 첨부
 settings:
   event_subscriptions:
+    # 이벤트를 HTTP로 받는다. 서명은 SLACK_SIGNING_SECRET으로 확인한다. (app/routers/slack_events.py)
+    request_url: https://api.example.com/slack/events
     bot_events:
       - app_home_opened
       - message.channels
       - message.groups
-  socket_mode_enabled: true
+  socket_mode_enabled: false
   org_deploy_enabled: false
   token_rotation_enabled: false

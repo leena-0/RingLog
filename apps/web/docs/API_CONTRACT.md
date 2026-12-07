@@ -14,6 +14,7 @@
 워크스페이스마다 RingLog 봇을 설치합니다. 봇을 설치한 워크스페이스(또는 `.env`의 `SLACK_TEAM_ID`)의 사람만 가입할 수 있습니다.
 처음 설치한 사람이 그 회사의 `admin`이 되어 업무일지 채널을 정합니다. 봇 하나가 설치된 모든 워크스페이스의 일지를 받고,
 리포트 DM도 받는 사람 회사의 봇으로 보냅니다.
+Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Event Subscriptions Request URL). API 서버가 곧 봇이라 따로 띄울 프로세스는 없습니다.
 
 로그인한 뒤 화면 순서: `signed_up`이 false면 `/signup`(부서·직무·동의) → `profile`이 null이면 `/onboarding` → 마을.
 가입을 마치기 전에는 `/api/me`, `PUT /api/me/signup`, `GET /departments`만 쓸 수 있고 나머지 API는 `403`입니다.
@@ -23,6 +24,7 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/auth/slack/login?team=T...` | Sign in with Slack 시작 → Slack → `/auth/slack/callback` → 세션 쿠키 발급 후 웹 `/`로 리다이렉트. `team`이 없으면 `SLACK_TEAM_ID` 워크스페이스로 안내. 실패하면 웹 `/login?error=<code>` (`slack_cancelled`, `state_mismatch`, `slack_failed`, `slack_not_configured`, `other_workspace`(봇이 설치되지 않은 워크스페이스), `not_allowed`, `inactive`) |
+| POST | `/slack/events` | Slack 이벤트 수신 (Slack만 부름). `SLACK_SIGNING_SECRET`으로 서명 확인, 틀리면 401, 키가 없으면 503. 먼저 200을 주고 일지 저장·분류는 뒤에서 |
 | GET | `/slack/install` | 워크스페이스에 봇 설치 시작 → Slack → `/slack/oauth/callback` → 웹 `/login?installed=1&team=T...`. 실패하면 웹 `/login?error=<code>` (`install_cancelled`, `state_mismatch`, `install_failed`, `enterprise_install`, `slack_not_configured`) |
 | POST | `/auth/login` | body: `email, password`. `Me` + 세션 쿠키. 틀리면 401, 15분에 5번 넘게 틀리면 429. Slack으로 가입한 뒤 비밀번호를 정한 사람만 |
 | POST | `/auth/password/forgot` | body: `email`. 202. 비밀번호를 정해 둔 계정이면 재설정 메일 발송 (아니어도 같은 응답) |
@@ -134,5 +136,6 @@
 
 - 레몬베이스 연동 방식: 레몬베이스가 외부 API를 열어주는지 확인 필요. 안 되면 회사 목표를 CSV로 가져오거나 관리자가 직접 입력(`source: "manual"`)
 - 세션 쿠키 이름·만료, 휴대폰에서 다른 포트로 접속할 때 `SameSite=Lax` 동작 확인
-- 여러 워크스페이스 배포: Slack 앱 설정 > Manage Distribution을 켜야 다른 워크스페이스에 설치됩니다. Socket Mode 앱은 Slack Marketplace에 올릴 수 없으니, 공개 배포가 필요하면 HTTP 이벤트(Request URL)로 바꿔야 합니다
+- 여러 워크스페이스 배포: Slack 앱 설정 > Manage Distribution을 켜야 다른 워크스페이스에 설치됩니다. Slack Marketplace 공개 등록은 Slack 심사가 따로 필요합니다
+- 로컬 개발: Slack이 localhost에 닿지 않아 이벤트를 받으려면 터널(cloudflared, ngrok)로 API를 열고 그 주소를 Request URL에 넣습니다
 - 분기·회사 목표·KPI 입력 화면(관리자)은 아직 없습니다. 새 회사는 분기가 없어 마을이 `404 분기 정보가 없어요`입니다

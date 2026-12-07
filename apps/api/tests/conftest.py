@@ -5,7 +5,7 @@ import os
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 os.environ["SLACK_BOT_TOKEN"] = ""
-os.environ["SLACK_APP_TOKEN"] = ""
+os.environ["SLACK_SIGNING_SECRET"] = ""
 os.environ["SLACK_CLIENT_ID"] = ""
 os.environ["SLACK_CLIENT_SECRET"] = ""
 os.environ["SLACK_TEAM_ID"] = ""

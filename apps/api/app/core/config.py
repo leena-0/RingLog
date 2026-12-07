@@ -55,9 +55,10 @@ class Settings(BaseSettings):
     smtp_from: str = "RingLog <no-reply@ringlog.local>"
     smtp_starttls: bool = True
 
-    # Slack (Socket Mode)
-    slack_bot_token: SecretStr = SecretStr("")  # xoxb-...
-    slack_app_token: SecretStr = SecretStr("")  # xapp-...
+    # Slack 봇. 이벤트는 HTTP로 받는다: Slack → POST <API_BASE_URL>/slack/events
+    slack_bot_token: SecretStr = SecretStr("")  # xoxb-... (기본 워크스페이스, 설치 안 했을 때)
+    # 이벤트 요청이 Slack에서 왔는지 확인한다. Slack 앱 설정 > Basic Information > Signing Secret
+    slack_signing_secret: SecretStr = SecretStr("")
     slack_journal_channel_id: str = ""  # 업무일지 채널 ID (C...)
     # 로컬 시연용: Slack 이메일이 없을 때 이름이 같은 시드 사용자에 일지를 잇는다.
     # 동명이인의 일지가 섞일 수 있어 운영에서는 끈다.

@@ -1,6 +1,8 @@
-"""Slack Socket Mode 봇. 업무일지 채널 메시지를 받아 journals에 저장한다.
+"""Slack 봇. 업무일지 채널 메시지를 받아 journals에 저장한다.
 
-uv run python -m app.slack            # 실시간 수집
+이벤트는 HTTP로 받는다: Slack → POST <API_BASE_URL>/slack/events (app/routers/slack_events.py)
+API 서버가 곧 봇이라 따로 띄울 프로세스가 없다.
+
 uv run python -m app.slack backfill   # 채널 과거 메시지 가져오기 (분류는 app.services.linker로)
 
 봇 하나가 설치된 모든 워크스페이스의 이벤트를 받는다. 이벤트의 team_id로 그 워크스페이스
@@ -133,23 +135,40 @@ def _team(context: dict[str, Any], body: dict[str, Any]) -> str | None:
     return context.get("team_id") or body.get("team_id")
 
 
-def create_app() -> App:
-    app = App(authorize=authorize_from_db())
-    link = make_linker(OllamaLLM(), OllamaEmbedder())
+def create_app(
+    signing_secret: str,
+    *,
+    session_factory: Callable[[], Session] = SessionLocal,
+    authorize: Callable[..., AuthorizeResult | None] | None = None,
+    link: Linker | None = None,
+    process_before_response: bool = False,
+) -> App:
+    """HTTP 이벤트용 Bolt 앱. 요청 서명은 signing_secret으로 확인한다.
 
-    # Bolt는 이벤트를 먼저 ack하고 리스너를 실행하므로 LLM 호출이 길어도 재전송되지 않는다.
+    process_before_response=False: Slack에 먼저 200(ack)을 주고 리스너는 Bolt의 스레드에서
+    돌린다. LLM 분류가 3초를 넘어도 Slack이 재전송하지 않는다. (테스트에서만 True)
+    """
+    app = App(
+        signing_secret=signing_secret,
+        authorize=authorize or authorize_from_db(session_factory),
+        process_before_response=process_before_response,
+    )
+    link = link if link is not None else make_linker(OllamaLLM(), OllamaEmbedder())
+
     @app.event("message")
     def on_message(event: dict[str, Any], client: WebClient, context, body) -> None:
-        handle_event(event, client, link=link, team_id=_team(context, body))
+        handle_event(event, client, session_factory, link=link, team_id=_team(context, body))
 
     @app.event("app_home_opened")
     def on_home_opened(event: dict[str, Any], client: WebClient, context, body) -> None:
         if event.get("tab") != "home" or not event.get("user"):
             return
-        with SessionLocal() as session:
+        with session_factory() as session:
             company_id, _ = workspaces.journal_target(session, _team(context, body))
             session.commit()
-        publish_home(event["user"], client, profile_fetcher(client), company_id=company_id)
+        publish_home(
+            event["user"], client, profile_fetcher(client), session_factory, company_id=company_id
+        )
 
     return app
 

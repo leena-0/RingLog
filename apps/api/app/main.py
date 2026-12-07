@@ -12,6 +12,7 @@ from app.routers import (
     mailbox,
     me,
     reports,
+    slack_events,
     village,
     workspaces,
 )
@@ -37,3 +38,4 @@ app.include_router(village.router)
 app.include_router(mailbox.router)
 app.include_router(reports.router)
 app.include_router(workspaces.router)
+app.include_router(slack_events.router)

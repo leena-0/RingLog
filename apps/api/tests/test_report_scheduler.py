@@ -77,13 +77,13 @@ class TestDuePeriods:
         ],
     )
     def test_weekly(self, session: Session, w: dict, now: datetime, week_start: date) -> None:
-        weeks = [p for p in scheduler.due_periods(session, now) if p.kind == PeriodKind.WEEK]
+        weeks = [p for p in scheduler.due_periods(session, now, None) if p.kind == PeriodKind.WEEK]
         assert [(p.start, (p.end - p.start).days) for p in weeks] == [(week_start, 6)]
 
     def evaluation(self, session: Session, now: datetime) -> list[tuple[str, date, date]]:
         return [
             (p.kind.value, p.start, p.end)
-            for p in scheduler.due_periods(session, now)
+            for p in scheduler.due_periods(session, now, None)
             if p.kind != PeriodKind.WEEK
         ]
 
@@ -122,8 +122,8 @@ class TestDuePeriods:
 
 class TestGenerate:
     def test_users(self, session: Session, w: dict) -> None:
-        week = scheduler.due_periods(session, MONDAY_9)[0]
-        assert scheduler.users_for(session, week) == [w["me"].id, w["mate"].id]
+        week = scheduler.due_periods(session, MONDAY_9, None)[0]
+        assert scheduler.users_for(session, week, None) == [w["me"].id, w["mate"].id]
 
     def test_creates_once(self, session: Session, w: dict) -> None:
         first = run(session)

@@ -22,6 +22,7 @@ from app.core.auth import CurrentUser
 from app.core.config import settings
 from app.core.db import get_db
 from app.models import (
+    Company,
     Flower,
     GoalLink,
     HelpCard,
@@ -33,12 +34,14 @@ from app.models import (
     MailboxItem,
     Quarter,
     ReportKind,
+    User,
 )
 from app.reports.facts import ReportFacts, collect
 from app.reports.narrative import report_llm
 from app.reports.periods import Period, local_now, parse_evaluation, quarter_period, week_of
 from app.reports.service import build_report
 from app.services.llm import LLM
+from app.slack import workspaces
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
@@ -63,8 +66,11 @@ def _week(value: str) -> Period:
         raise HTTPException(status_code=422, detail="week는 last 또는 YYYY-MM-DD예요") from e
 
 
-def _slack_base() -> str | None:
-    return settings.slack_workspace_url or None
+def _slack_base(db: Session, user_id: int) -> str | None:
+    """Slack 원문 링크용 주소: 그 사람 회사(워크스페이스) 주소."""
+    user = db.get(User, user_id)
+    company = db.get(Company, user.company_id) if user and user.company_id else None
+    return workspaces.base_url(company) or settings.slack_workspace_url or None
 
 
 def _pdf(content: bytes, filename: str) -> Response:
@@ -78,7 +84,7 @@ def _pdf(content: bytes, filename: str) -> Response:
 def _report_pdf(db: Session, user_id: int, period: Period, llm: LLM | None) -> Response:
     try:
         report = build_report(
-            db, user_id, period, llm=llm, slack_base_url=_slack_base(), now=local_now()
+            db, user_id, period, llm=llm, slack_base_url=_slack_base(db, user_id), now=local_now()
         )
     except OSError as e:  # WeasyPrint가 Pango를 찾지 못함
         raise HTTPException(status_code=503, detail=f"PDF를 만들 수 없어요: {e}") from e
@@ -195,7 +201,7 @@ def _in_week(column, period: Period):
 @router.get("/reports/weekly", response_model=WeeklyReportOut)
 def weekly_report(db: DB, me: CurrentUser, week: Week = "last") -> WeeklyReportOut:
     period = _week(week)
-    facts = collect(db, me.id, period, slack_base_url=_slack_base())
+    facts = collect(db, me.id, period, slack_base_url=_slack_base(db, me.id))
     flowers = db.scalar(
         select(func.count(Flower.id)).where(
             Flower.owner_user_id == me.id, _in_week(Flower.created_at, period)
@@ -261,9 +267,9 @@ def evidence_pdf(
         raise HTTPException(status_code=422, detail="quarter_id와 period 중 하나만 주세요")
     if quarter_id is not None:
         q = db.get(Quarter, quarter_id)
-        p = quarter_period(q) if q else None
+        p = quarter_period(q) if q and q.company_id == me.company_id else None
     else:
-        p = parse_evaluation(db, period or "")
+        p = parse_evaluation(db, me.company_id, period or "")
     if p is None:
         raise HTTPException(status_code=404, detail="기간을 찾을 수 없어요")
     return _report_pdf(db, me.id, p, llm)

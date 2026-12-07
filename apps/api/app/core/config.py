@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # apps/api. 어느 폴더에서 실행해도 .env와 SQLite 파일을 여기서 찾는다.
@@ -8,6 +8,12 @@ API_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+    """환경 설정.
+
+    토큰·비밀번호 같은 비밀 값은 SecretStr이라 출력·로그·오류 메시지에 `**********`로 보인다.
+    값을 쓸 때만 `.get_secret_value()`로 꺼낸다.
+    """
+
     model_config = SettingsConfigDict(env_file=API_DIR / ".env", extra="ignore")
 
     app_name: str = "RingLog API"
@@ -17,16 +23,38 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Seoul"  # 작업일 날짜를 정하는 기준 시간대
 
     # 로그인 세션 쿠키. 운영에서는 꼭 바꾼다.
-    session_secret: str = "dev-only-change-me"
+    session_secret: SecretStr = SecretStr("dev-only-change-me")
     session_cookie: str = "ringlog_session"
     session_days: int = 14
-    # 시연용 로그인: 사용자를 골라 바로 로그인한다. Slack 로그인 전까지만 켠다. (운영에서는 끈다)
+    # 시연용 로그인: 사용자를 골라 바로 로그인한다. 로컬 시연에서만 켠다. (운영에서는 끈다)
     dev_login: bool = False
+    # 테스트·Swagger용: 세션 쿠키 대신 X-User-Id 헤더로 사용자를 정한다.
+    # 운영에서는 절대 켜지 않는다. (아무나 다른 사람으로 로그인할 수 있다)
+    allow_user_id_header: bool = False
+    # 이 이메일로 로그인하면 admin(회사 설정 관리). 쉼표로 구분한다.
+    admin_emails: str = ""
+    # API가 외부에서 보이는 주소. Slack 로그인 콜백 주소를 만든다.
+    api_base_url: str = "http://localhost:8000"
 
-    # Slack (Socket Mode)
-    slack_bot_token: str = ""  # xoxb-...
-    slack_app_token: str = ""  # xapp-...
+    # Sign in with Slack (OpenID Connect). Slack 앱 설정 > Basic Information > App Credentials
+    slack_client_id: str = ""
+    slack_client_secret: SecretStr = SecretStr("")
+    # .env의 봇 토큰·일지 채널을 쓰는 기본 워크스페이스 ID (T...). 10M_Heroes.
+    # 다른 워크스페이스는 /slack/install로 봇을 설치하면 로그인할 수 있다.
+    slack_team_id: str = ""
+    # 설치한 워크스페이스의 봇 토큰을 DB에 암호화해 둘 키 (Fernet 키, 44자).
+    # 비우면 SESSION_SECRET에서 만든다. 운영에서는 따로 정해 두고 바꾸지 않는다.
+    # 만들기: .env.example의 TOKEN_ENCRYPTION_KEY 설명 참고
+    token_encryption_key: SecretStr = SecretStr("")
+
+    # Slack 봇. 이벤트는 HTTP로 받는다: Slack → POST <API_BASE_URL>/slack/events
+    slack_bot_token: SecretStr = SecretStr("")  # xoxb-... (기본 워크스페이스, 설치 안 했을 때)
+    # 이벤트 요청이 Slack에서 왔는지 확인한다. Slack 앱 설정 > Basic Information > Signing Secret
+    slack_signing_secret: SecretStr = SecretStr("")
     slack_journal_channel_id: str = ""  # 업무일지 채널 ID (C...)
+    # 로컬 시연용: Slack 이메일이 없을 때 이름이 같은 시드 사용자에 일지를 잇는다.
+    # 동명이인의 일지가 섞일 수 있어 운영에서는 끈다.
+    slack_link_by_name: bool = False
     # 리포트의 Slack 원문 링크용 (https://<워크스페이스>.slack.com). 비우면 봇 토큰으로 조회한다.
     slack_workspace_url: str = ""
     # 배포된 웹 도시 주소. 비어 있으면 Slack 앱 홈에 웹 링크를 표시하지 않는다.
@@ -56,7 +84,7 @@ class Settings(BaseSettings):
 
     # Langfuse (LLM 호출 추적). 키가 비어 있으면 추적하지 않는다.
     langfuse_public_key: str = ""  # pk-lf-...
-    langfuse_secret_key: str = ""  # sk-lf-...
+    langfuse_secret_key: SecretStr = SecretStr("")  # sk-lf-...
     langfuse_base_url: str = "https://cloud.langfuse.com"
 
     @field_validator("database_url")
@@ -68,6 +96,19 @@ class Settings(BaseSettings):
         if url.startswith(prefix) and path != ":memory:" and not Path(path).is_absolute():
             return f"{prefix}{(API_DIR / path).resolve()}"
         return url
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return _csv(self.admin_emails)
+
+    @property
+    def web_base_url(self) -> str:
+        """로그인 후 돌아갈 웹 주소. 메일 링크도 이 주소로 만든다."""
+        return (self.ringlog_web_url or self.cors_origins[0]).rstrip("/")
+
+
+def _csv(value: str) -> set[str]:
+    return {v.strip().lower() for v in value.split(",") if v.strip()}
 
 
 settings = Settings()

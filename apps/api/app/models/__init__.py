@@ -1,3 +1,4 @@
+from app.models.company import Company
 from app.models.department import Department
 from app.models.enums import (
     CriterionStatus,
@@ -10,6 +11,7 @@ from app.models.enums import (
     LinkSource,
     LinkStatus,
     ReportKind,
+    UserRole,
 )
 from app.models.goal import (
     CompanyGoal,
@@ -29,6 +31,7 @@ from app.models.resolution import Resolution, ResolutionEmbedding
 from app.models.user import User
 
 __all__ = [
+    "Company",
     "CompanyGoal",
     "CriterionStatus",
     "Department",
@@ -60,5 +63,6 @@ __all__ = [
     "Resolution",
     "ResolutionEmbedding",
     "User",
+    "UserRole",
     "check_goal_kpis",
 ]

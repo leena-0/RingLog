@@ -3,6 +3,16 @@ from enum import StrEnum
 from sqlalchemy import Enum
 
 
+class UserRole(StrEnum):
+    """사용자 역할. admin은 회사 설정(부서·분기·회사 목표·KPI)만 관리한다.
+
+    역할과 상관없이 다른 사람의 일지·목표 연결·우체통·리포트는 누구도 볼 수 없다.
+    """
+
+    MEMBER = "member"
+    ADMIN = "admin"  # .env ADMIN_EMAILS에 있는 이메일로 로그인하면 정해진다
+
+
 class GoalStatus(StrEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"

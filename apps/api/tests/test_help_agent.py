@@ -13,7 +13,7 @@ from app.services.help_agent import (
     ChooseError,
 )
 from app.services.llm import LLMError
-from tests.factories import write_solved
+from tests.factories import member, write_solved
 from tests.fakes import FakeEmbedder, ScriptedLLM
 
 TITLE = "PG 결제 타임아웃"
@@ -21,7 +21,7 @@ TITLE = "PG 결제 타임아웃"
 
 @pytest.fixture
 def world(session: Session) -> dict:
-    u = {n: User(name=n) for n in ["나", "이예린", "박서연", "김민수"]}
+    u = {n: member(n) for n in ["나", "이예린", "박서연", "김민수"]}
     session.add_all(u.values())
     session.flush()
     r = {

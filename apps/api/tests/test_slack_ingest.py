@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import settings
 from app.models import ItemType, Journal, JournalItem, User
 from app.slack.bot import handle_event
 from app.slack.ingest import (
@@ -103,7 +104,7 @@ def test_delete(session: Session) -> None:
 class TestHandleEvent:
     @pytest.fixture(autouse=True)
     def _setup(self, engine, monkeypatch) -> None:
-        monkeypatch.setattr("app.slack.bot.settings.slack_journal_channel_id", CH)
+        monkeypatch.setattr("app.core.config.settings.slack_journal_channel_id", CH)
         self.factory = sessionmaker(bind=engine, expire_on_commit=False)
         self.client = FakeClient()
 
@@ -137,14 +138,36 @@ class TestHandleEvent:
         assert self.journals() == []
 
 
-def test_links_seeded_user_by_name(session: Session) -> None:
+def test_name_alone_never_links(session: Session) -> None:
+    """동명이인의 일지가 섞이지 않게, 이메일이 다르거나 없으면 이름으로 잇지 않는다."""
     seeded = User(name="이나영")
     session.add(seeded)
     session.commit()
-    journal = save_message(session, msg(), fetch)
-    assert journal.user_id == seeded.id
-    assert seeded.slack_user_id == "U1" and seeded.email == "nayoung@test.dev"
-    assert session.scalar(select(func.count(User.id))) == 1
+    journal = save_message(session, msg(), fetch)  # Slack 이메일 nayoung@test.dev
+    assert journal.user_id != seeded.id and seeded.slack_user_id is None
+    no_email = lambda _uid: SlackProfile(name="이나영")  # noqa: E731
+    journal = save_message(session, msg(ts="2.0", user="U2"), no_email)
+    assert journal.user_id != seeded.id
+    assert session.scalar(select(func.count(User.id))) == 3
+
+
+def test_demo_links_seeded_user_by_name(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    """로컬 시연(SLACK_LINK_BY_NAME=true)에서만 이름으로 시드 사용자에 잇는다.
+
+    그때도 Slack 이메일이 없을 때만이다.
+    """
+    monkeypatch.setattr(settings, "slack_link_by_name", True)
+    seeded = User(name="이나영")
+    session.add(seeded)
+    session.commit()
+    journal = save_message(session, msg(), lambda _uid: SlackProfile(name="이나영"))
+    assert journal.user_id == seeded.id and seeded.slack_user_id == "U1"
+    # 이메일이 있으면 시연 모드여도 이메일로만 찾는다
+    session.add(User(name="박서연"))
+    session.commit()
+    with_email = lambda _uid: SlackProfile(name="박서연", email="s@x.dev")  # noqa: E731
+    save_message(session, msg(ts="2.0", user="U2"), with_email)
+    assert session.scalar(select(func.count(User.id))) == 3  # 시드 박서연에 잇지 않고 새로 만듦
 
 
 def test_links_by_email_before_name(session: Session) -> None:

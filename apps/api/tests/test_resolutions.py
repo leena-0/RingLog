@@ -3,10 +3,11 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ItemType, Journal, Resolution, User
+from app.models import ItemType, Journal, Resolution
 from app.seed import seed
 from app.services.linker import process_journal
 from app.services.resolutions import mask, parse_pairs
+from tests.factories import member
 from tests.fakes import ScriptedLLM
 
 HR_JOURNAL = """\
@@ -63,7 +64,7 @@ class TestParse:
 
 
 def test_linker_saves_pairs_and_hides_them_from_llm(session: Session) -> None:
-    user = User(name="나")
+    user = member("나")
     session.add(user)
     session.flush()
     journal = Journal(user_id=user.id, raw_text=HR_JOURNAL, work_date=date(2026, 12, 4))

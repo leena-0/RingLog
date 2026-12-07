@@ -74,7 +74,7 @@ export default function DemoPage() {
       <p className="text-[14px] text-ink-soft mt-1 leading-relaxed">
         {API_MODE === "mock"
           ? "시나리오 일지를 Slack에 올린 것처럼 처리해요. 결과를 본 뒤 그 사람의 마을로 가서 건물이 어떻게 바뀌었는지 확인하세요."
-          : "live 모드예요. 아래 원문을 Slack 일지 채널에 그대로 올린 뒤 마을을 새로고침하세요. 놓친 메시지는 백엔드에서 uv run python -m app.slack backfill로 채워요."}
+          : "live 모드예요. 아래 원문을 Slack 일지 채널에 그대로 올린 뒤 마을을 새로고침하세요. API 서버가 Slack 이벤트(POST /slack/events)로 받아요. 놓친 메시지는 백엔드에서 uv run python -m app.slack backfill로 채워요."}
       </p>
 
       <ol className="mt-5 flex flex-col gap-5">

@@ -31,7 +31,7 @@ from app.models import (
     Quarter,
     User,
 )
-from app.services.village import current_quarter, goal_views, my_goals, today
+from app.services.village import company_quarters, current_quarter, goal_views, my_goals, today
 
 router = APIRouter(prefix="/api", tags=["village"])
 
@@ -161,8 +161,9 @@ class GoalIn(BaseModel):
 # ---------- 도우미 ----------
 
 
-def _quarter(db: Session) -> Quarter:
-    q = current_quarter(db)
+def _quarter(db: Session, me: User) -> Quarter:
+    """내 회사의 현재 분기."""
+    q = current_quarter(db, me.company_id)
     if q is None:
         raise HTTPException(status_code=404, detail="분기 정보가 없어요")
     return q
@@ -220,9 +221,11 @@ def _my_goal(db: Session, goal_id: int, me: User) -> Goal:
 @router.get("/village", response_model=VillageOut)
 def village(db: DB, me: CurrentUser) -> VillageOut:
     """현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
-    q = _quarter(db)
+    q = _quarter(db, me)
     past = db.scalars(
-        select(Quarter).where(Quarter.end_date < q.start_date).order_by(Quarter.start_date)
+        company_quarters(me.company_id)
+        .where(Quarter.end_date < q.start_date)
+        .order_by(Quarter.start_date)
     ).all()
     rings = []
     for pq in past:
@@ -249,10 +252,10 @@ def village(db: DB, me: CurrentUser) -> VillageOut:
 def album(quarter_id: int, db: DB, me: CurrentUser) -> AlbumOut:
     """나이테를 누르면 여는 지난 분기 앨범: 그 분기 내 목표와 꽃."""
     q = db.get(Quarter, quarter_id)
-    if q is None:
+    if q is None or q.company_id != me.company_id:  # 다른 회사 분기는 없는 것처럼
         raise HTTPException(status_code=404, detail="없는 분기예요")
     return AlbumOut(
-        quarter=QuarterOut.of(q, current_quarter(db)),
+        quarter=QuarterOut.of(q, current_quarter(db, me.company_id)),
         goals=_goals_out(db, my_goals(db, me.id, q.id)),
         flowers=_flowers(db, me.id, q.start_date, q.end_date),
     )
@@ -309,13 +312,15 @@ def _kpis_for(db: Session, quarter: Quarter, me: User) -> list[Kpi]:
 @router.post("/goals", response_model=GoalOut, status_code=201)
 def create_goal(body: GoalIn, db: DB, me: CurrentUser) -> GoalOut:
     """이번 분기 목표 등록. 회사 목표 하나를 고르고, 동료를 넣으면 공동 목표가 된다."""
-    q = _quarter(db)
+    q = _quarter(db, me)
     company = db.get(CompanyGoal, body.company_goal_id)
     if company is None or company.quarter_id != q.id:
         raise HTTPException(status_code=400, detail="이번 분기 회사 목표를 골라 주세요")
     member_ids = [me.id, *dict.fromkeys(i for i in body.member_ids if i != me.id)]
-    found = set(db.scalars(select(User.id).where(User.id.in_(member_ids))))
-    if found != set(member_ids):
+    found = set(
+        db.scalars(select(User.id).where(User.id.in_(member_ids), User.company_id == me.company_id))
+    )
+    if found != set(member_ids):  # 없는 사람, 다른 회사 사람
         raise HTTPException(status_code=400, detail="없는 동료가 있어요")
     kpis = _kpis_for(db, q, me)
     if not kpis:
@@ -356,7 +361,7 @@ def company_goals(
     quarter: Annotated[Literal["current"], Query()] = "current",
 ) -> list[CompanyGoalOut]:
     """이번 분기 회사 목표. 목표를 등록할 때 하나를 고른다."""
-    q = _quarter(db)
+    q = _quarter(db, me)
     rows = db.scalars(
         select(CompanyGoal).where(CompanyGoal.quarter_id == q.id).order_by(CompanyGoal.id)
     )
@@ -370,7 +375,7 @@ def company_summary(
     quarter: Annotated[Literal["current"], Query()] = "current",
 ) -> list[CompanyGoalSummaryOut]:
     """회사 목표 현황: 목표 수, 완공 수, 작업일 합계만. 개인 일지는 없다."""
-    q = _quarter(db)
+    q = _quarter(db, me)
     out = []
     for c in db.scalars(
         select(CompanyGoal).where(CompanyGoal.quarter_id == q.id).order_by(CompanyGoal.id)

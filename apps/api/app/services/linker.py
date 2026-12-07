@@ -37,6 +37,7 @@ from app.models import (
     LinkStatus,
     Quarter,
     Resolution,
+    User,
 )
 from app.services.llm import LLM, LLMError, OllamaLLM
 from app.services.resolutions import mask, parse_pairs
@@ -326,9 +327,20 @@ def save(session: Session, journal: Journal, drafts: list[Draft]) -> None:
     session.commit()
 
 
+def consented(session: Session, user_id: int) -> bool:
+    """업무일지 AI 분석에 동의했는지. 동의 전 일지는 저장만 하고 LLM에 보내지 않는다."""
+    user = session.get(User, user_id)
+    return user is not None and user.consented_at is not None
+
+
 def process_journal(session: Session, journal: Journal, llm: LLM, *, force: bool = False) -> bool:
-    """일지 하나를 분류·연결한다. 이미 처리했으면 False. LLM 실패 시 LLMError."""
+    """일지 하나를 분류·연결한다. 이미 처리했거나 작성자가 동의 전이면 False. LLM 실패 시 LLMError.
+
+    동의 전 일지는 processed_at을 비워 두어, 동의한 뒤 run_user_backlog로 처리된다.
+    """
     if journal.processed_at is not None and not force:
+        return False
+    if not consented(session, journal.user_id):
         return False
     # 일지 하나 = Langfuse trace 하나. 아래에 LLM 호출(generation)이 붙는다.
     with (
@@ -371,9 +383,18 @@ def process_journal(session: Session, journal: Journal, llm: LLM, *, force: bool
     return True
 
 
-def process_pending(session: Session, llm: LLM, *, force: bool = False) -> tuple[int, int]:
-    """처리 안 된 일지를 모두 처리한다. (성공, 실패) 수를 돌려준다."""
-    query = select(Journal).order_by(Journal.work_date, Journal.id)
+def process_pending(
+    session: Session, llm: LLM, *, force: bool = False, user_id: int | None = None
+) -> tuple[int, int]:
+    """처리 안 된 일지를 모두 처리한다. (성공, 실패) 수를 돌려준다. 동의한 사람의 일지만."""
+    query = (
+        select(Journal)
+        .join(User, User.id == Journal.user_id)
+        .where(User.consented_at.is_not(None))
+        .order_by(Journal.work_date, Journal.id)
+    )
+    if user_id is not None:
+        query = query.where(Journal.user_id == user_id)
     if not force:
         query = query.where(Journal.processed_at.is_(None))
     ok = failed = 0
@@ -386,6 +407,19 @@ def process_pending(session: Session, llm: LLM, *, force: bool = False) -> tuple
             failed += 1
             logger.warning("일지 id=%s 처리 실패: %s", journal.id, e)
     return ok, failed
+
+
+def run_user_backlog(user_id: int) -> None:
+    """방금 동의한 사람의 밀린 일지를 처리한다. API 응답 뒤 백그라운드에서 돈다.
+
+    실패한 일지는 processed_at이 비어 있어 `python -m app.services.linker`로 다시 처리된다.
+    """
+    from app.core.db import SessionLocal
+
+    with SessionLocal() as session:
+        ok, failed = process_pending(session, OllamaLLM(), user_id=user_id)
+    logger.info("동의 후 밀린 일지 처리 user=%s 성공 %s 실패 %s", user_id, ok, failed)
+    langfuse().flush()
 
 
 def main() -> None:

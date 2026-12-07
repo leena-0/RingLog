@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.main import app
 from app.models import (
+    Company,
     CompanyGoal,
     Flower,
     Goal,
@@ -31,7 +32,7 @@ from app.models import (
 )
 from app.routers import village as village_router
 from app.services import village as village_service
-from tests.factories import make_goal
+from tests.factories import make_goal, member
 
 TODAY = date(2026, 12, 7)
 
@@ -66,7 +67,7 @@ def item(
 def world(session: Session) -> dict:
     q3 = Quarter(year=2026, quarter=3, start_date=date(2026, 7, 1), end_date=date(2026, 9, 30))
     q4 = Quarter(year=2026, quarter=4, start_date=date(2026, 10, 1), end_date=date(2026, 12, 31))
-    users = {n: User(name=n) for n in ["이나영", "이예린", "박서연"]}
+    users = {n: member(n) for n in ["이나영", "이예린", "박서연"]}
     session.add_all([q3, q4, *users.values()])
     session.flush()
     co = CompanyGoal(
@@ -151,9 +152,10 @@ def h(user: User) -> dict[str, str]:
 
 class TestLogin:
     def test_session_cookie_roundtrip(self) -> None:
-        value = auth.make_session(7, now=1000)
-        assert auth.read_session(value, now=1001) == 7
+        value = auth.make_session(7, 2, now=1000)
+        assert auth.read_session(value, now=1001) == (7, 2)
         assert auth.read_session(value.replace("7.", "8.", 1), now=1001) is None  # 위조
+        assert auth.read_session(value.replace(".2.", ".3.", 1), now=1001) is None  # 버전 위조
         assert auth.read_session(value, now=1000 + settings.session_days * 86400 + 1) is None
         assert auth.read_session("엉망") is None and auth.read_session(None) is None
 
@@ -169,7 +171,13 @@ class TestLogin:
         res = client.post("/auth/dev-login", json={"user_id": na.id})
         assert res.status_code == 200 and settings.session_cookie in res.cookies
         me = client.get("/api/me").json()  # 쿠키로 로그인
-        assert me == {"id": na.id, "name": "이나영", "slack_user_id": None, "profile": None}
+        assert me == {
+            "id": na.id, "name": "이나영", "slack_user_id": None, "profile": None,
+            "company": None,
+            "email": None, "role": "member", "department_id": None, "job_title": None,
+            "avatar_url": None, "signed_up": True,
+            "journal_count": 4 + 1 + 1 + 1,  # world의 이나영 일지(결제 4, 같은 날, 계획, 확인 대기)
+        }  # fmt: skip
         assert client.post("/auth/logout").status_code == 204
         client.cookies.clear()
         assert client.get("/api/me").status_code == 401
@@ -255,6 +263,14 @@ class TestVillage:
             "done_criteria": "실패율 차트 공개",
             "member_ids": [ye.id, ye.id, na.id],
         }
+        other = Company(name="남의 회사")
+        session.add(other)
+        session.flush()
+        stranger = member("다른 회사 사람", company_id=other.id)
+        session.add(stranger)
+        session.commit()
+        outside = body | {"member_ids": [stranger.id]}
+        assert client.post("/api/goals", json=outside, headers=h(na)).status_code == 400
         res = client.post("/api/goals", json=body, headers=h(na))
         assert res.status_code == 201
         g = res.json()

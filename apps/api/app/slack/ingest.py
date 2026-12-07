@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -43,35 +43,54 @@ def is_journal_message(event: dict[str, Any], channel_id: str) -> bool:
     return bool(event.get("user")) and bool((event.get("text") or "").strip())
 
 
-def _find_unlinked(session: Session, profile: SlackProfile) -> User | None:
+def _find_unlinked(session: Session, profile: SlackProfile, company_id: int | None) -> User | None:
     """Slack과 아직 연결되지 않은 기존 사용자(시드, 미리 등록한 사원)를 찾는다.
 
-    이메일이 같으면 그 사용자, 없으면 이름이 같은 사용자가 정확히 한 명일 때만 연결한다.
+    Slack 프로필 이메일과 같은 이메일의 사용자만 잇는다. 이름으로는 잇지 않는다.
+    동명이인이면 다른 사람의 일지와 계정이 섞이기 때문이다.
+    예외: 로컬 시연(SLACK_LINK_BY_NAME=true)에서는 이메일이 없는 시드 사용자를 이름으로 잇는다.
+    워크스페이스(회사)를 알면 그 회사 사용자(또는 회사가 아직 없는 사용자)만 본다.
     """
     unlinked = select(User).where(User.slack_user_id.is_(None))
+    if company_id is not None:
+        unlinked = unlinked.where(or_(User.company_id == company_id, User.company_id.is_(None)))
     if profile.email:
-        user = session.scalar(unlinked.where(User.email == profile.email))
-        if user:
-            return user
-    same_name = session.scalars(unlinked.where(User.name == profile.name)).all()
+        return session.scalar(
+            unlinked.where(func.lower(User.email) == profile.email.strip().lower())
+        )
+    if not settings.slack_link_by_name:
+        return None
+    same_name = session.scalars(
+        unlinked.where(
+            User.name == profile.name,
+            User.email.is_(None),
+        )
+    ).all()
     return same_name[0] if len(same_name) == 1 else None
 
 
-def get_or_create_user(session: Session, slack_user_id: str, fetch: ProfileFetcher) -> User:
+def get_or_create_user(
+    session: Session, slack_user_id: str, fetch: ProfileFetcher, company_id: int | None = None
+) -> User:
+    """Slack 사용자의 users 행. company_id는 메시지가 온 워크스페이스의 회사."""
     user = session.scalar(select(User).where(User.slack_user_id == slack_user_id))
     if user:
+        if user.company_id is None and company_id is not None:
+            user.company_id = company_id
+            session.flush()
         return user
     profile = fetch(slack_user_id)
-    user = _find_unlinked(session, profile)
+    user = _find_unlinked(session, profile, company_id)
     if user:
         user.slack_user_id = slack_user_id
         user.email = user.email or profile.email
+        user.company_id = user.company_id or company_id
         session.flush()
         return user
     email = profile.email
     if email and session.scalar(select(User.id).where(User.email == email)):
         email = None  # 이미 다른 Slack 계정에 쓰인 이메일이면 비워 둔다.
-    user = User(name=profile.name, email=email, slack_user_id=slack_user_id)
+    user = User(name=profile.name, email=email, slack_user_id=slack_user_id, company_id=company_id)
     session.add(user)
     session.flush()
     return user
@@ -83,12 +102,17 @@ def _find(session: Session, channel_id: str, ts: str) -> Journal | None:
     )
 
 
-def save_message(session: Session, event: dict[str, Any], fetch: ProfileFetcher) -> Journal | None:
+def save_message(
+    session: Session,
+    event: dict[str, Any],
+    fetch: ProfileFetcher,
+    company_id: int | None = None,
+) -> Journal | None:
     """새 메시지를 일지로 저장한다. 이미 저장된 메시지면 None."""
     channel_id, ts = event["channel"], event["ts"]
     if _find(session, channel_id, ts):
         return None
-    user = get_or_create_user(session, event["user"], fetch)
+    user = get_or_create_user(session, event["user"], fetch, company_id)
     journal = Journal(
         user_id=user.id,
         slack_channel_id=channel_id,

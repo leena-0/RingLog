@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.routers import (
+    auth,
     departments,
     goals,
     health,
@@ -11,7 +12,9 @@ from app.routers import (
     mailbox,
     me,
     reports,
+    slack_events,
     village,
+    workspaces,
 )
 
 app = FastAPI(title=settings.app_name)
@@ -25,6 +28,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(auth.router)
 app.include_router(goals.router)
 app.include_router(kpis.router)
 app.include_router(departments.router)
@@ -33,3 +37,5 @@ app.include_router(me.router)
 app.include_router(village.router)
 app.include_router(mailbox.router)
 app.include_router(reports.router)
+app.include_router(workspaces.router)
+app.include_router(slack_events.router)

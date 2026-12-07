@@ -6,11 +6,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.auth import CurrentUser, current_user
 from app.core.db import get_db
-from app.models import Goal, GoalKpi, Kpi, KpiDirection, KpiRole
+from app.models import Goal, GoalKpi, Kpi, KpiDirection, KpiRole, Quarter
 from app.services.kpis import KpiProgress, progress
 
-router = APIRouter(prefix="/kpis", tags=["kpis"])
+router = APIRouter(prefix="/kpis", tags=["kpis"], dependencies=[Depends(current_user)])
 
 DB = Annotated[Session, Depends(get_db)]
 
@@ -74,17 +75,24 @@ class KpiDetailOut(KpiOut):
     goals: list[LinkedGoalOut]
 
 
-def _with_measurements():
-    return select(Kpi).options(selectinload(Kpi.measurements))
+def _with_measurements(company_id: int | None):
+    """내 회사 분기의 KPI만. 다른 회사 KPI는 없는 것처럼 한다."""
+    return (
+        select(Kpi)
+        .join(Quarter, Quarter.id == Kpi.quarter_id)
+        .where(Quarter.company_id == company_id)
+        .options(selectinload(Kpi.measurements))
+    )
 
 
 @router.get("", response_model=list[KpiOut])
 def list_kpis(
     db: DB,
+    me: CurrentUser,
     quarter_id: int | None = Query(None),
     department_id: int | None = Query(None),
 ) -> list[KpiOut]:
-    query = _with_measurements().order_by(Kpi.id)
+    query = _with_measurements(me.company_id).order_by(Kpi.id)
     if quarter_id is not None:
         query = query.where(Kpi.quarter_id == quarter_id)
     if department_id is not None:
@@ -93,8 +101,8 @@ def list_kpis(
 
 
 @router.get("/{kpi_id}", response_model=KpiDetailOut)
-def get_kpi(kpi_id: int, db: DB) -> KpiDetailOut:
-    kpi = db.scalar(_with_measurements().where(Kpi.id == kpi_id))
+def get_kpi(kpi_id: int, db: DB, me: CurrentUser) -> KpiDetailOut:
+    kpi = db.scalar(_with_measurements(me.company_id).where(Kpi.id == kpi_id))
     if kpi is None:
         raise HTTPException(status_code=404, detail="KPI를 찾을 수 없습니다.")
     links = db.execute(

@@ -1,16 +1,20 @@
 import type {
   Album,
   CompanyGoal,
+  CompanySettings,
   CompanyGoalSummary,
   CreateGoalInput,
+  Department,
   Goal,
   GoalDetail,
   HelpCard,
   HelpCardDetail,
   JournalResult,
+  Me,
   PendingLink,
   User,
   Profile,
+  SignupDetails,
   Village,
   WeeklyReport,
 } from "./types";
@@ -21,12 +25,23 @@ import type {
  */
 export interface RingLogApi {
   // 로그인
-  me(): Promise<User | null>;
+  me(): Promise<Me | null>;
   listDemoUsers(): Promise<User[]>; // 시연용 로그인 사용자. live는 백엔드 DEV_LOGIN=true일 때만 (아니면 빈 배열)
-  loginAs(userId: number): Promise<User>; // 시연용 로그인 (live: 세션 쿠키)
-  slackLoginUrl(): string; // live: 백엔드의 Slack OAuth 시작 주소
+  loginAs(userId: number): Promise<Me>; // 시연용 로그인 (live: 세션 쿠키)
+  slackLoginUrl(team?: string | null): string; // live: 백엔드의 Slack OAuth 시작 주소. team이면 그 워크스페이스로
+  slackInstallUrl(): string; // live: 워크스페이스에 봇 설치 (처음 설치한 사람이 그 회사 관리자)
   logout(): Promise<void>;
-  saveProfile(profile: Profile): Promise<User>; // 캐릭터·땅·마을 이름
+
+  // 이메일 로그인 (가입은 Slack으로만. 가입한 뒤 비밀번호를 정하면 쓸 수 있다)
+
+  // 가입 정보·프로필
+  departments(): Promise<Department[]>;
+  saveSignup(details: SignupDetails): Promise<Me>; // 부서(필수)·직무·AI 분석 동의
+  saveProfile(profile: Profile): Promise<Me>; // 캐릭터·땅·마을 이름
+
+  // 회사 설정 (관리자)
+  companySettings(): Promise<CompanySettings>;
+  saveCompanySettings(input: { journalChannelId: string | null }): Promise<CompanySettings>;
 
   // 마을·목표
   village(): Promise<Village>;
@@ -61,8 +76,20 @@ export interface RingLogApi {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** code: 백엔드 인증 오류 종류 (invalid_credentials, invalid_token, email_domain ...) */
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
+  }
+}
+
+/** FastAPI 오류 본문({detail, code})에서 보여 줄 문장을 꺼낸다. 422 검증 오류는 문장이 아니라 배열이다. */
+async function errorOf(res: Response): Promise<ApiError> {
+  const fallback = res.status === 401 ? "로그인이 필요해요" : res.status === 422 ? "입력한 값을 확인해 주세요" : "잠시 후 다시 시도해 주세요";
+  try {
+    const body = (await res.json()) as { detail?: unknown; code?: string };
+    return new ApiError(res.status, typeof body.detail === "string" ? body.detail : fallback, body.code);
+  } catch {
+    return new ApiError(res.status, fallback);
   }
 }
 
@@ -102,20 +129,26 @@ async function http<T>(path: string, init?: RequestInit & { json?: unknown }): P
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     body: init?.json !== undefined ? JSON.stringify(toSnake(init.json)) : init?.body,
   });
-  if (res.status === 401) throw new ApiError(401, "로그인이 필요해요");
-  if (!res.ok) throw new ApiError(res.status, await res.text());
+  if (!res.ok) throw await errorOf(res);
   if (res.status === 204) return undefined as T;
   return toCamel<T>(await res.json());
 }
 
 export const liveApi: RingLogApi = {
-  me: () => http<User>("/api/me").catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
+  me: () => http<Me>("/api/me").catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
   listDemoUsers: () =>
     http<User[]>("/auth/dev-users").catch((e) => (e instanceof ApiError && e.status === 404 ? [] : Promise.reject(e))),
-  loginAs: (userId) => http<User>("/auth/dev-login", { method: "POST", json: { userId } }),
-  slackLoginUrl: () => `${BASE}/auth/slack/login`,
+  loginAs: (userId) => http<Me>("/auth/dev-login", { method: "POST", json: { userId } }),
+  slackLoginUrl: (team) => `${BASE}/auth/slack/login${team ? `?team=${encodeURIComponent(team)}` : ""}`,
+  slackInstallUrl: () => `${BASE}/slack/install`,
   logout: () => http<void>("/auth/logout", { method: "POST" }),
-  saveProfile: (profile) => http<User>("/api/me/profile", { method: "PUT", json: profile }),
+
+  departments: () => http<Department[]>("/departments"),
+  saveSignup: (details) => http<Me>("/api/me/signup", { method: "PUT", json: details }),
+  saveProfile: (profile) => http<Me>("/api/me/profile", { method: "PUT", json: profile }),
+
+  companySettings: () => http<CompanySettings>("/api/admin/company"),
+  saveCompanySettings: (input) => http<CompanySettings>("/api/admin/company", { method: "PUT", json: input }),
 
   village: () => http<Village>("/api/village"),
   goal: (id) => http<GoalDetail>(`/api/goals/${id}`),

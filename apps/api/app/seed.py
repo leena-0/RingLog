@@ -4,10 +4,12 @@
     uv run python -m app.seed           # 비어 있는 DB에만 넣는다
     uv run python -m app.seed --reset   # 기존 데이터를 지우고 다시 넣는다
 
-- 부서 3개(사업부, R&D, 경영관리). 이나영·이예린은 경영관리, 박서연은 R&D.
+- 회사 10M_Heroes(시연 Slack 워크스페이스)와 부서 3개(사업부, R&D, 경영관리).
+  이나영·이예린은 경영관리, 박서연은 R&D.
 - 사용자 3명. 시연은 이나영(id=1) 기준으로 본다.
   이나영·이예린은 실제 Slack 멤버와 같은 이름이다. Slack ID는 비워 두고,
-  처음 Slack 메시지가 오면 이메일 또는 이름으로 연결한다. (app/slack/ingest.py)
+  처음 Slack 메시지가 오면 이름으로 연결한다. 로컬 시연에서 SLACK_LINK_BY_NAME=true일 때만.
+  (app/slack/ingest.py)
 - 2026년 1~4분기. 1~3분기는 나이테(과거 분기), 4분기가 현재 분기다.
 - 4분기에는 다음 상황이 모두 들어 있다.
   개인 목표, 공동 목표, 최근 7일 작업 없는 목표(크레인 멈춤),
@@ -32,8 +34,10 @@ from enum import StrEnum
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import Base, SessionLocal
 from app.models import (
+    Company,
     CompanyGoal,
     CriterionStatus,
     Department,
@@ -276,20 +280,22 @@ def weekdays(start: date, end: date) -> list[date]:
     return days
 
 
-def make_quarters(session: Session) -> list[Quarter]:
+def make_quarters(session: Session, company: Company) -> list[Quarter]:
     quarters = []
     for q in range(1, 5):
         start = date(2026, 3 * q - 2, 1)
         end = (date(2026, 3 * q + 1, 1) if q < 4 else date(2027, 1, 1)) - timedelta(days=1)
-        quarters.append(Quarter(year=2026, quarter=q, start_date=start, end_date=end))
+        quarters.append(
+            Quarter(company_id=company.id, year=2026, quarter=q, start_date=start, end_date=end)
+        )
     session.add_all(quarters)
     session.flush()
     return quarters
 
 
-def make_departments(session: Session) -> dict[str, Department]:
+def make_departments(session: Session, company: Company) -> dict[str, Department]:
     departments = {
-        code: Department(name=name, code=code)
+        code: Department(name=name, code=code, company_id=company.id)
         for name, code in [("사업부", "biz"), ("R&D", "rnd"), ("경영관리", "mgmt")]
     }
     session.add_all(departments.values())
@@ -617,14 +623,22 @@ def seed(session: Session) -> None:
     kpi_rng = random.Random(SEED + 1)
     diary = Diary(session, rng)
 
-    dept = make_departments(session)
-    nayoung = User(name="이나영", department_id=dept["mgmt"].id)
-    yerin = User(name="이예린", department_id=dept["mgmt"].id)
-    seoyeon = User(name="박서연", department_id=dept["rnd"].id)  # Slack에 없는 다른 팀 동료
+    # 시연 워크스페이스. SLACK_TEAM_ID가 없으면 비워 두고, 첫 Slack 로그인이 채운다.
+    company = Company(name="10M_Heroes", slack_team_id=settings.slack_team_id or None)
+    session.add(company)
+    session.flush()
+    dept = make_departments(session, company)
+    co = {"company_id": company.id}
+    nayoung = User(name="이나영", department_id=dept["mgmt"].id, **co)
+    yerin = User(name="이예린", department_id=dept["mgmt"].id, **co)
+    seoyeon = User(name="박서연", department_id=dept["rnd"].id, **co)  # Slack에 없는 다른 팀 동료
+    # 시연용 로그인이 가입 화면 없이 마을로 가도록 가입·동의를 마친 상태로 둔다.
+    for user in (nayoung, yerin, seoyeon):
+        user.signed_up_at = user.consented_at = datetime(2026, 10, 1, 9)
     session.add_all([nayoung, yerin, seoyeon])
     session.flush()
 
-    q1, q2, q3, q4 = make_quarters(session)
+    q1, q2, q3, q4 = make_quarters(session, company)
 
     # ----- 지난 분기 (나이테) -----
     past_criteria: list[tuple[Goal, list[CriterionSpec]]] = []

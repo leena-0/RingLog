@@ -12,8 +12,9 @@ export default function OnboardingPage() {
   const me = useMe();
   useEffect(() => {
     if (me.isSuccess && !me.data) router.replace("/login");
+    else if (me.data && !me.data.signedUp) router.replace("/signup"); // 가입 정보부터
   }, [me.isSuccess, me.data, router]);
-  if (!me.data) return <Loading label="준비하는 중" />;
+  if (!me.data || !me.data.signedUp) return <Loading label="준비하는 중" />;
 
   return (
     <main className="mx-auto max-w-md lg:max-w-5xl px-5 lg:px-10 pt-safe pb-12">

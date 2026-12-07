@@ -1,10 +1,12 @@
 import type { RingLogApi } from "../api/client";
 import { ApiError } from "../api/client";
 import type {
+  Department,
   Goal,
   GoalDetail,
   ISODate,
   JournalResult,
+  Me,
   MyLink,
   ParsedItem,
   PendingLink,
@@ -66,6 +68,29 @@ function requireUser(store: MockStore): User {
   if (!user) throw new ApiError(401, "로그인이 필요해요");
   return user;
 }
+
+/** 시연 사용자는 모두 가입을 마친 상태다. (seed.ts의 사용자 → GET /api/me 모양) */
+const MOCK_DEPARTMENTS: Department[] = [
+  { id: 1, name: "사업부", code: "biz", parentId: null },
+  { id: 2, name: "R&D", code: "rnd", parentId: null },
+  { id: 3, name: "경영관리", code: "mgmt", parentId: null },
+];
+
+function toMe(store: MockStore, user: User): Me {
+  return {
+    ...user,
+    company: { id: 1, name: "10M_Heroes" },
+    email: null,
+    role: "member",
+    departmentId: user.id === 3 ? 2 : 3,
+    jobTitle: null,
+    avatarUrl: null,
+    signedUp: true,
+    journalCount: new Set(store.links.filter((l) => l.userId === user.id).map((l) => l.journalId)).size,
+  };
+}
+
+const MOCK_ONLY_DEMO = "시연 모드에서는 이메일 로그인을 쓸 수 없어요. 시연용 사용자를 골라 주세요.";
 
 /** ms: 막힌 일 도우미는 AI가 생각하는 시간을 흉내 내려고 조금 길게 기다린다 */
 const delay = <T,>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms));
@@ -141,23 +166,39 @@ export const mockApi: RingLogApi = {
   async me() {
     const store = load();
     const id = currentUserId();
-    return delay(store.users.find((u) => u.id === id) ?? null);
+    const user = store.users.find((u) => u.id === id);
+    return delay(user ? toMe(store, user) : null);
   },
   async listDemoUsers() {
     return delay(load().users);
   },
   async loginAs(userId) {
     window.localStorage.setItem(USER_KEY, String(userId));
-    return delay(load().users.find((u) => u.id === userId)!);
+    const store = load();
+    return delay(toMe(store, store.users.find((u) => u.id === userId)!));
   },
   slackLoginUrl: () => "/login",
+  slackInstallUrl: () => "/login",
+  async companySettings() {
+    throw new ApiError(400, MOCK_ONLY_DEMO);
+  },
+  async saveCompanySettings() {
+    throw new ApiError(400, MOCK_ONLY_DEMO);
+  },
   async saveProfile(profile) {
     const store = load();
     const me = requireUser(store);
     const user = store.users.find((u) => u.id === me.id)!;
     user.profile = { ...profile, villageName: profile.villageName.trim() || `${user.name}의 마을` };
     save(store);
-    return delay(user);
+    return delay(toMe(store, user));
+  },
+  async departments() {
+    return delay(MOCK_DEPARTMENTS);
+  },
+  async saveSignup() {
+    const store = load();
+    return delay(toMe(store, requireUser(store)));
   },
   async logout() {
     window.localStorage.removeItem(USER_KEY);

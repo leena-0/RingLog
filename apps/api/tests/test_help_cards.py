@@ -13,13 +13,13 @@ from app.routers.help_cards import get_embedder, get_llm
 from app.services.embeddings import index_missing
 from app.services.help_agent import EXTRACT_SYSTEM, GUIDE_SYSTEM
 from app.services.llm import LLMError
-from tests.factories import make_goal, write_solved
+from tests.factories import make_goal, member, write_solved
 from tests.fakes import FakeEmbedder, ScriptedLLM
 
 
 @pytest.fixture
 def users(session: Session) -> dict[str, User]:
-    u = {n: User(name=n) for n in ["나", "이예린", "구경꾼"]}
+    u = {n: member(n) for n in ["나", "이예린", "구경꾼"]}
     session.add_all(u.values())
     session.flush()
     write_solved(session, u["이예린"], "PG 결제 승인 타임아웃", "타임아웃 10초, 재시도 2회")

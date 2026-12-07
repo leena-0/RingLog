@@ -6,11 +6,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import type { Village } from "@/lib/api/types";
-import { CHARACTERS, LANDS, OUTFITS, landOf, type LandTheme } from "@/lib/customize";
+import { CHARACTERS, LANDS, OUTFITS, landFilter, landOf, type LandTheme } from "@/lib/customize";
 import { useMe, useVillage } from "@/lib/hooks/queries";
 import { CharacterBadge } from "../character/Character";
 import { Card } from "../ui/Card";
-import { Tree } from "../village/Tree";
 import { VillageScene } from "../village/VillageScene";
 
 const STEPS = ["캐릭터", "나이테 땅", "마을 이름"] as const;
@@ -27,18 +26,12 @@ const EMPTY_VILLAGE: Village = {
 /** 나이테 땅 고르기 카드 속 작은 그림 */
 function LandMini({ t }: { t: LandTheme }) {
   return (
-    <svg viewBox="0 0 120 80" className="w-full h-auto" aria-hidden="true">
-      <rect width={120} height={80} rx={14} fill={t.sky[0]} />
-      <ellipse cx={60} cy={56} rx={46} ry={18} fill={t.bark} />
-      <rect x={14} y={46} width={92} height={10} fill={t.bark} />
-      <ellipse cx={60} cy={46} rx={46} ry={18} fill={t.ring[0]} stroke={t.ringStroke} />
-      <ellipse cx={60} cy={46} rx={38} ry={14.5} fill={t.ring[1]} stroke={t.ringStroke} />
-      <ellipse cx={60} cy={46} rx={30} ry={11} fill={t.ground} stroke={t.groundStroke} />
-      <Tree kind={t.trees[0]} x={26} y={40} s={0.7} />
-      <Tree kind={t.trees[1]} x={94} y={42} s={0.62} />
-      <rect x={52} y={32} width={14} height={14} rx={2} fill="#FFB8CC" stroke="#4A3651" strokeWidth={0.7} />
-      <path d="M50 32 L59 25 L68 32Z" fill="#E0638B" stroke="#4A3651" strokeWidth={0.7} />
-    </svg>
+    <div className="overflow-hidden rounded-[16px]" style={{ background: t.sky[0] }}>
+      <svg viewBox="0 170 1536 760" className="block h-auto w-full" aria-hidden="true">
+        <image href="/art/ringlog-v1/island-rings.webp" width={1536} height={1024}
+          style={{ filter: landFilter(t.id) }} />
+      </svg>
+    </div>
   );
 }
 
@@ -96,7 +89,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
         {step === 0 && (
           <section className="mt-5">
             <h2 className="font-[family-name:var(--font-display)] text-[22px]">나를 닮은 캐릭터를 골라요</h2>
-            <p className="text-[14px] text-ink-soft">공동 목표 건물에서는 이 캐릭터가 안전모를 쓰고 일해요</p>
+            <p className="text-[14px] text-ink-soft">마을에서는 안전모를 쓰고 일해요.</p>
             <div className="mt-3 grid grid-cols-3 gap-2.5">
               {CHARACTERS.map((c) => (
                 <button
@@ -134,7 +127,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
         {step === 1 && (
           <section className="mt-5">
             <h2 className="font-[family-name:var(--font-display)] text-[22px]">나이테 땅을 골라요</h2>
-            <p className="text-[14px] text-ink-soft">분기가 지날 때마다 이 땅에 나이테가 한 겹씩 늘어요</p>
+            <p className="text-[14px] text-ink-soft">실제 마을 그림을 보며 계절과 분위기를 골라요</p>
             <div className="mt-3 grid grid-cols-2 gap-2.5">
               {LANDS.map((l) => (
                 <button

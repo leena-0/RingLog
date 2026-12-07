@@ -24,6 +24,9 @@ import type {
  * 화면 코드는 어느 쪽인지 모른다.
  */
 export interface RingLogApi {
+  visit(userId: number): Promise<import("./types").Visit>;
+  guestbook(userId: number): Promise<import("./types").GuestbookEntry[]>;
+  signGuestbook(userId: number, text: string): Promise<void>;
   // 로그인
   me(): Promise<Me | null>;
   listDemoUsers(): Promise<User[]>; // 시연용 로그인 사용자. live는 백엔드 DEV_LOGIN=true일 때만 (아니면 빈 배열)
@@ -135,6 +138,9 @@ async function http<T>(path: string, init?: RequestInit & { json?: unknown }): P
 }
 
 export const liveApi: RingLogApi = {
+  visit: (id) => http(`/api/visits/${id}`),
+  guestbook: (id) => http(`/api/visits/${id}/guestbook`),
+  signGuestbook: (id, text) => http(`/api/visits/${id}/guestbook`, {method: "POST", json: {text}}),
   me: () => http<Me>("/api/me").catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
   listDemoUsers: () =>
     http<User[]>("/auth/dev-users").catch((e) => (e instanceof ApiError && e.status === 404 ? [] : Promise.reject(e))),

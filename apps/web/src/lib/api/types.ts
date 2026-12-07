@@ -148,6 +148,8 @@ export interface MyLink {
 
 export interface GoalDetail extends Goal {
   myLinks: MyLink[];
+  /** 층마다 완성된 날. 공동 목표는 모든 참여자 작업일을 합쳐 계산하고, 누가 일했는지는 없다 */
+  floorCompletedOn: { floor: number; date: ISODate }[];
 }
 
 /**
@@ -334,3 +336,6 @@ export interface JournalResult {
   skippedEmpty: number;
   notes: string[];
 }
+
+export interface GuestbookEntry { id: string; authorName: string; text: string; createdAt: string; }
+export interface Visit { owner: User; village: Village; }

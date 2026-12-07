@@ -17,7 +17,7 @@ export default function HelpPage() {
   return (
     <main>
       <TopBar
-        title="도움"
+        title="해결 노트"
         sub="막힌 업무를 카드로 만들면, AI가 비슷한 문제를 먼저 해결한 동료들의 경험을 이름 없이 찾아 줘요"
         right={
           !adding && (

@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session
@@ -73,3 +74,25 @@ def buildings(session: Session, goals: Iterable[Goal]) -> list[Building]:
     for goal_id, user_id, name, count in rows:
         members[goal_id].append(MemberWorkDays(user_id, name, count))
     return [Building(g, members[g.id]) for g in goals]
+
+
+def floor_completions(session: Session, goal: Goal) -> list[tuple[int, date]]:
+    """층마다 완성된 날짜 [(층, 날짜)]. 참여자 작업일을 날짜순으로 쌓아 5·10·15번째가 놓인 날이다.
+
+    공동 목표에서 같은 날 여러 사람이 일하면 그날 작업일이 여러 개 쌓인다(층수 계산과 같다).
+    누가 그날 일했는지는 내려주지 않는다.
+    """
+    days = work_days_query().subquery()
+    dates = session.scalars(
+        select(days.c.work_date)
+        .join(
+            GoalMember,
+            and_(GoalMember.goal_id == days.c.goal_id, GoalMember.user_id == days.c.user_id),
+        )
+        .where(days.c.goal_id == goal.id)
+        .order_by(days.c.work_date)
+    ).all()
+    return [
+        (k // WORK_DAYS_PER_FLOOR, dates[k - 1])
+        for k in range(WORK_DAYS_PER_FLOOR, len(dates) + 1, WORK_DAYS_PER_FLOOR)
+    ]

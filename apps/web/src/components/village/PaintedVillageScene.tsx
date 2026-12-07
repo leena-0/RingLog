@@ -1,19 +1,23 @@
 "use client";
 
+import { GuestbookBoard } from "@/components/guestbook/GuestbookBoard";
 import { useEffect, useState } from "react";
 import type { Flower, Village } from "@/lib/api/types";
 import { FoldText } from "@/components/ui/FoldText";
 import { shortDate } from "@/lib/format";
-import type { LandTheme } from "@/lib/customize";
+import { landFilter, type LandTheme } from "@/lib/customize";
 import { ART, ArtSprite, PaintedCharacter } from "./ArtSprite";
 import { PaintedBuilding, buildingHeight, labelOffset } from "./PaintedBuilding";
 
 /** island-rings.webp 원본 크기 1536×1024 (나이테 간격을 고르게 맞추고 뿌리를 합성한 섬) */
 const ISLAND_SRC_HEIGHT = 1024;
-const ISLAND_X_SCALE = 1120 / 1536;
+const ISLAND_WIDTH = 1240;
+const SCENE_WIDTH = 1320;
+const ISLAND_X = 600 - ISLAND_WIDTH / 2;
+const ISLAND_X_SCALE = ISLAND_WIDTH / 1536;
 const ISLAND_BOTTOM = 931 / ISLAND_SRC_HEIGHT; // 뿌리 끝(불투명 영역 하단)
-/** 나이테 3칸의 가운데 높이 (원본 y 609·660·710 ÷ 1024), 바깥 칸부터 */
-const RING_BANDS = [710 / 1024, 660 / 1024, 609 / 1024];
+/** 나이테 3칸의 가운데 높이 (원본 y 609·660·710 ÷ 1024), 안쪽 칸부터 */
+const RING_BANDS = [609 / 1024, 660 / 1024, 710 / 1024];
 
 interface Props {
   village: Village; theme?: LandTheme;
@@ -22,15 +26,18 @@ interface Props {
   onSelectGoal?: (id: number) => void;
   onSelectRing?: (id: number) => void;
   onOpenMailbox?: () => void;
+  onOpenGuestbook?: () => void;
+  onEditAvatar?: () => void;
+  visiting?: boolean;
   /** 부모 상자(높이가 정해진 곳) 안에 가로·세로 모두 들어가도록 줄인다 */
   fit?: boolean;
 }
 
-const CHARACTER_SIZE = 165;
+const CHARACTER_SIZE = 200;
 /** 건물 사이 간격: 크레인 팔(오른쪽 약 180)이 옆 건물에 닿지 않도록 */
 const BUILDING_GAP = 275;
 
-export function VillageScene({ village, me, villageName, theme, onSelectGoal, onSelectRing, onOpenMailbox, fit = false }: Props) {
+export function VillageScene({ village, me, villageName, theme, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, onEditAvatar, visiting = false, fit = false }: Props) {
   const [tooltip, setTooltip] = useState<{ name: string; x: number; y: number } | null>(null);
   const [openFlower, setOpenFlower] = useState<{ flower: Flower; x: number; y: number } | null>(null);
   const [ringPlays, setRingPlays] = useState<Record<number, number>>({});
@@ -46,7 +53,7 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
   const platformHeight = 747 + (rows - 1) * 160;
   const yScale = platformHeight / ISLAND_SRC_HEIGHT;
   // 잔디 타원(원본 좌표 중심 757,365 · 반지름 552×211)을 화면 좌표로 옮긴 값
-  const grass = { cx: 40 + 757 * ISLAND_X_SCALE, cy: 365 * yScale, rx: 552 * ISLAND_X_SCALE, ry: 211 * yScale };
+  const grass = { cx: ISLAND_X + 757 * ISLAND_X_SCALE, cy: 365 * yScale, rx: 552 * ISLAND_X_SCALE, ry: 211 * yScale };
   // 건물 밑동이 잔디 뒤쪽 호를 따라 놓이도록 안쪽 타원 위에 배치 (platformY 기준 상대 좌표)
   const backArc = (x: number) => {
     const u = Math.min(1, Math.abs(x - grass.cx) / (grass.rx * .72));
@@ -64,23 +71,23 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
   const height = platformY + platformHeight * ISLAND_BOTTOM + 12;
   const gardenY = groundY + (rows - 1) * 150 + 88;
   const ringCount = village.rings.length;
-  const palette = theme?.id === "blossom" ? "hue-rotate(320deg) saturate(.85)" : theme?.id === "autumn" ? "sepia(.2) saturate(1.15)" : theme?.id === "snow" ? "saturate(.5) brightness(1.12)" : undefined;
+  const palette = landFilter(theme?.id);
 
-  const pct = (x: number, y: number) => ({ left: `${(x / 1200) * 100}%`, top: `${(y / height) * 100}%` });
+  const pct = (x: number, y: number) => ({ left: `${((x + 60) / SCENE_WIDTH) * 100}%`, top: `${(y / height) * 100}%` });
   const toggleFlower = (flower: Flower, x: number, y: number) =>
     setOpenFlower((cur) => (cur?.flower.id === flower.id ? null : { flower, x, y }));
 
-  const stage = <div className="village-stage select-none" style={{ aspectRatio: `1200 / ${height}`, width: fit ? `min(100cqw, calc(100cqh * ${1200 / height}))` : "100%" }} onClick={(e) => { if (!(e.target as Element).closest?.(".painted-flower-hit, .flower-card")) setOpenFlower(null); }}>
-  <svg viewBox={`0 0 1200 ${height}`} className="painted-village block h-full w-full" role="group" aria-label={`${villageName ?? "내 도시"}, 건물 ${village.goals.length}채, 지난 분기 ${ringCount}개`}>
+  const stage = <div className="village-stage select-none" style={{ aspectRatio: `${SCENE_WIDTH} / ${height}`, width: fit ? `min(100cqw, calc(100cqh * ${SCENE_WIDTH / height}))` : "100%" }} onClick={(e) => { if (!(e.target as Element).closest?.(".painted-flower-hit, .flower-card")) setOpenFlower(null); }}>
+  <svg viewBox={`-60 0 ${SCENE_WIDTH} ${height}`} className="painted-village block h-full w-full" role="group" aria-label={`${villageName ?? "내 마을"}, 건물 ${village.goals.length}채, 지난 분기 ${ringCount}개`}>
     <g aria-hidden="true" className="painted-clouds" fill="#fff" opacity={0.65}>
       <ellipse cx={135} cy={75} rx={70} ry={17} /><ellipse cx={105} cy={65} rx={27} ry={22} /><ellipse cx={147} cy={59} rx={35} ry={29} />
       <ellipse cx={1070} cy={100} rx={66} ry={15} /><ellipse cx={1055} cy={85} rx={28} ry={25} />
     </g>
     {/* Meadow, growth rings and roots share one continuous painted surface. */}
-    <image href={`${ART}/island-rings.webp`} x={40} y={platformY} width={1120} height={platformHeight} preserveAspectRatio="none" style={{ filter: palette }} aria-hidden="true" />
+    <image href={`${ART}/island-rings.webp`} x={ISLAND_X} y={platformY} width={ISLAND_WIDTH} height={platformHeight} preserveAspectRatio="none" style={{ filter: palette }} aria-hidden="true" />
     {positions.map(({ goal, x, y }) => <PaintedBuilding key={goal.id} goal={goal} x={x} y={y} meId={me?.userId} onSelect={onSelectGoal ? () => onSelectGoal(goal.id) : undefined} onHover={hover} />)}
-    {village.goals.length === 0 && <text x={600} y={groundY} textAnchor="middle" fill="#555d42" fontSize={18}>목표를 등록하면 이곳에 첫 건물이 자라요</text>}
-    <g transform={`translate(800 ${gardenY})`}>
+    {village.goals.length === 0 && <text x={600} y={groundY} textAnchor="middle" fill="#555d42" fontSize={18}>{visiting ? "함께 세운 건물이 아직 없어요" : "목표를 등록하면 이곳에 첫 건물이 자라요"}</text>}
+    {!visiting && <g transform={`translate(800 ${gardenY})`}>
       <image href={`${ART}/garden-bed.webp`} x={-115} y={-140} width={230} height={154} aria-hidden="true" />
       {village.flowers.map((flower, i) => {
         const columns = Math.min(5, village.flowers.length);
@@ -99,22 +106,23 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
           </g></g>
         </g>;
       })}
-      <text y={8} textAnchor="middle" fontSize={15} fontWeight={600} fill="#59633f">정원 · {village.flowers.length}</text>
-    </g>
-    <g transform={`translate(395 ${gardenY})`} role="link" tabIndex={0} aria-label={`우체통 새 소식 ${village.mailboxCount}개`} onClick={onOpenMailbox} onKeyDown={(e) => { if (e.key === "Enter") onOpenMailbox?.(); }} className="painted-mailbox">
+      <text y={8} textAnchor="middle" fontSize={15} fontWeight={600} fill="#59633f">정원</text>
+    </g>}
+    {!visiting && <g transform={`translate(270 ${gardenY - 35})`} role="link" tabIndex={0} aria-label={`우체통 새 소식 ${village.mailboxCount}개`} onClick={onOpenMailbox} onKeyDown={(e) => { if (e.key === "Enter") onOpenMailbox?.(); }} className="painted-mailbox">
       {/* 마우스를 올리면 흔들, 새 소식이 있을 때만 가끔 저절로 흔들 */}
       <g className="mailbox-hover" style={{ transformOrigin: "0px 0px" }}><g className={village.mailboxCount ? "mailbox-unread" : undefined} style={{ transformOrigin: "0px 0px" }}><ArtSprite cell={11} x={-56} y={-132} width={112} height={136} /></g></g>
       {village.mailboxCount > 0 && <g transform="translate(32 -112)"><circle cx={6} cy={-8} r={14} fill="#fff8e9" /><text x={6} y={-3} textAnchor="middle" fill="#8a544a" fontSize={13}>{village.mailboxCount}</text></g>}
       <text y={17} textAnchor="middle" fontSize={15} fontWeight={600} fill="#725748">우체통</text>
-    </g>
-    {me && <PaintedCharacter kind={me.characterId} outfitId={me.outfitId} x={600} y={gardenY - 12} size={CHARACTER_SIZE} active />}
+    </g>}
+    {onOpenGuestbook && <GuestbookBoard x={420} y={gardenY - 20} onOpen={onOpenGuestbook} />}
+    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}><PaintedCharacter kind={me.characterId} outfitId={me.outfitId} x={600} y={gardenY - 12} size={CHARACTER_SIZE} active /></g>}
     {tooltip && <g transform={`translate(${tooltip.x} ${tooltip.y})`} pointerEvents="none" aria-hidden="true"><g className="map-tooltip">
       <rect x={-Math.max(66, tooltip.name.length * 14 + 22) / 2} y={-36} width={Math.max(66, tooltip.name.length * 14 + 22)} height={28} rx={10} fill="#fffaf0" stroke="#c3ac87" />
       <path d="M-5 -8L0 -2L5 -8" fill="#fffaf0" />
       <text textAnchor="middle" y={-17} fill="#4b5141" fontSize={13} fontWeight={600}>{tooltip.name}</text>
     </g></g>}
   </svg>
-  {positions.map(({ goal, x, y }) => {
+  {!visiting && positions.map(({ goal, x, y }) => {
     const status = goal.stage === "completed" ? "완공" : goal.stage === "lot" ? "착공 전" : `다음 층까지 ${goal.nextFloorIn}일`;
     return <button key={goal.id} type="button" className="goal-label" style={pct(x, y - labelOffset(goal))}
       onClick={onSelectGoal ? () => onSelectGoal(goal.id) : undefined}
@@ -123,10 +131,10 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
       <span className="goal-label-meta" aria-hidden="true">{goal.floors}층 · {goal.workDays}일 · {status}</span>
     </button>;
   })}
-  {village.rings.map((ring, i) => {
-    const labelX = ringCount <= 4 ? 600 : 280 + (i % 5) * 160;
-    const band = RING_BANDS[i] ?? RING_BANDS[2] - (i - 2) * (RING_BANDS[0] - RING_BANDS[1]);
-    const labelY = ringCount <= 4 ? platformY + platformHeight * band : platformY + platformHeight * .60 + Math.floor(i / 5) * 26;
+  {!visiting && [...village.rings].sort((a, b) => a.label.localeCompare(b.label)).map((ring, i) => {
+    const labelX = 600;
+    const band = RING_BANDS[0] + i / Math.max(2, ringCount - 1) * (RING_BANDS[2] - RING_BANDS[0]);
+    const labelY = platformY + platformHeight * band;
     return <button key={ring.quarterId} type="button" className="ring-label" style={pct(labelX, labelY)}
       aria-label={`${ring.label}, 지난 분기 앨범`} onMouseEnter={() => replayRing(ring.quarterId)} onFocus={() => replayRing(ring.quarterId)}
       onClick={() => onSelectRing?.(ring.quarterId)}>

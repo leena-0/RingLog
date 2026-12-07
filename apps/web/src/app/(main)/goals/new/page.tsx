@@ -29,7 +29,7 @@ export default function NewGoalPage() {
     if (!ready || companyGoalId === null) return;
     create.mutate(
       { companyGoalId, title, doneCriteria: criteria, memberIds: members },
-      { onSuccess: (goal) => router.replace(`/goals/${goal.id}`) },
+      { onSuccess: () => router.replace("/") },
     );
   };
 

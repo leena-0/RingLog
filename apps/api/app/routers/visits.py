@@ -1,0 +1,100 @@
+"""Same-company village visits. Never return private goals, journal evidence or flowers."""
+
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from app.core.auth import CurrentUser
+from app.models import User
+from app.models.guestbook import GuestbookEntry
+from app.routers.me import UserOut
+from app.routers.village import DB, QuarterOut, VillageOut, _goals_out, _quarter
+from app.services.village import my_goals, today
+
+router = APIRouter(prefix="/api/visits", tags=["visits"])
+
+
+class VisitOut(BaseModel):
+    owner: UserOut
+    village: VillageOut
+
+
+class EntryIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class EntryOut(BaseModel):
+    id: str
+    author_name: str
+    text: str
+    created_at: datetime
+
+
+def owner_of(db, me, user_id):
+    owner = db.get(User, user_id)
+    if owner is None or not owner.is_active or owner.company_id != me.company_id:
+        raise HTTPException(404, "없는 마을이에요")
+    return owner
+
+
+@router.get("/{user_id}", response_model=VisitOut)
+def visit(user_id: int, db: DB, me: CurrentUser):
+    owner = owner_of(db, me, user_id)
+    q = _quarter(db, me)
+    mine = {g.id for g in my_goals(db, me.id, q.id)}
+    shared = [g for g in my_goals(db, owner.id, q.id) if g.id in mine]
+    # Only retain geometry needed to draw shared buildings, never task details.
+    goals = [
+        g.model_copy(
+            update={
+                "title": "함께 세운 건물",
+                "done_criteria": "",
+                "company_goal_title": "",
+                "members": [],
+                "work_days": 0,
+                "last_work_date": None,
+            }
+        )
+        for g in _goals_out(db, shared)
+    ]
+    public_owner = UserOut.of(owner).model_copy(update={"slack_user_id": None})
+    return VisitOut(
+        owner=public_owner,
+        village=VillageOut(
+            quarter=QuarterOut.of(q, q),
+            today=today(),
+            goals=goals,
+            rings=[],
+            flowers=[],
+            mailbox_count=0,
+        ),
+    )
+
+
+@router.get("/{user_id}/guestbook", response_model=list[EntryOut])
+def guestbook(user_id: int, db: DB, me: CurrentUser):
+    owner_of(db, me, user_id)
+    rows = db.execute(
+        select(GuestbookEntry, User.name)
+        .join(User, User.id == GuestbookEntry.author_id)
+        .where(GuestbookEntry.owner_id == user_id)
+        .order_by(GuestbookEntry.id.desc())
+        .limit(100)
+    ).all()
+    return [
+        EntryOut(id=str(e.id), author_name=name, text=e.text, created_at=e.created_at)
+        for e, name in rows
+    ]
+
+
+@router.post("/{user_id}/guestbook", status_code=204)
+def sign_guestbook(user_id: int, body: EntryIn, db: DB, me: CurrentUser):
+    owner_of(db, me, user_id)
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "인사를 입력해 주세요")
+    db.add(GuestbookEntry(owner_id=user_id, author_id=me.id, text=text))
+    db.commit()
+    return Response(status_code=204)

@@ -249,6 +249,8 @@ class TestVillage:
         texts = [link["text"] for link in d["my_links"]]
         assert texts[0] == "결제 작업 1" and len(texts) == 5  # 확정된 '수행'만, 최근 것 먼저
         assert not any("예린" in t for t in texts) and "내일 결제 배포" not in texts
+        # 층 완성일에는 누가 일했는지가 없다
+        assert all(set(f) == {"floor", "date"} for f in d["floor_completed_on"])
         assert (
             client.get(f"/api/goals/{pid}", headers=h(world["users"]["박서연"])).status_code == 404
         )

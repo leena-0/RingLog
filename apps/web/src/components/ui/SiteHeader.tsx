@@ -7,12 +7,11 @@ import type { User } from "@/lib/api/types";
 
 const links = [
   { href: "/goals", label: "목표" },
-  { href: "/help", label: "도움" },
-  { href: "/mailbox", label: "우체통" },
-  { href: "/company", label: "회사 목표" },
+  { href: "/help", label: "해결 노트" },
+  { href: "/friends", label: "이웃 마을" },
 ];
 
-export function SiteHeader({ me, mailboxCount }: { me: User; mailboxCount?: number }) {
+export function SiteHeader({ me }: { me: User }) {
   const path = usePathname();
 
   return (
@@ -28,13 +27,12 @@ export function SiteHeader({ me, mailboxCount }: { me: User; mailboxCount?: numb
               <li key={href}>
                 <Link href={href} aria-current={path.startsWith(href) ? "page" : undefined} className="inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-semibold transition-colors hover:bg-white/25 aria-[current=page]:bg-white/35 sm:px-4 sm:text-[15px]">
                   {label}
-                  {href === "/mailbox" && !!mailboxCount && <span className="ml-1.5 grid size-5 place-items-center rounded-full bg-pink-deep text-[11px] text-white">{mailboxCount}</span>}
                 </Link>
               </li>
             ))}
           </ul>
         </nav>
-        <Link href="/customize" aria-label={`${me.name} 계정 설정`} className="order-2 ml-auto flex min-h-9 items-center gap-2 rounded-full bg-white/25 px-3 text-[13px] font-semibold hover:bg-white/40 sm:order-3 sm:text-[15px]">
+        <Link href="/account" aria-label={`${me.name} 계정 설정`} className="order-2 ml-auto flex min-h-9 items-center gap-2 rounded-full bg-white/25 px-3 text-[13px] font-semibold hover:bg-white/40 sm:order-3 sm:text-[15px]">
           <span className="grid size-6 place-items-center rounded-full bg-mint-soft text-mint-deep">{me.name.slice(0, 1)}</span>
           <span>{me.name}</span>
         </Link>

@@ -14,7 +14,7 @@ import type {
   Village,
   WeeklyReport,
 } from "../api/types";
-import { floorsOf, isCraneActive, nextFloorIn, stageOf } from "../rules";
+import { DAYS_PER_FLOOR, floorsOf, isCraneActive, nextFloorIn, stageOf } from "../rules";
 import { chooseSolution, findSolutions, replyCard, startCard, toCard, toDetail } from "./helpAgent";
 import { SCENARIOS } from "./scenarios";
 import { createSeed, type MockGoal, type MockLink, type MockStore } from "./seed";
@@ -163,6 +163,29 @@ const addDays = (date: ISODate, n: number) =>
 const currentQuarter = (s: MockStore) => s.quarters.find((q) => q.isCurrent)!;
 
 export const mockApi: RingLogApi = {
+  async visit(userId) {
+    const store = load(); const me = requireUser(store);
+    const owner = store.users.find(u => u.id === userId);
+    if (!owner) throw new ApiError(404, "없는 마을이에요");
+    const q = currentQuarter(store);
+    const goals = store.goals.filter(g => g.quarterId === q.id && g.memberIds.includes(me.id) && g.memberIds.includes(userId)).map(g => {
+      const goal = computeGoal(store, g);
+      return {...goal, title: "함께 세운 건물", doneCriteria: "", companyGoalTitle: "", members: [], workDays: 0, lastWorkDate: null};
+    });
+    return delay({owner, village: {quarter: q, today: store.today, goals, rings: [], flowers: [], mailboxCount: 0}});
+  },
+  async guestbook(userId) {
+    requireUser(load());
+    return delay(JSON.parse(localStorage.getItem(`ringlog-guestbook-${userId}`) || "[]") as import("../api/types").GuestbookEntry[]);
+  },
+  async signGuestbook(userId, text) {
+    const store = load(); const me = requireUser(store);
+    if (!store.users.some(u => u.id === userId)) throw new ApiError(404, "없는 마을이에요");
+    if (!text.trim() || text.trim().length > 500) throw new ApiError(400, "1~500자로 작성해 주세요");
+    const entries = JSON.parse(localStorage.getItem(`ringlog-guestbook-${userId}`) || "[]");
+    entries.unshift({id: crypto.randomUUID(), authorName: me.name, text: text.trim(), createdAt: new Date().toISOString()});
+    localStorage.setItem(`ringlog-guestbook-${userId}`, JSON.stringify(entries.slice(0, 100)));
+  },
   async me() {
     const store = load();
     const id = currentUserId();
@@ -238,7 +261,11 @@ export const mockApi: RingLogApi = {
       .filter((l) => l.goalId === goalId && l.userId === me.id && l.status === "confirmed")
       .sort((a, b) => b.date.localeCompare(a.date))
       .map(toMyLink);
-    return delay({ ...computeGoal(store, g), myLinks });
+    // 층 완성일: 참여자 작업일을 날짜순으로 쌓아 5·10·15번째가 놓인 날 (백엔드 floor_completions와 같다)
+    const allDates = g.memberIds.flatMap((uid) => workDatesOf(store, g.id, uid)).sort();
+    const floorCompletedOn = allDates.flatMap((date, i) =>
+      (i + 1) % DAYS_PER_FLOOR === 0 ? [{ floor: (i + 1) / DAYS_PER_FLOOR, date }] : []);
+    return delay({ ...computeGoal(store, g), myLinks, floorCompletedOn });
   },
 
   async createGoal(input) {

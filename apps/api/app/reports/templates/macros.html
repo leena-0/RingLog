@@ -45,6 +45,10 @@
 
 {% macro llm_notice() -%}
 {% if not n.llm_ok %}
+{% if n.error == "LLM을 쓰지 않음" %}
+<div class="notice">AI 요약을 사용하지 않고 수치와 일지 근거만 담았습니다.</div>
+{% else %}
 <div class="notice">AI 문장을 만들지 못해 수치와 일지 근거만 담았습니다.</div>
+{% endif %}
 {% endif %}
 {%- endmacro %}

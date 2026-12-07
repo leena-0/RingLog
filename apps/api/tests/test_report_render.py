@@ -76,6 +76,11 @@ def text_of(html: str) -> str:
 
 
 class TestWeeklyHtml:
+    def test_disabled_llm_notice(self, weekly: ReportFacts) -> None:
+        text = text_of(render_html(weekly, Narrative(error="LLM을 쓰지 않음")))
+        assert "AI 요약을 사용하지 않고" in text
+        assert "AI 문장을 만들지 못해" not in text
+
     def test_fallback_without_llm(self, weekly: ReportFacts) -> None:
         html = render_html(weekly, Narrative(error="down"))
         text = text_of(html)
@@ -161,8 +166,12 @@ class TestPdf:
         pdf = render_pdf(weekly, Narrative(error="down"))
         assert pdf.startswith(b"%PDF")
         fonts = pdf_fonts(pdf)
-        wanted = [f.replace(" ", "") for f in KOREAN_FONTS]
-        assert any(any(k in f.replace(" ", "") for k in wanted) for f in fonts), fonts
+
+        def font_key(value: str) -> str:
+            return "".join(ch for ch in value.lower() if ch.isalnum())
+
+        wanted = [font_key(f) for f in KOREAN_FONTS]
+        assert any(any(k in font_key(f) for k in wanted) for f in fonts), fonts
         text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages)
         assert "개인 주간 리포트" in text
         assert "재시도 로직 수정" in text

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models import Journal
+from app.services.embeddings import Embedder, EmbedError, OllamaEmbedder, index_missing
 from app.services.linker import process_journal
 from app.services.llm import LLM, LLMError, OllamaLLM
 from app.slack.ingest import (
@@ -31,15 +32,25 @@ logger = logging.getLogger("ringlog.slack")
 Linker = Callable[[Session, Journal], None]
 
 
-def make_linker(llm: LLM) -> Linker:
+def make_linker(llm: LLM, embedder: Embedder | None = None) -> Linker:
     def link(session: Session, journal: Journal) -> None:
         try:
-            if process_journal(session, journal, llm):
-                logger.info("일지 분류 id=%s 항목 %s개", journal.id, len(journal.items))
+            if not process_journal(session, journal, llm):
+                return
+            logger.info("일지 분류 id=%s 항목 %s개", journal.id, len(journal.items))
         except LLMError as e:
             # 미처리로 남겨 두고 `python -m app.services.linker`로 다시 처리한다.
             session.rollback()
             logger.warning("일지 분류 실패 id=%s: %s", journal.id, e)
+            return
+        if embedder is None:
+            return
+        try:  # 새 해결 경험을 막힌 일 도우미가 찾을 수 있게 임베딩한다.
+            index_missing(session, embedder)
+        except EmbedError as e:
+            # 분류 결과는 그대로 두고 `python -m app.services.embeddings`로 다시 만든다.
+            session.rollback()
+            logger.warning("해결 경험 임베딩 실패 id=%s: %s", journal.id, e)
 
     return link
 
@@ -88,7 +99,7 @@ def handle_event(
 
 def create_app() -> App:
     app = App(token=settings.slack_bot_token)
-    link = make_linker(OllamaLLM())
+    link = make_linker(OllamaLLM(), OllamaEmbedder())
 
     # Bolt는 이벤트를 먼저 ack하고 리스너를 실행하므로 LLM 호출이 길어도 재전송되지 않는다.
     @app.event("message")

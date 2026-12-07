@@ -1,5 +1,7 @@
+from app.models.auth_token import AuthToken
 from app.models.department import Department
 from app.models.enums import (
+    AuthTokenKind,
     CriterionStatus,
     GoalKind,
     GoalStatus,
@@ -10,6 +12,7 @@ from app.models.enums import (
     LinkSource,
     LinkStatus,
     ReportKind,
+    UserRole,
 )
 from app.models.goal import (
     CompanyGoal,
@@ -29,6 +32,8 @@ from app.models.resolution import Resolution, ResolutionEmbedding
 from app.models.user import User
 
 __all__ = [
+    "AuthToken",
+    "AuthTokenKind",
     "CompanyGoal",
     "CriterionStatus",
     "Department",
@@ -60,5 +65,6 @@ __all__ = [
     "Resolution",
     "ResolutionEmbedding",
     "User",
+    "UserRole",
     "check_goal_kpis",
 ]

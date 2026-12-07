@@ -621,6 +621,9 @@ def seed(session: Session) -> None:
     nayoung = User(name="이나영", department_id=dept["mgmt"].id)
     yerin = User(name="이예린", department_id=dept["mgmt"].id)
     seoyeon = User(name="박서연", department_id=dept["rnd"].id)  # Slack에 없는 다른 팀 동료
+    # 시연용 로그인이 가입 화면 없이 마을로 가도록 가입·동의를 마친 상태로 둔다.
+    for user in (nayoung, yerin, seoyeon):
+        user.signed_up_at = user.consented_at = datetime(2026, 10, 1, 9)
     session.add_all([nayoung, yerin, seoyeon])
     session.flush()
 

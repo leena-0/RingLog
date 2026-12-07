@@ -14,6 +14,7 @@ scripts/report-cron.sh와 crontab 예시 참고. 시각 판단은 서버 시간�
   2분기·4분기가 끝나면 반기(상·하반기) 패키지도 만든다.
   report_catch_up_days가 지난 분기는 새로 만들지 않는다.
 - 대상: 기간과 겹치는 목표의 참여자, 기간 중 일지를 쓴 사람
+- 회사마다 따로 본다. 분기는 회사의 분기이고, 대상도 그 회사 사람만이다.
 
 중복·실패 처리
 - 사람·종류·기간마다 우체통 한 건(DB 유니크 제약). 여러 번, 여러 프로세스가 돌아도 한 번만 만든다.
@@ -42,7 +43,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Goal, GoalMember, Journal, MailboxItem, Quarter, ReportKind, User
+from app.models import (
+    Company,
+    Goal,
+    GoalMember,
+    Journal,
+    MailboxItem,
+    Quarter,
+    ReportKind,
+    User,
+)
 from app.reports.delivery import Deliverer, dm_text
 from app.reports.periods import (
     Period,
@@ -63,8 +73,8 @@ def _at(day: date) -> datetime:
     return datetime.combine(day, datetime.min.time()).replace(hour=settings.report_hour)
 
 
-def due_periods(session: Session, now: datetime) -> list[Period]:
-    """지금 만들어야 하는 기간. 가장 최근 것만 본다.
+def due_periods(session: Session, now: datetime, company_id: int | None) -> list[Period]:
+    """그 회사에서 지금 만들어야 하는 기간. 가장 최근 것만 본다.
 
     오래 꺼져 있었어도 옛 주를 몰아서 만들지 않는다.
     """
@@ -74,23 +84,28 @@ def due_periods(session: Session, now: datetime) -> list[Period]:
     periods = [week_of(monday - timedelta(days=7))]
 
     catch_up = timedelta(days=settings.report_catch_up_days)
-    for q in session.scalars(select(Quarter).order_by(Quarter.end_date)):
+    quarters = select(Quarter).where(Quarter.company_id == company_id).order_by(Quarter.end_date)
+    for q in session.scalars(quarters):
         due = _at(q.end_date + timedelta(days=1))
         if due <= now < due + catch_up:
             periods.append(quarter_period(q))
             if q.quarter in (2, 4):
-                half = half_period(session, q.year, half_of(q.quarter))
+                half = half_period(session, company_id, q.year, half_of(q.quarter))
                 if half is not None:
                     periods.append(half)
     return periods
 
 
-def users_for(session: Session, period: Period) -> list[int]:
+def users_for(session: Session, period: Period, company_id: int | None) -> list[int]:
     members = (
         select(GoalMember.user_id)
         .join(Goal, Goal.id == GoalMember.goal_id)
         .join(Quarter, Quarter.id == Goal.quarter_id)
-        .where(Quarter.start_date <= period.end, Quarter.end_date >= period.start)
+        .where(
+            Quarter.company_id == company_id,
+            Quarter.start_date <= period.end,
+            Quarter.end_date >= period.start,
+        )
     )
     writers = select(Journal.user_id).where(
         Journal.work_date >= period.start, Journal.work_date <= period.end
@@ -98,7 +113,11 @@ def users_for(session: Session, period: Period) -> list[int]:
     # 업무일지 AI 분석에 동의한 사람에게만 리포트를 만든다. (리포트에 LLM 문장이 들어간다)
     candidates = set(session.scalars(union(members, writers)))
     agreed = session.scalars(
-        select(User.id).where(User.id.in_(candidates), User.consented_at.is_not(None))
+        select(User.id).where(
+            User.id.in_(candidates),
+            User.company_id == company_id,
+            User.consented_at.is_not(None),
+        )
     )
     return sorted(agreed)
 
@@ -114,6 +133,18 @@ def _exists(session: Session, user_id: int, kind: ReportKind, period: Period) ->
         )
         is not None
     )
+
+
+def company_ids(session: Session) -> list[int | None]:
+    """리포트를 볼 회사들. 회사가 아직 정해지지 않은 분기·사용자(None)도 한 묶음으로 본다."""
+    ids = set(session.scalars(select(Company.id)))
+    ids |= set(session.scalars(select(Quarter.company_id).distinct()))
+    ids |= set(session.scalars(select(User.company_id).distinct()))
+    return sorted(ids, key=lambda i: (i is None, i or 0))
+
+
+def _due(session: Session, now: datetime) -> list[tuple[int | None, Period]]:
+    return [(c, p) for c in company_ids(session) for p in due_periods(session, now, c)]
 
 
 @dataclass
@@ -135,9 +166,9 @@ def generate_due(
     result: RunResult | None = None,
 ) -> RunResult:
     result = result or RunResult()
-    for period in due_periods(session, now):
+    for company_id, period in _due(session, now):
         kind = KIND_OF[period.kind]
-        for user_id in users_for(session, period):
+        for user_id in users_for(session, period, company_id):
             if _exists(session, user_id, kind, period):
                 result.skipped += 1
                 continue

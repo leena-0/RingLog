@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.auth import current_user
+from app.core.auth import CurrentUser, current_user
 from app.core.db import get_db
 from app.models import (
     CriterionStatus,
@@ -20,6 +20,7 @@ from app.models import (
     Kpi,
     KpiDirection,
     KpiRole,
+    Quarter,
 )
 from app.routers.kpis import KpiProgressOut
 from app.services.kpis import GoalKpiView, goal_kpis
@@ -132,22 +133,30 @@ class BuildingOut(BaseModel):
         )
 
 
-def _goals() -> Select[tuple[Goal]]:
-    """응답에 필요한 KPI·측정값·완료 기준·근거 일지를 한 번에 불러온다."""
-    return select(Goal).options(
-        selectinload(Goal.kpi_links).selectinload(GoalKpi.kpi).selectinload(Kpi.measurements),
-        selectinload(Goal.criteria)
-        .selectinload(GoalCriterion.evidence)
-        .selectinload(JournalItem.journal),
+def _goals(company_id: int | None) -> Select[tuple[Goal]]:
+    """내 회사 분기의 목표. 응답에 필요한 KPI·측정값·완료 기준·근거 일지를 한 번에 불러온다."""
+    return (
+        select(Goal)
+        .join(Quarter, Quarter.id == Goal.quarter_id)
+        .where(Quarter.company_id == company_id)
+        .options(
+            selectinload(Goal.kpi_links).selectinload(GoalKpi.kpi).selectinload(Kpi.measurements),
+            selectinload(Goal.criteria)
+            .selectinload(GoalCriterion.evidence)
+            .selectinload(JournalItem.journal),
+        )
     )
 
 
 @router.get("", response_model=list[BuildingOut])
 def list_goals(
-    db: DB, quarter_id: int | None = Query(None), user_id: int | None = Query(None)
+    db: DB,
+    me: CurrentUser,
+    quarter_id: int | None = Query(None),
+    user_id: int | None = Query(None),
 ) -> list[BuildingOut]:
     """목표별 작업일·층수. quarter_id, user_id(참여자)로 거를 수 있다."""
-    query = _goals().order_by(Goal.id)
+    query = _goals(me.company_id).order_by(Goal.id)
     if quarter_id is not None:
         query = query.where(Goal.quarter_id == quarter_id)
     if user_id is not None:
@@ -156,8 +165,8 @@ def list_goals(
 
 
 @router.get("/{goal_id}", response_model=BuildingOut)
-def get_goal(goal_id: int, db: DB) -> BuildingOut:
-    goal = db.scalar(_goals().where(Goal.id == goal_id))
+def get_goal(goal_id: int, db: DB, me: CurrentUser) -> BuildingOut:
+    goal = db.scalar(_goals(me.company_id).where(Goal.id == goal_id))
     if goal is None:
         raise HTTPException(status_code=404, detail="목표를 찾을 수 없습니다.")
     return BuildingOut.of(buildings(db, [goal])[0])

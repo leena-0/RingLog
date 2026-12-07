@@ -268,12 +268,18 @@ def situation(card: HelpCard) -> str:
 
 
 def search(session: Session, embedder: Embedder, me_id: int, queries: list[str]) -> list[Found]:
-    """동료(본인 제외)의 공개 해결 경험 중 비슷한 것. 같은 문제는 하나만, 한 사람은 2개까지."""
+    """같은 회사 동료(본인 제외)의 공개 해결 경험 중 비슷한 것.
+
+    같은 문제는 하나만, 한 사람은 2개까지. 다른 회사 사람의 경험은 찾지 않는다.
+    """
     qvecs = [normalize(v) for v in embedder.embed(queries)]
+    me = session.get(User, me_id)
     rows = session.execute(
         select(Resolution, ResolutionEmbedding.vector)
         .join(ResolutionEmbedding, ResolutionEmbedding.resolution_id == Resolution.id)
+        .join(User, User.id == Resolution.user_id)
         .where(
+            User.company_id == (me.company_id if me else None),
             Resolution.user_id != me_id,
             Resolution.shared.is_(True),
             ResolutionEmbedding.model == embedder.model,
@@ -410,6 +416,7 @@ def find_solutions(session: Session, llm: LLM, embedder: Embedder, card: HelpCar
             if more:
                 found = search(session, embedder, card.user_id, more)
                 _step(card, "다른 표현으로 다시 검색", f"'{more[0]}' 등 · {len(found)}건 찾았어요")
+        # 이름 가리기는 서버 안에서만 한다. 회사와 상관없이 모든 이름을 가려 더 안전하게.
         names = list(session.scalars(select(User.name)))
         card.solutions.clear()
         session.flush()

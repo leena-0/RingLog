@@ -199,7 +199,7 @@ class TestKpi:
         assert (dau.name, dau.achievement_pct, dau.delta) == ("DAU", None, 50)
 
     def test_half_year_uses_each_quarter_end(self, session: Session, w: dict) -> None:
-        half = half_period(session, 2026, 2)
+        half = half_period(session, None, 2026, 2)
         facts = collect(session, w["me"].id, half)
         wiki = by_title(facts, "위키 개편")
         assert (wiki.kpis[0].current, wiki.kpis[0].baseline) == (1800, 1000)
@@ -300,13 +300,13 @@ class TestPeriods:
         assert (p.start, p.end, p.kind) == (WEEK_START, WEEK_END, PeriodKind.WEEK)
 
     def test_parse(self, session: Session, w: dict) -> None:
-        q = parse_evaluation(session, "2026-q4")
+        q = parse_evaluation(session, None, "2026-q4")
         assert q == quarter_period(w["q4"])
-        h = parse_evaluation(session, "2026-H2")
+        h = parse_evaluation(session, None, "2026-H2")
         assert (h.start, h.end, h.kind) == (date(2026, 7, 1), date(2026, 12, 31), PeriodKind.HALF)
-        assert parse_evaluation(session, "2026-H1") is None  # 1·2분기가 없다
-        assert parse_evaluation(session, "2026-Q5") is None
-        assert parse_evaluation(session, "nope") is None
+        assert parse_evaluation(session, None, "2026-H1") is None  # 1·2분기가 없다
+        assert parse_evaluation(session, None, "2026-Q5") is None
+        assert parse_evaluation(session, None, "nope") is None
 
     def test_contains(self) -> None:
         p = Period(PeriodKind.WEEK, WEEK_START, WEEK_END, "")

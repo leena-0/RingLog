@@ -18,6 +18,7 @@ from app.models import (
     LinkStatus,
     MailboxItem,
     Quarter,
+    User,
 )
 from app.reports.periods import local_now
 from app.services.workdays import buildings
@@ -31,9 +32,14 @@ def _text(value: str) -> dict[str, str]:
 def home_view(session: Session, user_id: int, name: str) -> dict:
     """Slack Home 탭의 내용. 숫자는 현재 DB의 사용자 데이터만 집계한다."""
     today = local_now().date()
+    user = session.get(User, user_id)
     quarter = session.scalar(
         select(Quarter)
-        .where(Quarter.start_date <= today, Quarter.end_date >= today)
+        .where(
+            Quarter.company_id == (user.company_id if user else None),
+            Quarter.start_date <= today,
+            Quarter.end_date >= today,
+        )
         .order_by(Quarter.id.desc())
     )
     goals = (

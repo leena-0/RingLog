@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -25,12 +25,20 @@ def today() -> date:
     return datetime.now(ZoneInfo(settings.timezone)).date()
 
 
-def current_quarter(session: Session, on: date | None = None) -> Quarter | None:
-    """오늘이 들어 있는 분기. 없으면 오늘 이전에 시작한 가장 최근 분기."""
+def company_quarters(company_id: int | None) -> Select[tuple[Quarter]]:
+    """그 회사의 분기. 분기는 회사마다 따로 있다."""
+    return select(Quarter).where(Quarter.company_id == company_id)
+
+
+def current_quarter(
+    session: Session, company_id: int | None, on: date | None = None
+) -> Quarter | None:
+    """그 회사의 오늘이 들어 있는 분기. 없으면 오늘 이전에 시작한 가장 최근 분기."""
     on = on or today()
-    q = session.scalar(select(Quarter).where(Quarter.start_date <= on, Quarter.end_date >= on))
+    base = company_quarters(company_id)
+    q = session.scalar(base.where(Quarter.start_date <= on, Quarter.end_date >= on))
     return q or session.scalar(
-        select(Quarter).where(Quarter.start_date <= on).order_by(Quarter.start_date.desc())
+        base.where(Quarter.start_date <= on).order_by(Quarter.start_date.desc())
     )
 
 

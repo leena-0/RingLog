@@ -261,9 +261,9 @@ def evidence_pdf(
         raise HTTPException(status_code=422, detail="quarter_id와 period 중 하나만 주세요")
     if quarter_id is not None:
         q = db.get(Quarter, quarter_id)
-        p = quarter_period(q) if q else None
+        p = quarter_period(q) if q and q.company_id == me.company_id else None
     else:
-        p = parse_evaluation(db, period or "")
+        p = parse_evaluation(db, me.company_id, period or "")
     if p is None:
         raise HTTPException(status_code=404, detail="기간을 찾을 수 없어요")
     return _report_pdf(db, me.id, p, llm)

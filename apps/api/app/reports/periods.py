@@ -50,10 +50,14 @@ def half_of(quarter: int) -> int:
     return 1 if quarter <= 2 else 2
 
 
-def half_period(session: Session, year: int, half: int) -> Period | None:
-    """그 반기에 속한 분기들의 첫날~마지막 날. 분기가 하나도 없으면 None."""
+def half_period(session: Session, company_id: int | None, year: int, half: int) -> Period | None:
+    """그 회사 반기에 속한 분기들의 첫날~마지막 날. 분기가 하나도 없으면 None."""
     quarters = session.scalars(
-        select(Quarter).where(Quarter.year == year, Quarter.quarter.in_([2 * half - 1, 2 * half]))
+        select(Quarter).where(
+            Quarter.company_id == company_id,
+            Quarter.year == year,
+            Quarter.quarter.in_([2 * half - 1, 2 * half]),
+        )
     ).all()
     if not quarters:
         return None
@@ -68,13 +72,17 @@ def half_period(session: Session, year: int, half: int) -> Period | None:
 _EVAL = re.compile(r"^(\d{4})-([QH])([1-4])$")
 
 
-def parse_evaluation(session: Session, value: str) -> Period | None:
-    """'2026-Q4' 또는 '2026-H2'. 없는 분기면 None."""
+def parse_evaluation(session: Session, company_id: int | None, value: str) -> Period | None:
+    """그 회사의 '2026-Q4' 또는 '2026-H2'. 없는 분기면 None."""
     m = _EVAL.match(value.strip().upper())
     if not m:
         return None
     year, kind, n = int(m[1]), m[2], int(m[3])
     if kind == "H":
-        return half_period(session, year, n) if n <= 2 else None
-    q = session.scalar(select(Quarter).where(Quarter.year == year, Quarter.quarter == n))
+        return half_period(session, company_id, year, n) if n <= 2 else None
+    q = session.scalar(
+        select(Quarter).where(
+            Quarter.company_id == company_id, Quarter.year == year, Quarter.quarter == n
+        )
+    )
     return quarter_period(q) if q else None

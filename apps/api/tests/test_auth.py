@@ -595,7 +595,7 @@ class TestConsent:
         session.commit()
         for u in (stranger, agreed):
             journal(session, u)
-        assert users_for(session, week_of(date(2026, 12, 1))) == [agreed.id]
+        assert users_for(session, week_of(date(2026, 12, 1)), None) == [agreed.id]
 
 
 # ---------- Slack 일지 수집과의 관계 ----------

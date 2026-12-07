@@ -280,12 +280,14 @@ def weekdays(start: date, end: date) -> list[date]:
     return days
 
 
-def make_quarters(session: Session) -> list[Quarter]:
+def make_quarters(session: Session, company: Company) -> list[Quarter]:
     quarters = []
     for q in range(1, 5):
         start = date(2026, 3 * q - 2, 1)
         end = (date(2026, 3 * q + 1, 1) if q < 4 else date(2027, 1, 1)) - timedelta(days=1)
-        quarters.append(Quarter(year=2026, quarter=q, start_date=start, end_date=end))
+        quarters.append(
+            Quarter(company_id=company.id, year=2026, quarter=q, start_date=start, end_date=end)
+        )
     session.add_all(quarters)
     session.flush()
     return quarters
@@ -636,7 +638,7 @@ def seed(session: Session) -> None:
     session.add_all([nayoung, yerin, seoyeon])
     session.flush()
 
-    q1, q2, q3, q4 = make_quarters(session)
+    q1, q2, q3, q4 = make_quarters(session, company)
 
     # ----- 지난 분기 (나이테) -----
     past_criteria: list[tuple[Goal, list[CriterionSpec]]] = []

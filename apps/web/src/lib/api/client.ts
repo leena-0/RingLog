@@ -1,6 +1,7 @@
 import type {
   Album,
   CompanyGoal,
+  CompanySettings,
   CompanyGoalSummary,
   CreateGoalInput,
   Department,
@@ -27,7 +28,8 @@ export interface RingLogApi {
   me(): Promise<Me | null>;
   listDemoUsers(): Promise<User[]>; // 시연용 로그인 사용자. live는 백엔드 DEV_LOGIN=true일 때만 (아니면 빈 배열)
   loginAs(userId: number): Promise<Me>; // 시연용 로그인 (live: 세션 쿠키)
-  slackLoginUrl(): string; // live: 백엔드의 Slack OAuth 시작 주소
+  slackLoginUrl(team?: string | null): string; // live: 백엔드의 Slack OAuth 시작 주소. team이면 그 워크스페이스로
+  slackInstallUrl(): string; // live: 워크스페이스에 봇 설치 (처음 설치한 사람이 그 회사 관리자)
   logout(): Promise<void>;
 
   // 이메일 로그인 (가입은 Slack으로만. 가입한 뒤 비밀번호를 정하면 쓸 수 있다)
@@ -40,6 +42,10 @@ export interface RingLogApi {
   departments(): Promise<Department[]>;
   saveSignup(details: SignupDetails): Promise<Me>; // 부서(필수)·직무·AI 분석 동의
   saveProfile(profile: Profile): Promise<Me>; // 캐릭터·땅·마을 이름
+
+  // 회사 설정 (관리자)
+  companySettings(): Promise<CompanySettings>;
+  saveCompanySettings(input: { journalChannelId: string | null }): Promise<CompanySettings>;
 
   // 마을·목표
   village(): Promise<Village>;
@@ -137,7 +143,8 @@ export const liveApi: RingLogApi = {
   listDemoUsers: () =>
     http<User[]>("/auth/dev-users").catch((e) => (e instanceof ApiError && e.status === 404 ? [] : Promise.reject(e))),
   loginAs: (userId) => http<Me>("/auth/dev-login", { method: "POST", json: { userId } }),
-  slackLoginUrl: () => `${BASE}/auth/slack/login`,
+  slackLoginUrl: (team) => `${BASE}/auth/slack/login${team ? `?team=${encodeURIComponent(team)}` : ""}`,
+  slackInstallUrl: () => `${BASE}/slack/install`,
   logout: () => http<void>("/auth/logout", { method: "POST" }),
 
   emailLogin: (email, password) => http<Me>("/auth/login", { method: "POST", json: { email, password } }),
@@ -151,6 +158,9 @@ export const liveApi: RingLogApi = {
   departments: () => http<Department[]>("/departments"),
   saveSignup: (details) => http<Me>("/api/me/signup", { method: "PUT", json: details }),
   saveProfile: (profile) => http<Me>("/api/me/profile", { method: "PUT", json: profile }),
+
+  companySettings: () => http<CompanySettings>("/api/admin/company"),
+  saveCompanySettings: (input) => http<CompanySettings>("/api/admin/company", { method: "PUT", json: input }),
 
   village: () => http<Village>("/api/village"),
   goal: (id) => http<GoalDetail>(`/api/goals/${id}`),

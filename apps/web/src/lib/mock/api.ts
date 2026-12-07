@@ -179,6 +179,13 @@ export const mockApi: RingLogApi = {
     return delay(toMe(store, store.users.find((u) => u.id === userId)!));
   },
   slackLoginUrl: () => "/login",
+  slackInstallUrl: () => "/login",
+  async companySettings() {
+    throw new ApiError(400, MOCK_ONLY_DEMO);
+  },
+  async saveCompanySettings() {
+    throw new ApiError(400, MOCK_ONLY_DEMO);
+  },
   async saveProfile(profile) {
     const store = load();
     const me = requireUser(store);

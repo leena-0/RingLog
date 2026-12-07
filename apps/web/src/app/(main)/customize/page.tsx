@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { CompanyCard } from "@/components/customize/CompanyCard";
 import { PasswordCard } from "@/components/customize/PasswordCard";
 import { ProfileEditor } from "@/components/customize/ProfileEditor";
 import { TopBar } from "@/components/ui/TopBar";
@@ -19,6 +20,7 @@ export default function CustomizePage() {
       <div className="px-5 lg:px-0 pb-6">
         <ProfileEditor mode="edit" />
         {API_MODE === "live" && me.data && <PasswordCard me={me.data} />}
+        {API_MODE === "live" && me.data?.role === "admin" && <CompanyCard />}
         <button
           type="button"
           className="mt-8 min-h-11 text-[14px] text-ink-soft underline"

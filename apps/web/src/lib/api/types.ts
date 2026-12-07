@@ -68,6 +68,20 @@ export interface Department {
   parentId: number | null;
 }
 
+/** 회사(워크스페이스) 설정. 관리자만 (GET·PUT /api/admin/company) */
+export interface CompanySettings {
+  id: number;
+  name: string;
+  slackTeamId: string | null;
+  slackTeamDomain: string | null;
+  /** 이 워크스페이스에 봇이 설치돼 일지를 받을 수 있는지 */
+  botInstalled: boolean;
+  /** 업무일지 채널 ID (C...). 봇을 이 채널에 초대해야 한다 */
+  journalChannelId: string | null;
+  /** 봇 설치·다시 설치 주소 */
+  installUrl: string;
+}
+
 export interface SignupDetails {
   departmentId: number;
   jobTitle: string | null;

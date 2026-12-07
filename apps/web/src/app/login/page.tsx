@@ -10,16 +10,22 @@ import { SproutBadge } from "@/components/village/Sprout";
 import { api, API_MODE } from "@/lib/api";
 import { keys } from "@/lib/hooks/queries";
 
-/** 백엔드 Slack 콜백이 /login?error=<code>로 보낸다 (app/routers/auth.py) */
+/** 백엔드 Slack 로그인·봇 설치 콜백이 /login?error=<code>로 보낸다 (app/routers/auth.py, workspaces.py) */
 const SLACK_ERRORS: Record<string, string> = {
   slack_cancelled: "Slack 로그인을 취소했어요.",
   state_mismatch: "로그인 요청이 만료됐어요. 다시 시도해 주세요.",
   slack_failed: "Slack 로그인에 실패했어요. 잠시 후 다시 시도해 주세요.",
   slack_not_configured: "Slack 로그인이 아직 준비되지 않았어요. 이메일로 로그인해 주세요.",
-  other_workspace: "RingLog를 쓰는 워크스페이스의 Slack 계정으로 로그인해 주세요.",
+  other_workspace: "RingLog 봇이 설치된 워크스페이스의 Slack 계정으로 로그인해 주세요. 우리 회사에서 처음 쓰면 아래에서 봇을 먼저 설치해 주세요.",
   not_allowed: "게스트나 비활성 Slack 계정은 쓸 수 없어요.",
   inactive: "사용할 수 없는 계정이에요. 관리자에게 문의해 주세요.",
+  install_cancelled: "봇 설치를 취소했어요.",
+  install_failed: "봇 설치에 실패했어요. 잠시 후 다시 시도해 주세요.",
+  enterprise_install: "조직(Enterprise Grid) 전체 설치는 아직 지원하지 않아요. 워크스페이스 하나에 설치해 주세요.",
 };
+
+/** Slack 워크스페이스 ID (T...) */
+const TEAM_ID = /^[TE][A-Z0-9]{2,30}$/;
 
 export default function LoginPage() {
   return (
@@ -45,6 +51,9 @@ function LiveLogin() {
   const qc = useQueryClient();
   const params = useSearchParams();
   const slackError = params.get("error");
+  const installed = params.get("installed") === "1";
+  const team = params.get("team");
+  const loginTeam = team && TEAM_ID.test(team) ? team : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(slackError ? (SLACK_ERRORS[slackError] ?? SLACK_ERRORS.slack_failed) : null);
@@ -67,7 +76,12 @@ function LiveLogin() {
 
   return (
     <>
-      <a href={api.slackLoginUrl()} className="candy w-full">Slack으로 시작하기</a>
+      {installed && (
+        <p role="status" className="rounded-2xl border-2 border-line bg-white px-4 py-3 text-[14px] leading-relaxed">
+          RingLog 봇을 설치했어요. 설치한 Slack 계정으로 시작하면 우리 회사 관리자가 되고, 마을 꾸미기에서 업무일지 채널을 정할 수 있어요.
+        </p>
+      )}
+      <a href={api.slackLoginUrl(loginTeam)} className="candy w-full">Slack으로 시작하기</a>
       <div className="flex items-center gap-3 text-[13px] text-ink-soft my-1" aria-hidden="true">
         <span className="h-px flex-1 bg-line" />또는 이메일 로그인<span className="h-px flex-1 bg-line" />
       </div>
@@ -85,6 +99,7 @@ function LiveLogin() {
         처음이면 Slack으로 시작해 주세요. 이메일 로그인은 Slack으로 가입한 뒤 마을 꾸미기에서 비밀번호를 정하면 쓸 수 있어요.
       </p>
       <Link href="/forgot-password" className="text-center text-[14px] underline text-ink-soft">비밀번호를 잊었어요</Link>
+      <a href={api.slackInstallUrl()} className="text-center text-[14px] underline text-ink-soft">우리 회사 Slack에 RingLog 설치하기</a>
     </>
   );
 }

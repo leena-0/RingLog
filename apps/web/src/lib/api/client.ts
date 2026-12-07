@@ -30,10 +30,9 @@ export interface RingLogApi {
   slackLoginUrl(): string; // live: 백엔드의 Slack OAuth 시작 주소
   logout(): Promise<void>;
 
-  // 이메일 가입·로그인
-  signup(input: { email: string; name: string; password: string }): Promise<void>; // 인증 메일 발송
-  verifyEmail(token: string): Promise<Me>; // 메일 링크 → 가입 완료·로그인
+  // 이메일 로그인 (가입은 Slack으로만. 가입한 뒤 비밀번호를 정하면 쓸 수 있다)
   emailLogin(email: string, password: string): Promise<Me>;
+  setPassword(currentPassword: string | null, newPassword: string): Promise<Me>; // 처음이면 current는 null
   forgotPassword(email: string): Promise<void>; // 재설정 메일 발송
   resetPassword(token: string, password: string): Promise<Me>; // 새 비밀번호 → 로그인
 
@@ -141,11 +140,9 @@ export const liveApi: RingLogApi = {
   slackLoginUrl: () => `${BASE}/auth/slack/login`,
   logout: () => http<void>("/auth/logout", { method: "POST" }),
 
-  signup: async (input) => {
-    await http<unknown>("/auth/signup", { method: "POST", json: input });
-  },
-  verifyEmail: (token) => http<Me>("/auth/verify-email", { method: "POST", json: { token } }),
   emailLogin: (email, password) => http<Me>("/auth/login", { method: "POST", json: { email, password } }),
+  setPassword: (currentPassword, newPassword) =>
+    http<Me>("/api/me/password", { method: "PUT", json: { currentPassword, newPassword } }),
   forgotPassword: async (email) => {
     await http<unknown>("/auth/password/forgot", { method: "POST", json: { email } });
   },

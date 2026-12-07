@@ -79,6 +79,7 @@ const MOCK_DEPARTMENTS: Department[] = [
 function toMe(store: MockStore, user: User): Me {
   return {
     ...user,
+    company: { id: 1, name: "10M_Heroes" },
     email: null,
     role: "member",
     departmentId: user.id === 3 ? 2 : 3,
@@ -90,7 +91,7 @@ function toMe(store: MockStore, user: User): Me {
   };
 }
 
-const MOCK_ONLY_DEMO = "시연 모드에서는 이메일 가입·로그인을 쓸 수 없어요. 시연용 사용자를 골라 주세요.";
+const MOCK_ONLY_DEMO = "시연 모드에서는 이메일 로그인을 쓸 수 없어요. 시연용 사용자를 골라 주세요.";
 
 /** ms: 막힌 일 도우미는 AI가 생각하는 시간을 흉내 내려고 조금 길게 기다린다 */
 const delay = <T,>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms));
@@ -186,13 +187,10 @@ export const mockApi: RingLogApi = {
     save(store);
     return delay(toMe(store, user));
   },
-  async signup() {
-    throw new ApiError(400, MOCK_ONLY_DEMO);
-  },
-  async verifyEmail() {
-    throw new ApiError(400, MOCK_ONLY_DEMO);
-  },
   async emailLogin() {
+    throw new ApiError(400, MOCK_ONLY_DEMO);
+  },
+  async setPassword() {
     throw new ApiError(400, MOCK_ONLY_DEMO);
   },
   async forgotPassword() {

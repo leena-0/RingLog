@@ -40,7 +40,15 @@ export type UserRole = "member" | "admin";
  * 로그인한 본인 정보 (GET /api/me). 동료 목록(User)에는 없는 이메일·역할이 있다.
  * 화면 순서: signedUp이 false면 /signup(부서·동의) → profile이 null이면 /onboarding → 마을
  */
+/** 회사 = Slack 워크스페이스. Slack으로 가입하면 정해진다 */
+export interface Company {
+  id: number;
+  name: string;
+}
+
 export interface Me extends User {
+  company: Company | null;
+  /** Slack 계정 이메일. 비밀번호를 정하면 이메일 로그인 아이디가 된다 */
   email: string | null;
   /** admin은 회사 설정(부서·분기·회사 목표·KPI)만 관리한다. 다른 사람 기록은 볼 수 없다 */
   role: UserRole;

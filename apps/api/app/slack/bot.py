@@ -17,6 +17,7 @@ from app.core.db import SessionLocal
 from app.models import Journal
 from app.services.linker import process_journal
 from app.services.llm import LLM, LLMError, OllamaLLM
+from app.slack.home import publish_home
 from app.slack.ingest import (
     SlackProfile,
     delete_message,
@@ -94,6 +95,11 @@ def create_app() -> App:
     @app.event("message")
     def on_message(event: dict[str, Any], client: WebClient) -> None:
         handle_event(event, client, link=link)
+
+    @app.event("app_home_opened")
+    def on_home_opened(event: dict[str, Any], client: WebClient) -> None:
+        if event.get("tab") == "home" and event.get("user"):
+            publish_home(event["user"], client, profile_fetcher(client))
 
     return app
 

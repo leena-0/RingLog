@@ -3,6 +3,9 @@ display_information:
   name: RingLog
   description: 업무일지를 목표와 연결해 성장 기록으로 남깁니다.
 features:
+  app_home:
+    home_tab_enabled: true
+    messages_tab_enabled: true
   bot_user:
     display_name: RingLog
     always_online: true
@@ -19,6 +22,7 @@ oauth_config:
 settings:
   event_subscriptions:
     bot_events:
+      - app_home_opened
       - message.channels
       - message.groups
   socket_mode_enabled: true

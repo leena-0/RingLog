@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     slack_journal_channel_id: str = ""  # 업무일지 채널 ID (C...)
     # 리포트의 Slack 원문 링크용 (https://<워크스페이스>.slack.com). 비우면 봇 토큰으로 조회한다.
     slack_workspace_url: str = ""
+    # 배포된 웹 도시 주소. 비어 있으면 Slack 앱 홈에 웹 링크를 표시하지 않는다.
+    ringlog_web_url: str = ""
 
     # 리포트 정기 생성 (timezone 기준). 주간은 월요일, 평가 패키지는 분기·반기 종료 다음 날.
     report_hour: int = 9

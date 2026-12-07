@@ -35,7 +35,8 @@ NEXT_PUBLIC_API_BASE_URL=http://<노트북 사설 IP>:8000   # 휴대폰에서 �
 
 1. `docs/API_CONTRACT.md`의 엔드포인트 (응답은 snake_case로 줘도 됨, 프론트가 camelCase로 바꿔 받음)
 2. CORS: `allow_origins=["http://<IP>:3000", "http://localhost:3000"]`, `allow_credentials=True`
-3. 로그인: `GET /auth/slack/login` → Slack OAuth(Sign in with Slack) → 세션 쿠키 → 프론트 `/`로 리다이렉트
+3. 로그인: `GET /auth/slack/login` → Slack OAuth(Sign in with Slack) → 세션 쿠키 → 프론트 `/`로 리다이렉트 (아직 없음)
+   - Slack 로그인 전까지는 백엔드 `.env`에 `DEV_LOGIN=true`를 넣으면, 로그인 화면에 시연용 사용자 목록이 나와 골라서 들어갈 수 있어요
 
 ## 폴더 구조
 
@@ -51,7 +52,7 @@ ringlog-web/
 │  │  ├─ layout.tsx             폰트, 뷰포트(노치 대응), PWA 메타
 │  │  ├─ globals.css            디자인 토큰(파스텔 색·둥근 모서리), 캔디 버튼, 애니메이션
 │  │  ├─ providers.tsx          TanStack Query
-│  │  ├─ login/page.tsx         로그인 (live: Slack, mock: 사용자 고르기)
+│  │  ├─ login/page.tsx         로그인 (live: Slack + 시연용 로그인이 켜져 있으면 사용자 고르기, mock: 사용자 고르기)
 │  │  ├─ onboarding/page.tsx    처음 로그인: 캐릭터 → 나이테 땅 → 마을 이름
 │  │  ├─ demo/page.tsx          시연 도구: 시나리오 일지 올리기 → AI 처리 결과
 │  │  └─ (main)/                로그인 후 영역. 아래 탭바가 붙음

@@ -22,8 +22,8 @@ import type {
 export interface RingLogApi {
   // 로그인
   me(): Promise<User | null>;
-  listDemoUsers(): Promise<User[]>; // mock 전용 (live는 빈 배열)
-  loginAs(userId: number): Promise<User>; // mock 전용
+  listDemoUsers(): Promise<User[]>; // 시연용 로그인 사용자. live는 백엔드 DEV_LOGIN=true일 때만 (아니면 빈 배열)
+  loginAs(userId: number): Promise<User>; // 시연용 로그인 (live: 세션 쿠키)
   slackLoginUrl(): string; // live: 백엔드의 Slack OAuth 시작 주소
   logout(): Promise<void>;
   saveProfile(profile: Profile): Promise<User>; // 캐릭터·땅·마을 이름
@@ -110,10 +110,9 @@ async function http<T>(path: string, init?: RequestInit & { json?: unknown }): P
 
 export const liveApi: RingLogApi = {
   me: () => http<User>("/api/me").catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
-  listDemoUsers: async () => [],
-  loginAs: async () => {
-    throw new ApiError(400, "live 모드에서는 Slack으로 로그인해요");
-  },
+  listDemoUsers: () =>
+    http<User[]>("/auth/dev-users").catch((e) => (e instanceof ApiError && e.status === 404 ? [] : Promise.reject(e))),
+  loginAs: (userId) => http<User>("/auth/dev-login", { method: "POST", json: { userId } }),
   slackLoginUrl: () => `${BASE}/auth/slack/login`,
   logout: () => http<void>("/auth/logout", { method: "POST" }),
   saveProfile: (profile) => http<User>("/api/me/profile", { method: "PUT", json: profile }),

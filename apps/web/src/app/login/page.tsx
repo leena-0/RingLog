@@ -10,7 +10,9 @@ import { api, API_MODE } from "@/lib/api";
 export default function LoginPage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const users = useQuery({ queryKey: ["demoUsers"], queryFn: api.listDemoUsers, enabled: API_MODE === "mock" });
+  // live 모드는 백엔드가 시연용 로그인(DEV_LOGIN=true)을 켰을 때만 사용자 목록이 온다
+  const users = useQuery({ queryKey: ["demoUsers"], queryFn: api.listDemoUsers });
+  const demoUsers = users.data ?? [];
 
   const pick = async (id: number) => {
     await api.loginAs(id);
@@ -31,19 +33,18 @@ export default function LoginPage() {
       </div>
 
       <div className="pb-safe mb-6 flex flex-col gap-3">
-        {API_MODE === "live" ? (
-          <a href={api.slackLoginUrl()} className="candy w-full">Slack으로 시작하기</a>
-        ) : (
+        {API_MODE === "live" && <a href={api.slackLoginUrl()} className="candy w-full">Slack으로 시작하기</a>}
+        {demoUsers.length > 0 && (
           <>
             <p className="text-center text-[14px] text-ink-soft">시연용 사용자를 골라 주세요</p>
-            {users.data?.map((u) => (
+            {demoUsers.map((u) => (
               <button key={u.id} type="button" onClick={() => pick(u.id)} className="candy candy-white w-full !justify-start">
                 <Avatar name={u.name} id={u.id} color={u.color} size={34} />
                 <span className="flex-1 text-left">{u.name}</span>
                 <span className="text-[12px] text-ink-soft font-[family-name:var(--font-body)]">{u.slackUserId ? "Slack 연결됨" : "Slack 미연결"}</span>
               </button>
             ))}
-            <Link href="/demo" className="text-center text-[14px] underline text-ink-soft mt-1">시연 도구: Slack 일지 올려 보기</Link>
+            {API_MODE === "mock" && <Link href="/demo" className="text-center text-[14px] underline text-ink-soft mt-1">시연 도구: Slack 일지 올려 보기</Link>}
           </>
         )}
       </div>

@@ -1,0 +1,351 @@
+"""MVP 화면 API: 로그인·내 정보, 마을, 목표, 회사 목표, 우체통."""
+
+from collections.abc import Iterator
+from datetime import date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core import auth
+from app.core.config import settings
+from app.core.db import get_db
+from app.main import app
+from app.models import (
+    CompanyGoal,
+    Flower,
+    Goal,
+    GoalLink,
+    GoalStatus,
+    HelpCard,
+    HelpCardStatus,
+    ItemType,
+    Journal,
+    JournalItem,
+    LinkSource,
+    LinkStatus,
+    Quarter,
+    User,
+)
+from app.routers import village as village_router
+from app.services import village as village_service
+from tests.factories import make_goal
+
+TODAY = date(2026, 12, 7)
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(village_service, "today", lambda: TODAY)
+    monkeypatch.setattr(village_router, "today", lambda: TODAY)
+
+
+def item(
+    session: Session,
+    user: User,
+    day: date,
+    text: str,
+    links: list[tuple[Goal, LinkStatus, float]],
+    kind: ItemType = ItemType.DONE,
+) -> JournalItem:
+    j = Journal(user_id=user.id, raw_text=text, work_date=day)
+    it = JournalItem(seq=0, text=text, start_offset=0, end_offset=len(text), item_type=kind)
+    for goal, status, conf in links:
+        it.links.append(
+            GoalLink(goal_id=goal.id, status=status, source=LinkSource.AI, confidence=conf)
+        )
+    j.items.append(it)
+    session.add(j)
+    session.flush()
+    return it
+
+
+@pytest.fixture
+def world(session: Session) -> dict:
+    q3 = Quarter(year=2026, quarter=3, start_date=date(2026, 7, 1), end_date=date(2026, 9, 30))
+    q4 = Quarter(year=2026, quarter=4, start_date=date(2026, 10, 1), end_date=date(2026, 12, 31))
+    users = {n: User(name=n) for n in ["이나영", "이예린", "박서연"]}
+    session.add_all([q3, q4, *users.values()])
+    session.flush()
+    co = CompanyGoal(
+        quarter_id=q4.id, title="결제 안정성 강화", description="결제 실패율 0.5% 이하"
+    )
+    old_co = CompanyGoal(quarter_id=q3.id, title="지난 분기 목표")
+    session.add_all([co, old_co])
+    session.flush()
+    na, ye = users["이나영"], users["이예린"]
+    payment = make_goal(session, q4, "결제 모듈 안정화", [na, ye])
+    payment.company_goal_id = co.id
+    guide = make_goal(session, q4, "온보딩 가이드", [na])
+    wiki = make_goal(session, q3, "위키 개편", [na])
+    wiki.status, wiki.completed_at = GoalStatus.COMPLETED, datetime(2026, 9, 20)
+    # 결제: 나영 4일 + 예린 2일 = 6일(1층), 같은 날 두 항목은 하루
+    for d in [1, 2, 3, 4]:
+        item(
+            session,
+            na,
+            TODAY - timedelta(days=10 + d),
+            f"결제 작업 {d}",
+            [(payment, LinkStatus.CONFIRMED, 0.9)],
+        )
+    item(
+        session,
+        na,
+        TODAY - timedelta(days=11),
+        "결제 작업 같은 날",
+        [(payment, LinkStatus.CONFIRMED, 0.9)],
+    )
+    for d in [2, 3]:
+        item(
+            session,
+            ye,
+            TODAY - timedelta(days=d),
+            f"예린 결제 {d}",
+            [(payment, LinkStatus.CONFIRMED, 0.95)],
+        )
+    # 계획 항목·확인 대기는 작업일이 아니다
+    item(
+        session, na, TODAY, "내일 결제 배포", [(payment, LinkStatus.CONFIRMED, 0.9)], ItemType.PLAN
+    )
+    pending = item(
+        session,
+        na,
+        TODAY - timedelta(days=1),
+        "결제 안내 문서 작성",
+        [(payment, LinkStatus.PENDING, 0.6), (guide, LinkStatus.PENDING, 0.55)],
+    )
+    item(session, ye, TODAY, "예린 확인 대기", [(payment, LinkStatus.PENDING, 0.6)])
+    card = HelpCard(
+        user_id=ye.id, title="막힌 일", status=HelpCardStatus.REPORTED, answers={}, asked={},
+        last_asked=[], steps=[],
+    )  # fmt: skip
+    session.add(card)
+    session.flush()
+    session.add(
+        Flower(owner_user_id=na.id, help_card_id=card.id, topic="막힌 일", problem_text="p",
+               solution_text="s", created_at=datetime(2026, 11, 30, 10))
+    )  # fmt: skip
+    session.commit()
+    return {"q3": q3, "q4": q4, "users": users, "co": co, "old_co": old_co,
+            "payment": payment, "guide": guide, "wiki": wiki, "pending": pending}  # fmt: skip
+
+
+@pytest.fixture
+def client(engine: Engine) -> Iterator[TestClient]:
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def _db() -> Iterator[Session]:
+        with factory() as s:
+            yield s
+
+    app.dependency_overrides[get_db] = _db
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def h(user: User) -> dict[str, str]:
+    return {"X-User-Id": str(user.id)}
+
+
+class TestLogin:
+    def test_session_cookie_roundtrip(self) -> None:
+        value = auth.make_session(7, now=1000)
+        assert auth.read_session(value, now=1001) == 7
+        assert auth.read_session(value.replace("7.", "8.", 1), now=1001) is None  # 위조
+        assert auth.read_session(value, now=1000 + settings.session_days * 86400 + 1) is None
+        assert auth.read_session("엉망") is None and auth.read_session(None) is None
+
+    def test_dev_login_flow(
+        self, client: TestClient, world: dict, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert client.get("/auth/dev-users").status_code == 404  # 꺼져 있으면 없음
+        monkeypatch.setattr(settings, "dev_login", True)
+        names = [u["name"] for u in client.get("/auth/dev-users").json()]
+        assert names == ["이나영", "이예린", "박서연"]
+        assert client.get("/api/me").status_code == 401
+        na = world["users"]["이나영"]
+        res = client.post("/auth/dev-login", json={"user_id": na.id})
+        assert res.status_code == 200 and settings.session_cookie in res.cookies
+        me = client.get("/api/me").json()  # 쿠키로 로그인
+        assert me == {"id": na.id, "name": "이나영", "slack_user_id": None, "profile": None}
+        assert client.post("/auth/logout").status_code == 204
+        client.cookies.clear()
+        assert client.get("/api/me").status_code == 401
+        assert client.post("/auth/dev-login", json={"user_id": 999}).status_code == 404
+
+    def test_profile_and_colleagues(self, client: TestClient, world: dict) -> None:
+        na = world["users"]["이나영"]
+        body = {
+            "character_id": "mushroom",
+            "outfit_id": "sky",
+            "land_id": "beach",
+            "village_name": " ",
+        }
+        me = client.put("/api/me/profile", json=body, headers=h(na)).json()
+        assert me["profile"] == {"character_id": "mushroom", "outfit_id": "sky",
+                                 "land_id": "beach", "village_name": "이나영의 마을"}  # fmt: skip
+        assert client.get("/api/me", headers=h(na)).json()["profile"]["land_id"] == "beach"
+        assert [u["name"] for u in client.get("/api/users", headers=h(na)).json()] == [
+            "이예린",
+            "박서연",
+        ]
+
+
+class TestVillage:
+    def test_village(self, client: TestClient, world: dict) -> None:
+        v = client.get("/api/village", headers=h(world["users"]["이나영"])).json()
+        assert v["quarter"]["label"] == "2026 Q4" and v["quarter"]["is_current"]
+        assert v["today"] == "2026-12-07"
+        goals = {g["title"]: g for g in v["goals"]}
+        assert set(goals) == {"결제 모듈 안정화", "온보딩 가이드"}
+        p = goals["결제 모듈 안정화"]
+        assert (p["work_days"], p["floors"], p["next_floor_in"], p["stage"]) == (
+            6,
+            1,
+            4,
+            "building",
+        )
+        assert {m["name"]: m["work_days"] for m in p["members"]} == {"이나영": 4, "이예린": 2}
+        assert p["is_shared"] and p["company_goal_title"] == "결제 안정성 강화"
+        assert p["last_work_date"] == "2026-12-05" and p["crane_active"]
+        g = goals["온보딩 가이드"]
+        assert (g["work_days"], g["stage"], g["crane_active"], g["last_work_date"]) == (
+            0,
+            "lot",
+            False,
+            None,
+        )
+        assert v["rings"] == [{"quarter_id": world["q3"].id, "label": "2026 Q3",
+                               "goal_count": 1, "completed_count": 1}]  # fmt: skip
+        assert [f["topic"] for f in v["flowers"]] == ["막힌 일"]
+        assert v["mailbox_count"] == 1  # 후보가 둘이어도 항목 하나
+
+    def test_album(self, client: TestClient, world: dict) -> None:
+        a = client.get(
+            f"/api/quarters/{world['q3'].id}/album", headers=h(world["users"]["이나영"])
+        ).json()
+        assert not a["quarter"]["is_current"]
+        [goal] = a["goals"]
+        assert (goal["title"], goal["stage"], goal["completed_at"]) == (
+            "위키 개편",
+            "completed",
+            "2026-09-20",
+        )
+        assert a["flowers"] == []
+
+    def test_goal_detail_shows_only_my_logs(self, client: TestClient, world: dict) -> None:
+        pid = world["payment"].id
+        d = client.get(f"/api/goals/{pid}", headers=h(world["users"]["이나영"])).json()
+        texts = [link["text"] for link in d["my_links"]]
+        assert texts[0] == "결제 작업 1" and len(texts) == 5  # 확정된 '수행'만, 최근 것 먼저
+        assert not any("예린" in t for t in texts) and "내일 결제 배포" not in texts
+        assert (
+            client.get(f"/api/goals/{pid}", headers=h(world["users"]["박서연"])).status_code == 404
+        )
+
+    def test_create_and_complete_goal(
+        self, client: TestClient, session: Session, world: dict
+    ) -> None:
+        na, ye = world["users"]["이나영"], world["users"]["이예린"]
+        body = {
+            "company_goal_id": world["co"].id,
+            "title": " 결제  대시보드 ",
+            "done_criteria": "실패율 차트 공개",
+            "member_ids": [ye.id, ye.id, na.id],
+        }
+        res = client.post("/api/goals", json=body, headers=h(na))
+        assert res.status_code == 201
+        g = res.json()
+        assert (g["title"], g["is_shared"], g["stage"]) == ("결제 대시보드", True, "lot")
+        assert [m["name"] for m in g["members"]] == ["이나영", "이예린"]
+        goal = session.get(Goal, g["id"])
+        assert goal.kpi_links  # 이번 분기 KPI에 기여 대상으로 연결된다
+
+        bad = {**body, "company_goal_id": world["old_co"].id}  # 지난 분기 회사 목표
+        assert client.post("/api/goals", json=bad, headers=h(na)).status_code == 400
+        assert (
+            client.post("/api/goals", json={**body, "member_ids": [999]}, headers=h(na)).status_code
+            == 400
+        )
+
+        done = client.post(f"/api/goals/{g['id']}/complete", headers=h(ye)).json()
+        assert done["stage"] == "completed" and done["completed_at"] == date.today().isoformat()
+        assert (
+            client.post(
+                f"/api/goals/{g['id']}/complete", headers=h(world["users"]["박서연"])
+            ).status_code
+            == 404
+        )
+
+    def test_company_goals(self, client: TestClient, world: dict) -> None:
+        me = h(world["users"]["박서연"])
+        [c] = client.get("/api/company-goals?quarter=current", headers=me).json()
+        assert c == {
+            "id": world["co"].id,
+            "quarter_id": world["q4"].id,
+            "title": "결제 안정성 강화",
+            "kpi": "결제 실패율 0.5% 이하",
+            "source": "manual",
+        }
+        [s] = client.get("/api/company-goals/summary?quarter=current", headers=me).json()
+        assert (s["goal_count"], s["completed_count"], s["work_days_total"]) == (1, 0, 6)
+
+
+class TestMailbox:
+    def test_pending_links_grouped_by_item(self, client: TestClient, world: dict) -> None:
+        [p] = client.get("/api/mailbox/pending-links", headers=h(world["users"]["이나영"])).json()
+        assert p["item_id"] == world["pending"].id and p["text"] == "결제 안내 문서 작성"
+        assert [c["title"] for c in p["candidates"]] == ["결제 모듈 안정화", "온보딩 가이드"]
+
+    def test_resolve_to_goal(self, client: TestClient, session: Session, world: dict) -> None:
+        na = world["users"]["이나영"]
+        [p] = client.get("/api/mailbox/pending-links", headers=h(na)).json()
+        res = client.post(f"/api/goal-links/{p['link_id']}/resolve",
+                          json={"goal_id": world["guide"].id}, headers=h(na))  # fmt: skip
+        assert res.status_code == 204
+        links = {link.goal_id: link for link in session.scalars(
+            select(GoalLink).where(GoalLink.journal_item_id == world["pending"].id))}  # fmt: skip
+        for link in links.values():
+            session.refresh(link)
+        assert links[world["guide"].id].status == LinkStatus.CONFIRMED
+        assert links[world["guide"].id].source == LinkSource.USER
+        assert links[world["payment"].id].status == LinkStatus.REJECTED
+        assert client.get("/api/mailbox/pending-links", headers=h(na)).json() == []
+        # 확정되면 작업일에 들어간다
+        v = client.get("/api/village", headers=h(na)).json()
+        assert {g["title"]: g["work_days"] for g in v["goals"]}["온보딩 가이드"] == 1
+
+    def test_resolve_out_of_goal_and_other_goal(
+        self, client: TestClient, session: Session, world: dict
+    ) -> None:
+        na, ye = world["users"]["이나영"], world["users"]["이예린"]
+        [p] = client.get("/api/mailbox/pending-links", headers=h(na)).json()
+        # 남의 연결은 못 고친다, 내 목표가 아닌 곳으로는 못 보낸다
+        assert (
+            client.post(
+                f"/api/goal-links/{p['link_id']}/resolve", json={"goal_id": None}, headers=h(ye)
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                f"/api/goal-links/{p['link_id']}/resolve",
+                json={"goal_id": world["wiki"].id + 99},
+                headers=h(na),
+            ).status_code
+            == 400
+        )
+        assert (
+            client.post(
+                f"/api/goal-links/{p['link_id']}/resolve", json={"goal_id": None}, headers=h(na)
+            ).status_code
+            == 204
+        )
+        statuses = set(
+            session.scalars(
+                select(GoalLink.status).where(GoalLink.journal_item_id == world["pending"].id)
+            )
+        )
+        assert statuses == {LinkStatus.REJECTED}  # 목표 밖 업무

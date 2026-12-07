@@ -1,87 +1,29 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { AuthShell, Field, FormError, PASSWORD_MIN, fieldClass, messageOf } from "@/components/auth/AuthShell";
+import { AuthShell, Field, FormError, fieldClass, messageOf } from "@/components/auth/AuthShell";
 import { Loading } from "@/components/ui/States";
-import { api, API_MODE } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { Me } from "@/lib/api/types";
 import { keys, useMe } from "@/lib/hooks/queries";
 
 /**
- * 가입 화면.
- * - 로그인 전: 이메일 가입 폼 → 인증 메일 안내
- * - 로그인했지만 가입 정보가 없을 때(Slack·이메일 모두): 부서·직무·AI 분석 동의
+ * 가입 정보 화면. 가입은 Slack으로만 하고, Slack 로그인 직후 여기서 부서·직무·AI 분석 동의를 받는다.
+ * 회사는 Slack 워크스페이스로 이미 정해져 있어서 보여 주기만 한다.
  */
 export default function SignupPage() {
   const router = useRouter();
   const me = useMe();
 
   useEffect(() => {
-    if (me.data?.signedUp) router.replace(me.data.profile ? "/" : "/onboarding");
-    else if (me.isSuccess && !me.data && API_MODE === "mock") router.replace("/login"); // 시연 모드는 시연 사용자로만
+    if (me.isSuccess && !me.data) router.replace("/login");
+    else if (me.data?.signedUp) router.replace(me.data.profile ? "/" : "/onboarding");
   }, [me.isSuccess, me.data, router]);
 
-  if (me.isPending || me.data?.signedUp || (!me.data && API_MODE === "mock")) return <Loading label="준비하는 중" />;
-  return me.data ? <SignupDetails me={me.data} /> : <EmailSignup />;
-}
-
-function EmailSignup() {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [sentTo, setSentTo] = useState<string | null>(null);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (password !== confirm) return setError("비밀번호가 서로 달라요");
-    setBusy(true);
-    setError(null);
-    try {
-      await api.signup({ email, name, password });
-      setSentTo(email.trim());
-    } catch (err) {
-      setError(messageOf(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (sentTo) {
-    return (
-      <AuthShell title="메일을 확인해 주세요" subtitle={<><b>{sentTo}</b>로 인증 링크를 보냈어요.<br />24시간 안에 링크를 열면 가입이 끝나요.</>}>
-        <p className="text-[14px] text-ink-soft text-center">메일이 안 보이면 스팸함을 확인하거나 잠시 뒤 다시 가입해 주세요.</p>
-        <Link href="/login" className="candy candy-white w-full">로그인 화면으로</Link>
-      </AuthShell>
-    );
-  }
-
-  return (
-    <AuthShell title="이메일로 가입하기" subtitle="Slack 계정이 있다면 Slack으로 시작하는 게 더 빨라요.">
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <Field label="이름">
-          <input autoComplete="name" required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} />
-        </Field>
-        <Field label="회사 이메일" hint="Slack 업무일지에 쓰는 계정과 같은 이메일이면 지난 일지가 이어져요.">
-          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={fieldClass} />
-        </Field>
-        <Field label="비밀번호" hint={`${PASSWORD_MIN}자 이상`}>
-          <input type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className={fieldClass} />
-        </Field>
-        <Field label="비밀번호 확인">
-          <input type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={fieldClass} />
-        </Field>
-        <FormError message={error} />
-        <button type="submit" disabled={busy} className="candy w-full">{busy ? "보내는 중" : "인증 메일 받기"}</button>
-      </form>
-      <Link href="/login" className="text-center text-[14px] underline text-ink-soft">이미 계정이 있어요</Link>
-    </AuthShell>
-  );
+  if (!me.data || me.data.signedUp) return <Loading label="준비하는 중" />;
+  return <SignupDetails me={me.data} />;
 }
 
 function SignupDetails({ me }: { me: Me }) {
@@ -126,6 +68,10 @@ function SignupDetails({ me }: { me: Me }) {
       }
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="rounded-2xl border-2 border-line bg-white px-4 py-3">
+          <p className="text-[13px] text-ink-soft">회사 · Slack 워크스페이스</p>
+          <p className="text-[16px]">{me.company?.name ?? "정해지지 않음"}</p>
+        </div>
         <Field label="소속 부서 (필수)">
           <select
             required

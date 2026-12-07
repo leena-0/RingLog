@@ -69,7 +69,7 @@ function LiveLogin() {
     <>
       <a href={api.slackLoginUrl()} className="candy w-full">Slack으로 시작하기</a>
       <div className="flex items-center gap-3 text-[13px] text-ink-soft my-1" aria-hidden="true">
-        <span className="h-px flex-1 bg-line" />또는 이메일로<span className="h-px flex-1 bg-line" />
+        <span className="h-px flex-1 bg-line" />또는 이메일 로그인<span className="h-px flex-1 bg-line" />
       </div>
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Field label="이메일">
@@ -81,10 +81,10 @@ function LiveLogin() {
         <FormError message={error} />
         <button type="submit" disabled={busy} className="candy candy-white w-full">{busy ? "로그인하는 중" : "이메일로 로그인"}</button>
       </form>
-      <div className="flex justify-between text-[14px] text-ink-soft">
-        <Link href="/signup" className="underline">이메일로 가입하기</Link>
-        <Link href="/forgot-password" className="underline">비밀번호를 잊었어요</Link>
-      </div>
+      <p className="text-[13px] text-ink-soft leading-relaxed">
+        처음이면 Slack으로 시작해 주세요. 이메일 로그인은 Slack으로 가입한 뒤 마을 꾸미기에서 비밀번호를 정하면 쓸 수 있어요.
+      </p>
+      <Link href="/forgot-password" className="text-center text-[14px] underline text-ink-soft">비밀번호를 잊었어요</Link>
     </>
   );
 }

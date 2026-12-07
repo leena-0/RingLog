@@ -34,6 +34,38 @@ export interface User {
   profile: Profile | null;
 }
 
+export type UserRole = "member" | "admin";
+
+/**
+ * 로그인한 본인 정보 (GET /api/me). 동료 목록(User)에는 없는 이메일·역할이 있다.
+ * 화면 순서: signedUp이 false면 /signup(부서·동의) → profile이 null이면 /onboarding → 마을
+ */
+export interface Me extends User {
+  email: string | null;
+  /** admin은 회사 설정(부서·분기·회사 목표·KPI)만 관리한다. 다른 사람 기록은 볼 수 없다 */
+  role: UserRole;
+  departmentId: number | null;
+  jobTitle: string | null;
+  avatarUrl: string | null;
+  hasPassword: boolean;
+  signedUp: boolean;
+  /** 이 계정에 이어진 업무일지 수. 가입 화면에서 "지난 업무일지 N건을 찾았어요" */
+  journalCount: number;
+}
+
+export interface Department {
+  id: number;
+  name: string;
+  code: string;
+  parentId: number | null;
+}
+
+export interface SignupDetails {
+  departmentId: number;
+  jobTitle: string | null;
+  consent: boolean;
+}
+
 export interface Quarter {
   id: number;
   label: string; // "2026 Q4"

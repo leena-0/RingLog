@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.auth import current_user
 from app.core.db import get_db
 from app.models import (
     CriterionStatus,
@@ -24,7 +25,7 @@ from app.routers.kpis import KpiProgressOut
 from app.services.kpis import GoalKpiView, goal_kpis
 from app.services.workdays import Building, buildings
 
-router = APIRouter(prefix="/goals", tags=["goals"])
+router = APIRouter(prefix="/goals", tags=["goals"], dependencies=[Depends(current_user)])
 
 DB = Annotated[Session, Depends(get_db)]
 

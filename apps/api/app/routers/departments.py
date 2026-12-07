@@ -1,14 +1,20 @@
+"""부서 목록(가입 화면에서 고른다)과 관리자용 부서 추가·이름 변경."""
+
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.auth import AdminUser, current_user
 from app.core.db import get_db
 from app.models import Department
 
-router = APIRouter(prefix="/departments", tags=["departments"])
+router = APIRouter(
+    prefix="/departments", tags=["departments"], dependencies=[Depends(current_user)]
+)
 
 DB = Annotated[Session, Depends(get_db)]
 
@@ -22,6 +28,59 @@ class DepartmentOut(BaseModel):
     parent_id: int | None
 
 
+class DepartmentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    code: str = Field(min_length=1, max_length=30, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    parent_id: int | None = None
+
+
+class DepartmentPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=50)
+    parent_id: int | None = None
+
+
 @router.get("", response_model=list[DepartmentOut])
 def list_departments(db: DB) -> list[Department]:
     return list(db.scalars(select(Department).order_by(Department.id)))
+
+
+def _check_parent(db: Session, parent_id: int | None, self_id: int | None = None) -> None:
+    if parent_id is None:
+        return
+    if parent_id == self_id or db.get(Department, parent_id) is None:
+        raise HTTPException(status_code=400, detail="상위 부서를 찾을 수 없어요")
+
+
+def _commit(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail="같은 이름이나 코드의 부서가 이미 있어요"
+        ) from e
+
+
+@router.post("", response_model=DepartmentOut, status_code=201)
+def create_department(body: DepartmentIn, db: DB, _admin: AdminUser) -> Department:
+    _check_parent(db, body.parent_id)
+    dept = Department(name=body.name.strip(), code=body.code, parent_id=body.parent_id)
+    db.add(dept)
+    _commit(db)
+    return dept
+
+
+@router.patch("/{department_id}", response_model=DepartmentOut)
+def update_department(
+    department_id: int, body: DepartmentPatch, db: DB, _admin: AdminUser
+) -> Department:
+    dept = db.get(Department, department_id)
+    if dept is None:
+        raise HTTPException(status_code=404, detail="부서를 찾을 수 없어요")
+    if body.name is not None:
+        dept.name = body.name.strip()
+    if "parent_id" in body.model_fields_set:
+        _check_parent(db, body.parent_id, self_id=dept.id)
+        dept.parent_id = body.parent_id
+    _commit(db)
+    return dept

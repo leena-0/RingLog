@@ -8,6 +8,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.auth import current_user
 from app.core.db import get_db
 from app.main import app
 from app.models import (
@@ -220,6 +221,8 @@ class TestApi:
                 yield s
 
         app.dependency_overrides[get_db] = _db
+        # 이 API들은 로그인만 확인한다. 누구로 로그인했는지는 결과에 영향이 없다.
+        app.dependency_overrides[current_user] = lambda: User(id=0, name="로그인 사용자")
         yield TestClient(app)
         app.dependency_overrides.clear()
 

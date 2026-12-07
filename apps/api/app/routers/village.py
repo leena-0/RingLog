@@ -32,6 +32,7 @@ from app.models import (
     User,
 )
 from app.services.village import company_quarters, current_quarter, goal_views, my_goals, today
+from app.services.workdays import floor_completions
 
 router = APIRouter(prefix="/api", tags=["village"])
 
@@ -96,8 +97,14 @@ class MyLinkOut(BaseModel):
     slack_permalink: str | None
 
 
+class FloorCompletionOut(BaseModel):
+    floor: int
+    date: date
+
+
 class GoalDetailOut(GoalOut):
     my_links: list[MyLinkOut]  # 본인 일지만
+    floor_completed_on: list[FloorCompletionOut]  # 층마다 완성된 날 (누가 일했는지는 없음)
 
 
 class RingOut(BaseModel):
@@ -294,7 +301,8 @@ def goal_detail(goal_id: int, db: DB, me: CurrentUser) -> GoalDetailOut:
         for link, item, work_date in rows
     ]
     [view] = goal_views(db, [goal])
-    return GoalDetailOut(**view.as_dict(), my_links=links)
+    floors = [FloorCompletionOut(floor=f, date=d) for f, d in floor_completions(db, goal)]
+    return GoalDetailOut(**view.as_dict(), my_links=links, floor_completed_on=floors)
 
 
 def _kpis_for(db: Session, quarter: Quarter, me: User) -> list[Kpi]:

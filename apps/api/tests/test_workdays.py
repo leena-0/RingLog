@@ -23,7 +23,7 @@ from app.models import (
     User,
 )
 from app.seed import seed
-from app.services.workdays import buildings
+from app.services.workdays import buildings, floor_completions
 from tests.factories import kpi_links
 
 DAY = date(2026, 12, 1)
@@ -126,6 +126,26 @@ def test_floor_every_five_work_days(
         log(session, world["me"], DAY - timedelta(d), world["solo"])
     b = building(session, world["solo"])
     assert (b.work_days, b.floors, b.floor_progress) == (days, floors, progress)
+
+
+def test_floor_completed_on_solo(session: Session, world: dict) -> None:
+    for d in range(11):
+        log(session, world["me"], DAY + timedelta(d), world["solo"])
+    assert floor_completions(session, world["solo"]) == [
+        (1, DAY + timedelta(4)),
+        (2, DAY + timedelta(9)),
+    ]
+
+
+def test_floor_completed_on_shared_stacks_everyone(session: Session, world: dict) -> None:
+    shared = world["shared"]
+    for d in range(2):  # 이틀 동안 둘이 같이 일하면 4일
+        log(session, world["me"], DAY + timedelta(d), shared)
+        log(session, world["mate"], DAY + timedelta(d), shared)
+    log(session, world["outsider"], DAY + timedelta(2), shared)  # 참여자가 아니면 안 쌓인다
+    assert floor_completions(session, shared) == []
+    log(session, world["mate"], DAY + timedelta(3), shared)  # 5번째 작업일 = 동료의 날
+    assert floor_completions(session, shared) == [(1, DAY + timedelta(3))]
 
 
 class TestApi:

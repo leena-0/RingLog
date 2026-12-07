@@ -8,6 +8,9 @@
 - 효과 검증: "높아졌다, 향상시켰다, 기여했다"처럼 결과를 단정한 문장은 근거 원문에 같은 표현이
   있거나, 기간 중 개선된 KPI를 문장에서 이름으로 가리킬 때만 남긴다. "기대, 가설, 위해"처럼
   기대·목적으로 쓴 문장은 남긴다.
+- 출력 구조: 성과·임팩트는 "무엇을 했다" 한 문장과 근거 ID만 받는다. KPI↔목표 관계는 LLM이
+  단계(준비/실행/적용/활동 없음)와 그 단계의 작업 한 문장만 고르고, 인과(가설)는 사용자가 등록한
+  가설을 서버가 붙인다. 리뷰 초안은 강점·기여·보완 문단으로 받는다.
 - LLM 호출이 실패하거나 결과가 모두 검증에서 빠져도 리포트는 숫자와 근거만으로 만든다.
 """
 
@@ -29,6 +32,16 @@ MAX_TEXT = 400  # 한 항목 문장 최대 길이
 MAX_CLAIMS = 6  # 섹션마다 최대 항목 수
 MAX_IDS = 5  # 한 문장이 고르는 근거 최대 수
 MAX_RELATIONS = 3  # 목표 하나에 쓰는 KPI↔목표 관계 문장 최대 수
+MAX_ACTION = 150  # "무엇을 했다" 한 문장 최대 길이
+MAX_IMPACT_ACTIONS = 3  # 평가 패키지에서 목표 하나의 주요 수행 문장 수
+
+STAGES = ("준비", "실행", "적용", "활동 없음")
+REVIEW_ASPECTS = ("강점", "기여", "보완")
+_PERIOD_WORD = {
+    PeriodKind.WEEK: "이번 주",
+    PeriodKind.QUARTER: "이번 분기",
+    PeriodKind.HALF: "이번 반기",
+}
 
 
 @dataclass(frozen=True)
@@ -36,6 +49,7 @@ class Claim:
     text: str
     evidence: list[Evidence] = field(default_factory=list)
     goal_titles: list[str] = field(default_factory=list)
+    label: str = ""  # 리뷰 초안 문단 종류 (강점·기여·보완)
 
 
 @dataclass(frozen=True)
@@ -50,7 +64,7 @@ class Narrative:
     error: str | None = None
     highlights: list[Claim] = field(default_factory=list)  # 주간 핵심 성과 요약
     relations: dict[int, list[str]] = field(default_factory=dict)  # goal_id → KPI↔목표 관계 문장
-    impacts: dict[int, Claim] = field(default_factory=dict)  # goal_id → 임팩트 요약 (평가)
+    impacts: dict[int, list[Claim]] = field(default_factory=dict)  # goal_id → 주요 수행 (평가)
     priorities: list[PriorityLine] = field(default_factory=list)
     agenda: list[Claim] = field(default_factory=list)
     review: list[Claim] = field(default_factory=list)  # 성과 리뷰 초안 (평가)
@@ -184,7 +198,9 @@ def build_input(facts: ReportFacts) -> str:
         for k in g.kpis:
             role = "측정 대상" if k.role == "measured" else "기여 대상"
             hyp = f" | 가설: {k.hypothesis}" if k.hypothesis else ""
-            lines.append(f"  KPI: {k.name} ({role}, 기간 중 {_TREND_WORD[k.trend]}){hyp}")
+            lines.append(
+                f"  kpi_id={k.kpi_id} | KPI: {k.name} ({role}, 기간 중 {_TREND_WORD[k.trend]}){hyp}"
+            )
         for c in g.criteria:
             lines.append(f"  완료 기준 항목: {c.title} (상태: {c.status.value})")
     lines += ["", "[인정된 수행 항목] (확정 연결된 수행 항목. 성과 근거로 쓸 수 있다)"]
@@ -222,16 +238,20 @@ _RULES = """\
   확인되지 않은 효과(이해도 향상, 만족도 상승 등)는 '기대한다'로 쓰거나 쓰지 않는다.
 - 한국어 존댓말(~습니다)로 짧게 쓴다."""
 
+_RELATION_GUIDE = """\
+- goal_relations: 목표의 KPI마다 한 줄. kpi_id는 그 목표의 KPI에서 고른다.
+  stage는 이 기간 작업이 KPI 가설에서 어느 단계인지 고른다.
+  준비(실험·작업 준비), 실행(작업 진행 중), 적용(결과를 배포·적용함), 활동 없음.
+  work는 그 단계에 해당하는 이 기간의 작업을 한 문장(~했습니다)으로 쓴다. 없으면 빈 문자열.
+  가설과 인과관계는 서버가 등록된 가설로 붙이므로 쓰지 않는다. 효과도 쓰지 않는다."""
+
 WEEKLY_SYSTEM = f"""\
 너는 직원의 한 주 업무일지를 읽고 개인 주간 리포트의 문장을 쓴다.
 
 [쓸 것]
-- highlights: 이번 주 핵심 성과 요약. 항목마다 한두 문장.
-  근거 item_ids는 [인정된 수행 항목]에서만 고른다.
-- goal_relations: 목표마다 KPI와 목표의 관계를 한 문장으로 쓴다.
-  KPI가 여럿이면 KPI마다 한 문장까지 쓴다.
-  예: "온보딩 개선 → DAU·리텐션 개선 가설, 이번 주는 실험 준비 단계" 처럼
-  가설과 이번 주 작업이 어떤 단계인지 연결한다. 활동이 없는 목표는 그 사실만 쓴다.
+- highlights: 이번 주 핵심 성과. did는 무엇을 했는지 한 문장(~했습니다)이다.
+  효과·평가·의미는 쓰지 않고 한 일만 쓴다. 근거 item_ids는 [인정된 수행 항목]에서만 고른다.
+{_RELATION_GUIDE}
 - priorities: [다음 주 우선순위 후보]를 묶고 순서를 정해 정리한다. 새 후보를 만들지 않는다.
   candidate_keys에는 후보의 key를 넣는다.
 - agenda: 1on1에서 이야기할 주제. 어려움, 확인 대기, 활동 없는 목표, 성과를 근거로 제안한다.
@@ -243,12 +263,13 @@ EVALUATION_SYSTEM = f"""\
 너는 직원의 분기 또는 반기 업무일지를 읽고 평가 근거 패키지의 문장을 쓴다.
 
 [쓸 것]
-- goal_impacts: 목표마다 impact(정성적 성과와 임팩트 요약 두세 문장)와
-  relation(KPI와 목표의 인과관계 한 문장, 예: "온보딩 개선 → DAU·리텐션 개선 가설,
-  실험 준비/적용 결과")을 쓴다. item_ids는 그 목표의 [인정된 수행 항목]에서만 고른다.
-- review: 성과 리뷰 초안. 두세 문단. goal_impacts 문장을 반복하지 말고 기간 전체를 종합해
-  강점, 기여, 다음 기간에 보완할 점(활동 없는 목표, 남은 완료 기준)을 쓴다.
-  각 문단의 근거 item_ids를 [인정된 수행 항목]에서 고른다.
+- goal_impacts: 목표마다 actions에 이 기간의 주요 수행을 한 문장(~했습니다)씩 쓴다.
+  효과·평가·의미는 쓰지 않고 한 일만 쓴다. item_ids는 그 목표의 [인정된 수행 항목]에서만 고른다.
+{_RELATION_GUIDE}
+- review: 성과 리뷰 초안 문단. aspect는 강점, 기여, 보완 중 하나다.
+  강점·기여 문단은 기간 전체를 종합해 쓰고 근거 item_ids를 [인정된 수행 항목]에서 고른다.
+  보완 문단은 활동 없는 목표, 남은 완료 기준처럼 다음 기간에 할 일을 쓴다.
+  goal_impacts 문장을 반복하지 않는다.
 
 {_RULES}"""
 
@@ -266,10 +287,17 @@ _TEXT = {"type": "string"}
 _GOAL_ID = {"type": "integer"}
 _IDS = _array({"type": "integer"}, MAX_IDS)
 _MAX_GOAL_ROWS = 12
+_ACTION = _object(did=_TEXT, item_ids=_IDS)
+_RELATION = _object(
+    goal_id=_GOAL_ID,
+    kpi_id={"type": "integer"},
+    stage={"type": "string", "enum": list(STAGES)},
+    work=_TEXT,
+)
 
 WEEKLY_SCHEMA = _object(
-    highlights=_array(_object(text=_TEXT, item_ids=_IDS), MAX_CLAIMS),
-    goal_relations=_array(_object(goal_id=_GOAL_ID, text=_TEXT), _MAX_GOAL_ROWS),
+    highlights=_array(_ACTION, MAX_CLAIMS),
+    goal_relations=_array(_RELATION, _MAX_GOAL_ROWS),
     priorities=_array(
         _object(text=_TEXT, candidate_keys=_array({"type": "string"}, MAX_IDS)), MAX_CLAIMS
     ),
@@ -278,9 +306,13 @@ WEEKLY_SCHEMA = _object(
 
 EVALUATION_SCHEMA = _object(
     goal_impacts=_array(
-        _object(goal_id=_GOAL_ID, impact=_TEXT, relation=_TEXT, item_ids=_IDS), _MAX_GOAL_ROWS
+        _object(goal_id=_GOAL_ID, actions=_array(_ACTION, MAX_IMPACT_ACTIONS)), _MAX_GOAL_ROWS
     ),
-    review=_array(_object(text=_TEXT, item_ids=_IDS), 4),
+    goal_relations=_array(_RELATION, _MAX_GOAL_ROWS),
+    review=_array(
+        _object(aspect={"type": "string", "enum": list(REVIEW_ASPECTS)}, text=_TEXT, item_ids=_IDS),
+        4,
+    ),
 )
 
 
@@ -338,41 +370,73 @@ class _Validator:
             self.drop(section, "확인되지 않은 효과 단정", s)
         return kept
 
-    def claims(
-        self, section: str, rows: list[dict[str, Any]], allowed: dict[int, Evidence],
-        *, need_evidence: bool,
-    ) -> list[Claim]:  # fmt: skip
-        out = []
-        for row in rows[:MAX_CLAIMS]:
+    def sentence(self, section: str, raw: Any, sources: list[str]) -> str:
+        """한 문장만. 검증을 통과한 첫 문장을 쓰고 나머지는 버린다."""
+        text = _str(raw)
+        if len(text) > MAX_ACTION:
+            self.drop(section, "너무 긴 문장", text[:80])
+            return ""
+        kept = [s for s in _SENTENCE.split(self.text(section, text, sources)) if s.strip()]
+        for extra in kept[1:]:
+            self.drop(section, "한 문장 초과", extra)
+        return kept[0].strip() if kept else ""
+
+    def actions(
+        self, section: str, rows: list[dict[str, Any]], allowed: dict[int, Evidence], limit: int
+    ) -> list[Claim]:
+        """ "무엇을 했다" 한 문장 + 근거. 근거가 없으면 버린다."""
+        out: list[Claim] = []
+        for row in rows[:limit]:
             evs = self.pick_items(section, _ints(row.get("item_ids")), allowed)
-            if need_evidence and not evs:
-                self.drop(section, "근거 항목 없음", row.get("text"))
+            if not evs:
+                self.drop(section, "근거 항목 없음", row.get("did"))
                 continue
-            text = self.text(section, row.get("text"), [e.quote for e in evs])
-            if text:
+            text = self.sentence(section, row.get("did"), [e.quote for e in evs])
+            if text and text not in {c.text for c in out}:
                 out.append(Claim(text, evs))
         return out
 
-    def relation(self, section: str, gid: Any, raw: Any) -> None:
-        """목표마다 MAX_RELATIONS문장까지. 같은 문장은 한 번만."""
-        if gid not in self.goals:
+    def relation(self, section: str, row: dict[str, Any]) -> None:
+        """LLM은 단계와 작업 한 문장만 고르고, 문장은 등록된 가설로 서버가 만든다.
+
+        목표마다 KPI 하나에 한 줄, MAX_RELATIONS줄까지.
+        """
+        gid, kid, stage = row.get("goal_id"), row.get("kpi_id"), row.get("stage")
+        g = self.goals.get(gid)
+        if g is None:
             self.drop(section, "고를 수 없는 목표", gid)
             return
+        kpi = next((k for k in g.kpis if k.kpi_id == kid), None)
+        if kpi is None:
+            self.drop(section, "그 목표의 KPI가 아님", kid)
+            return
+        if stage not in STAGES:
+            self.drop(section, "알 수 없는 단계", stage)
+            return
+        if g.period_days and stage == "활동 없음":
+            self.drop(section, "활동이 있는데 활동 없음으로 씀", gid)
+            return
         texts = self.n.relations.setdefault(gid, [])
-        text = self.text(section, raw, _goal_sources(self.facts, gid))
-        if text and text not in texts and len(texts) < MAX_RELATIONS:
-            texts.append(text)
-        if not texts:
-            del self.n.relations[gid]
+        prefix = f"{kpi.name} — "
+        if any(t.startswith(prefix) for t in texts) or len(texts) >= MAX_RELATIONS:
+            return
+        hypothesis = kpi.hypothesis or f"{g.title} → {kpi.name}"
+        when = _PERIOD_WORD[self.facts.period.kind]
+        if not g.period_days:  # 활동이 없으면 LLM이 고른 단계와 상관없이 그 사실만 쓴다
+            texts.append(f"{prefix}가설: {hypothesis}. {when}는 관련 활동이 없습니다.")
+            return
+        own = [e.quote for _, evs in g.done_by_date for e in evs]
+        work = self.sentence(section, row.get("work"), own + _goal_sources(self.facts, gid))
+        line = f"{prefix}가설: {hypothesis}. {when}는 {stage} 단계입니다."
+        texts.append(f"{line} {work}" if work else line)
 
 
 def validate_weekly(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
     n = Narrative(llm_ok=True)
     v = _Validator(facts, n)
     recognized = facts.recognized_evidence
-    n.highlights = v.claims("highlights", _rows(out, "highlights"), recognized, need_evidence=True)
-    for row in _rows(out, "goal_relations"):
-        v.relation("goal_relations", row.get("goal_id"), row.get("text"))
+    n.highlights = v.actions("highlights", _rows(out, "highlights"), recognized, MAX_CLAIMS)
+    _relations(v, out)
 
     cands = {c.key: c for c in facts.priority_candidates()}
     for row in _rows(out, "priorities")[:MAX_CLAIMS]:
@@ -396,6 +460,13 @@ def validate_weekly(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
     return n
 
 
+def _relations(v: _Validator, out: dict[str, Any]) -> None:
+    for row in _rows(out, "goal_relations"):
+        v.relation("goal_relations", row)
+    for gid in [g for g, texts in v.n.relations.items() if not texts]:
+        del v.n.relations[gid]
+
+
 def validate_evaluation(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
     n = Narrative(llm_ok=True)
     v = _Validator(facts, n)
@@ -406,20 +477,29 @@ def validate_evaluation(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
             continue
         g = v.goals[gid]
         own = {e.item_id: e for _, evs in g.done_by_date for e in evs}  # 그 목표의 인정 항목만
-        evs = v.pick_items("goal_impacts", _ints(row.get("item_ids")), own)
-        impact = v.text("goal_impacts", row.get("impact"), [e.quote for e in evs])
-        if impact:
-            n.impacts[gid] = Claim(impact, evs)
-        v.relation("goal_impacts", gid, row.get("relation"))
-    review = v.claims(
-        "review", _rows(out, "review"), facts.recognized_evidence, need_evidence=False
-    )
-    impacts = {_norm(c.text) for c in n.impacts.values()}
-    for c in review:
-        if _norm(c.text) in impacts:
-            v.drop("review", "임팩트 요약과 같은 문단", c.text[:80])
-        else:
-            n.review.append(c)
+        actions = _rows(row, "actions")
+        claims = v.actions("goal_impacts", actions, own, MAX_IMPACT_ACTIONS)
+        if claims:
+            n.impacts[gid] = claims
+    _relations(v, out)
+
+    impacts = {_norm(c.text) for claims in n.impacts.values() for c in claims}
+    for row in _rows(out, "review")[:4]:
+        aspect = row.get("aspect")
+        if aspect not in REVIEW_ASPECTS:
+            v.drop("review", "알 수 없는 문단 종류", aspect)
+            continue
+        evs = v.pick_items("review", _ints(row.get("item_ids")), facts.recognized_evidence)
+        if aspect != "보완" and not evs:  # 강점·기여는 근거가 있어야 한다
+            v.drop("review", "근거 항목 없음", row.get("text"))
+            continue
+        text = v.text("review", row.get("text"), [e.quote for e in evs])
+        if not text:
+            continue
+        if _norm(text) in impacts:
+            v.drop("review", "임팩트 요약과 같은 문단", text[:80])
+            continue
+        n.review.append(Claim(text, evs, label=aspect))
     return n
 
 

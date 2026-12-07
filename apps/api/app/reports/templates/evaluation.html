@@ -43,10 +43,11 @@
 
   <h3>임팩트 요약</h3>
   {% if g.goal_id in n.impacts %}
-    {% set c = n.impacts[g.goal_id] %}
+    {% for c in n.impacts[g.goal_id] %}
     <div class="claim"><span class="ai">AI 요약</span>{{ c.text }}
       {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}
     </div>
+    {% endfor %}
   {% else %}
     <p class="dim">AI 요약 없음. 아래 근거를 참고하세요.</p>
   {% endif %}
@@ -72,7 +73,7 @@
 {% if n.review %}
   <p class="dim">AI가 위 근거로 작성한 초안입니다. 검토 후 수정해 쓰세요.</p>
   {% for c in n.review %}
-  <div class="claim"><span class="ai">AI 초안</span>{{ c.text }}
+  <div class="claim"><span class="ai">AI 초안</span>{% if c.label %}<span class="badge">{{ c.label }}</span> {% endif %}{{ c.text }}
     {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}
   </div>
   {% endfor %}

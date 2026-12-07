@@ -128,7 +128,7 @@ class TestWeeklyHtml:
         )
         text = text_of(render_html(weekly, n))
         assert "AI 요약 재시도 로직을 고쳤습니다." in text
-        assert "AI 작성 실패율 감소를 위한 준비 단계입니다." in text
+        assert "AI 정리 실패율 감소를 위한 준비 단계입니다." in text
         assert "AI 정리 배포부터 진행합니다." in text
         # LLM이 빠뜨린 후보도 그대로 남는다
         for c in cands[1:]:
@@ -146,6 +146,19 @@ class TestEvaluationHtml:
         assert "고객 안내 문서 작성" in text and "확인 대기" in text
         assert "결제 화면 문서화" in text and "거절" in text
         assert "2026.11.30" in text  # 날짜별 근거
+
+    def test_llm_sections(self, evaluation: ReportFacts, w: dict) -> None:
+        ev = evaluation.all_items[w["mon"].items[1].id]
+        n = Narrative(
+            llm_ok=True,
+            impacts={w["payment"].id: [Claim("재시도 로직을 고쳤습니다.", [ev]),
+                                       Claim("타임아웃을 조정했습니다.", [ev])]},
+            review=[Claim("꾸준히 작업했습니다.", [ev], label="강점")],
+        )  # fmt: skip
+        text = text_of(render_html(evaluation, n))
+        assert "AI 요약 재시도 로직을 고쳤습니다." in text
+        assert "AI 요약 타임아웃을 조정했습니다." in text
+        assert "AI 초안 강점 꾸준히 작업했습니다." in text
 
 
 def pdf_fonts(pdf: bytes) -> set[str]:

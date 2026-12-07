@@ -119,9 +119,13 @@ def list_mailbox(db: DB, user_id: int = Query(...)) -> list[MailboxItemOut]:
 
 @router.get("/mailbox/{item_id}/pdf", response_class=Response)
 def mailbox_pdf(item_id: int, db: DB, user_id: int = Query(...)) -> Response:
+    """우체통 PDF. 주인이 처음 열면 읽은 것으로 기록한다."""
     item = db.scalar(
         select(MailboxItem).where(MailboxItem.id == item_id).options(undefer(MailboxItem.pdf))
     )
     if item is None or item.user_id != user_id:  # 남의 우체통은 없는 것처럼 404
         raise HTTPException(status_code=404, detail="우체통 항목을 찾을 수 없습니다.")
+    if item.read_at is None:
+        item.read_at = local_now()
+        db.commit()
     return _pdf(item.pdf, item.filename)

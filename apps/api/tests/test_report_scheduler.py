@@ -293,11 +293,25 @@ class TestApi:
         assert [m["title"] for m in mine] == ["주간 리포트 2026.11.30 ~ 12.06"]
         assert mine[0]["pending_link_count"] == 1
         assert "pdf" not in mine[0]  # 목록에는 PDF 본문이 없다
-        url = mine[0]["pdf_url"]
-        assert client.get(url).content == FAKE_PDF
-        # 다른 사람의 우체통 PDF는 404
+        assert mine[0]["read_at"] is None
+        assert mine[0]["pdf_url"] == f"/mailbox/{mine[0]['id']}/pdf?user_id={me}"
+        # 다른 사람의 우체통 PDF는 404이고 읽음으로 기록되지 않는다
         res = client.get(f"/mailbox/{mine[0]['id']}/pdf", params={"user_id": mate})
         assert res.status_code == 404
+        assert client.get("/mailbox", params={"user_id": me}).json()[0]["read_at"] is None
+
+    def test_opening_pdf_marks_read_once(
+        self, client: TestClient, session: Session, w: dict, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        run(session)
+        me = w["me"].id
+        url = client.get("/mailbox", params={"user_id": me}).json()[0]["pdf_url"]
+        monkeypatch.setattr(reports_router, "local_now", lambda: datetime(2026, 12, 7, 10, 0))
+        assert client.get(url).content == FAKE_PDF
+        monkeypatch.setattr(reports_router, "local_now", lambda: datetime(2026, 12, 8, 10, 0))
+        client.get(url)  # 다시 열어도 처음 읽은 시각을 유지한다
+        read_at = client.get("/mailbox", params={"user_id": me}).json()[0]["read_at"]
+        assert read_at == "2026-12-07T10:00:00"
 
     def test_pdf_unavailable_is_503(
         self, client: TestClient, w: dict, monkeypatch: pytest.MonkeyPatch

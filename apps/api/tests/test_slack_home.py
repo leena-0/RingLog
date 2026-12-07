@@ -56,7 +56,7 @@ def test_home_shows_only_owners_city_and_mailbox(session: Session, monkeypatch) 
 def test_opening_home_links_existing_user_and_adds_web_links(engine, monkeypatch) -> None:
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     with factory() as session:
-        session.add(User(name="이나영"))
+        session.add(User(name="이나영", email="nayoung@example.com"))  # 이메일로 잇는다
         session.commit()
     monkeypatch.setattr(home, "local_now", lambda: datetime(2026, 12, 7, 12))
     monkeypatch.setattr(home.settings, "ringlog_web_url", "https://ringlog.example/")

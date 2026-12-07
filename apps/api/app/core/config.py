@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     slack_bot_token: str = ""  # xoxb-...
     slack_app_token: str = ""  # xapp-...
     slack_journal_channel_id: str = ""  # 업무일지 채널 ID (C...)
+    # 로컬 시연용: Slack 이메일이 없을 때 이름이 같은 시드 사용자에 일지를 잇는다.
+    # 동명이인의 일지가 섞일 수 있어 운영에서는 끈다.
+    slack_link_by_name: bool = False
     # 리포트의 Slack 원문 링크용 (https://<워크스페이스>.slack.com). 비우면 봇 토큰으로 조회한다.
     slack_workspace_url: str = ""
     # 배포된 웹 도시 주소. 비어 있으면 Slack 앱 홈에 웹 링크를 표시하지 않는다.

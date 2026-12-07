@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.routers import (
+    auth,
     departments,
     goals,
     health,
@@ -25,6 +26,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(auth.router)
 app.include_router(goals.router)
 app.include_router(kpis.router)
 app.include_router(departments.router)

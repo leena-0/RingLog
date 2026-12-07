@@ -1,21 +1,26 @@
-"""로그인과 내 정보. API_CONTRACT의 '로그인' 부분.
+"""내 정보와 시연용 로그인. API_CONTRACT의 '로그인' 부분.
 
-Slack 로그인(/auth/slack/login)은 아직 없다. 그전까지는 DEV_LOGIN=true일 때만 시연용 로그인으로
-사용자를 골라 들어온다. 둘 다 같은 세션 쿠키를 쓴다 (app/core/auth.py).
+Slack·이메일 로그인은 app/routers/auth.py에 있다. DEV_LOGIN=true일 때만 시연용 로그인으로
+사용자를 골라 들어올 수 있다. 모두 같은 세션 쿠키를 쓴다 (app/core/auth.py).
+
+로그인한 뒤 화면 순서: signed_up이 false면 가입 정보(PUT /api/me/signup),
+profile이 null이면 온보딩(PUT /api/me/profile), 둘 다 있으면 마을.
 """
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import auth
 from app.core.auth import CurrentUser
 from app.core.config import settings
 from app.core.db import get_db
-from app.models import User
+from app.models import Department, Journal, User, UserRole
+from app.reports.periods import local_now
+from app.services.accounts import AccountError, sign_in
 
 router = APIRouter(tags=["me"])
 
@@ -55,6 +60,41 @@ class UserOut(BaseModel):
         return cls(id=u.id, name=u.name, slack_user_id=u.slack_user_id, profile=profile)
 
 
+class MeOut(UserOut):
+    """로그인한 본인에게만 주는 정보. 동료 목록(UserOut)에는 이메일·역할을 넣지 않는다."""
+
+    email: str | None
+    role: UserRole
+    department_id: int | None
+    job_title: str | None
+    avatar_url: str | None
+    has_password: bool  # 이메일 로그인을 쓸 수 있는지
+    signed_up: bool  # false면 가입 정보(부서·동의) 입력부터
+    journal_count: int  # 이 계정에 이어진 업무일지 수 (가입 화면의 "지난 일지 N건")
+
+    @classmethod
+    def of(cls, db: Session, u: User) -> "MeOut":  # type: ignore[override]
+        count = db.scalar(select(func.count(Journal.id)).where(Journal.user_id == u.id)) or 0
+        return cls(
+            **UserOut.of(u).model_dump(),
+            email=u.email,
+            role=u.role,
+            department_id=u.department_id,
+            job_title=u.job_title,
+            avatar_url=u.avatar_url,
+            has_password=u.password_hash is not None,
+            signed_up=u.signed_up_at is not None,
+            journal_count=count,
+        )
+
+
+class SignupDetailsIn(BaseModel):
+    department_id: int
+    job_title: str | None = Field(default=None, max_length=100)
+    name: str | None = Field(default=None, max_length=50)
+    consent: bool  # 업무일지 AI 분석 동의. true여야 한다
+
+
 class DevLoginIn(BaseModel):
     user_id: int
 
@@ -74,15 +114,18 @@ def dev_users(db: DB) -> list[UserOut]:
     return [UserOut.of(u) for u in db.scalars(select(User).order_by(User.id))]
 
 
-@router.post("/auth/dev-login", response_model=UserOut)
-def dev_login(body: DevLoginIn, db: DB, response: Response) -> UserOut:
+@router.post("/auth/dev-login", response_model=MeOut)
+def dev_login(body: DevLoginIn, db: DB, response: Response) -> MeOut:
     """고른 사용자로 로그인한다(세션 쿠키). DEV_LOGIN=true일 때만."""
     _require_dev_login()
     user = db.get(User, body.user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="사용자를 찾을 수 없어요")
-    auth.login(response, user)
-    return UserOut.of(user)
+    try:
+        sign_in(db, response, user)
+    except AccountError as e:
+        raise HTTPException(status_code=e.status, detail=e.message) from e
+    return MeOut.of(db, user)
 
 
 @router.post("/auth/logout", status_code=204)
@@ -95,24 +138,49 @@ def logout() -> Response:
 # ---------- 내 정보 ----------
 
 
-@router.get("/api/me", response_model=UserOut)
-def me(me: CurrentUser) -> UserOut:
-    return UserOut.of(me)
+@router.get("/api/me", response_model=MeOut)
+def me(db: DB, me: CurrentUser) -> MeOut:
+    return MeOut.of(db, me)
 
 
-@router.put("/api/me/profile", response_model=UserOut)
-def save_profile(body: ProfileIn, db: DB, me: CurrentUser) -> UserOut:
+@router.put("/api/me/signup", response_model=MeOut)
+def save_signup(body: SignupDetailsIn, db: DB, me: CurrentUser) -> MeOut:
+    """가입 정보: 소속 부서(필수), 직무(선택), 업무일지 AI 분석 동의(필수).
+
+    나중에 다시 불러 부서·직무를 고칠 수도 있다.
+    """
+    if not body.consent:
+        raise HTTPException(
+            status_code=400, detail="업무일지 AI 분석에 동의해야 RingLog를 쓸 수 있어요"
+        )
+    if db.get(Department, body.department_id) is None:
+        raise HTTPException(status_code=400, detail="부서를 찾을 수 없어요")
+    now = local_now()
+    me.department_id = body.department_id
+    me.job_title = " ".join((body.job_title or "").split()) or None
+    if body.name and body.name.strip():
+        me.name = " ".join(body.name.split())
+    me.consented_at = me.consented_at or now
+    me.signed_up_at = me.signed_up_at or now
+    db.commit()
+    return MeOut.of(db, me)
+
+
+@router.put("/api/me/profile", response_model=MeOut)
+def save_profile(body: ProfileIn, db: DB, me: CurrentUser) -> MeOut:
     """캐릭터·옷·나이테 땅·마을 이름. 온보딩과 꾸미기에서 쓴다."""
     me.character_id = body.character_id
     me.outfit_id = body.outfit_id
     me.land_id = body.land_id
     me.village_name = " ".join(body.village_name.split()) or f"{me.name}의 마을"
     db.commit()
-    return UserOut.of(me)
+    return MeOut.of(db, me)
 
 
 @router.get("/api/users", response_model=list[UserOut])
 def colleagues(db: DB, me: CurrentUser) -> list[UserOut]:
     """나를 뺀 동료. 공동 목표 참여자를 고를 때 쓴다."""
-    users = db.scalars(select(User).where(User.id != me.id).order_by(User.id))
+    users = db.scalars(
+        select(User).where(User.id != me.id, User.is_active.is_(True)).order_by(User.id)
+    )
     return [UserOut.of(u) for u in users]

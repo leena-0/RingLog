@@ -169,7 +169,12 @@ class TestLogin:
         res = client.post("/auth/dev-login", json={"user_id": na.id})
         assert res.status_code == 200 and settings.session_cookie in res.cookies
         me = client.get("/api/me").json()  # 쿠키로 로그인
-        assert me == {"id": na.id, "name": "이나영", "slack_user_id": None, "profile": None}
+        assert me == {
+            "id": na.id, "name": "이나영", "slack_user_id": None, "profile": None,
+            "email": None, "role": "member", "department_id": None, "job_title": None,
+            "avatar_url": None, "has_password": False, "signed_up": False,
+            "journal_count": 4 + 1 + 1 + 1,  # world의 이나영 일지(결제 4, 같은 날, 계획, 확인 대기)
+        }  # fmt: skip
         assert client.post("/auth/logout").status_code == 204
         client.cookies.clear()
         assert client.get("/api/me").status_code == 401

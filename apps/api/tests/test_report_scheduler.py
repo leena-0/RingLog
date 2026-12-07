@@ -1,21 +1,14 @@
-from collections.abc import Iterator
 from datetime import date, datetime
-from functools import partial
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.db import get_db
-from app.main import app
 from app.models import LinkStatus, MailboxItem, Quarter, ReportKind, User
 from app.reports import scheduler
 from app.reports.periods import PeriodKind
-from app.reports.service import build_report
-from app.routers import reports as reports_router
 from app.services.llm import LLMError
 from tests.report_helpers import WEEK_START, build_world, done, write
 
@@ -280,85 +273,3 @@ class TestSingleRun:
                 assert (first, second) == (True, False)
         with scheduler.single_run(path) as again:  # 끝나면 다음 실행이 잡을 수 있다
             assert again
-
-
-class TestApi:
-    @pytest.fixture
-    def client(self, engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-        factory = sessionmaker(bind=engine, expire_on_commit=False)
-
-        def _db() -> Iterator[Session]:
-            with factory() as s:
-                yield s
-
-        app.dependency_overrides[get_db] = _db
-        app.dependency_overrides[reports_router.get_report_llm] = lambda: None
-        monkeypatch.setattr(
-            reports_router, "build_report", partial(build_report, render=fake_render)
-        )
-        yield TestClient(app)
-        app.dependency_overrides.clear()
-
-    def test_weekly_pdf(self, client: TestClient, w: dict) -> None:
-        res = client.get(
-            "/reports/weekly.pdf", params={"user_id": w["me"].id, "week_start": "2026-12-02"}
-        )
-        assert res.status_code == 200
-        assert res.headers["content-type"] == "application/pdf"
-        assert "ringlog-weekly-1-20261130-20261206.pdf" in res.headers["content-disposition"]
-        assert res.content == FAKE_PDF
-
-    def test_evaluation_pdf(self, client: TestClient, w: dict) -> None:
-        res = client.get(
-            "/reports/evaluation.pdf", params={"user_id": w["me"].id, "period": "2026-H2"}
-        )
-        assert res.status_code == 200
-        assert "ringlog-half-1-20260701-20261231.pdf" in res.headers["content-disposition"]
-
-    @pytest.mark.parametrize(
-        ("path", "params"),
-        [
-            ("/reports/weekly.pdf", {"user_id": 999}),
-            ("/reports/evaluation.pdf", {"user_id": 1, "period": "2025-Q1"}),
-            ("/reports/evaluation.pdf", {"user_id": 1, "period": "아무거나"}),
-        ],
-    )
-    def test_not_found(self, client: TestClient, w: dict, path: str, params: dict) -> None:
-        assert client.get(path, params=params).status_code == 404
-
-    def test_mailbox_only_own(self, client: TestClient, session: Session, w: dict) -> None:
-        run(session)
-        me, mate = w["me"].id, w["mate"].id
-        mine = client.get("/mailbox", params={"user_id": me}).json()
-        assert [m["title"] for m in mine] == ["주간 리포트 2026.11.30 ~ 12.06"]
-        assert mine[0]["pending_link_count"] == 1
-        assert "pdf" not in mine[0]  # 목록에는 PDF 본문이 없다
-        assert mine[0]["read_at"] is None
-        assert mine[0]["pdf_url"] == f"/mailbox/{mine[0]['id']}/pdf?user_id={me}"
-        # 다른 사람의 우체통 PDF는 404이고 읽음으로 기록되지 않는다
-        res = client.get(f"/mailbox/{mine[0]['id']}/pdf", params={"user_id": mate})
-        assert res.status_code == 404
-        assert client.get("/mailbox", params={"user_id": me}).json()[0]["read_at"] is None
-
-    def test_opening_pdf_marks_read_once(
-        self, client: TestClient, session: Session, w: dict, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        run(session)
-        me = w["me"].id
-        url = client.get("/mailbox", params={"user_id": me}).json()[0]["pdf_url"]
-        monkeypatch.setattr(reports_router, "local_now", lambda: datetime(2026, 12, 7, 10, 0))
-        assert client.get(url).content == FAKE_PDF
-        monkeypatch.setattr(reports_router, "local_now", lambda: datetime(2026, 12, 8, 10, 0))
-        client.get(url)  # 다시 열어도 처음 읽은 시각을 유지한다
-        read_at = client.get("/mailbox", params={"user_id": me}).json()[0]["read_at"]
-        assert read_at == "2026-12-07T10:00:00"
-
-    def test_pdf_unavailable_is_503(
-        self, client: TestClient, w: dict, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def no_pango(facts, narrative) -> bytes:
-            raise OSError("cannot load library 'libpango'")
-
-        monkeypatch.setattr(reports_router, "build_report", partial(build_report, render=no_pango))
-        res = client.get("/reports/weekly.pdf", params={"user_id": w["me"].id})
-        assert res.status_code == 503

@@ -656,7 +656,9 @@ def verify_narrative(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
 
 def report_llm() -> OllamaLLM:
     """리포트용 LLM. 입력이 길어 일지 분류보다 시간과 토큰을 넉넉히 준다."""
-    return OllamaLLM(timeout=settings.report_llm_timeout, max_tokens=3072)
+    return OllamaLLM(
+        timeout=settings.report_llm_timeout, max_tokens=3072, num_ctx=settings.report_llm_num_ctx
+    )
 
 
 def write_narrative(facts: ReportFacts, llm: LLM | None) -> Narrative:

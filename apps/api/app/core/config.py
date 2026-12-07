@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     report_catch_up_days: int = 7
     report_slack_max_attempts: int = 3  # Slack DM 실패 시 다시 보내는 최대 횟수
     report_llm_timeout: float = 300  # 리포트 문장 생성 LLM 제한 시간(초)
+    # 리포트 LLM 컨텍스트(프롬프트 + 응답 토큰). 분기 입력이 4천 토큰 가까이 되어
+    # Ollama 기본값(4096)으로는 앞부분이 잘린다.
+    report_llm_num_ctx: int = 16384
 
     # 항목 분류·목표 추천 LLM (로컬 Ollama)
     llm_base_url: str = "http://localhost:11434"

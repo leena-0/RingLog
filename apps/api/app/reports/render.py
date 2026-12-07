@@ -53,7 +53,13 @@ STATUS_WORD = {"todo": "시작 전", "in_progress": "진행 중", "done": "완�
 TREND_WORD = {"improved": "개선", "worsened": "악화", "flat": "변화 없음"}
 LINK_WORD = {"pending": "확인 대기", "rejected": "거절"}
 SOURCE_WORD = {"plan": "계획 항목", "idle": "활동 없는 목표", "pending": "확인 대기 연결"}
-TYPE_WORD = {"done": "수행", "plan": "계획", "blocker": "어려움", "other": "기타"}
+TYPE_WORD = {
+    "done": "수행",
+    "plan": "계획",
+    "blocker": "어려움",
+    "other": "기타",
+    "resolution": "해결 기록",
+}
 
 
 @dataclass(frozen=True)
@@ -66,7 +72,11 @@ class AgendaTopic:
 
 
 def fallback_agenda(facts: ReportFacts) -> list[AgendaTopic]:
-    topics = [AgendaTopic("어려움", b.evidence.quote, [b.evidence]) for b in facts.blockers]
+    # 해결 기록이 있는 막힌 점은 논의 후보가 아니다.
+    topics = [
+        AgendaTopic("미해결 막힌 점", b.evidence.quote, [b.evidence])
+        for b in facts.unresolved_blockers
+    ]
     topics += [
         AgendaTopic("확인 대기 연결", f"{n.goal_title}에 연결할지 확인", [n.evidence])
         for n in facts.pending_in_period

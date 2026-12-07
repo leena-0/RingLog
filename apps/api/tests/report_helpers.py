@@ -21,6 +21,7 @@ from app.models import (
     LinkSource,
     LinkStatus,
     Quarter,
+    Resolution,
     User,
 )
 from tests.factories import make_kpi
@@ -145,3 +146,17 @@ def add_criterion(
         )
     )
     session.commit()
+
+
+def solve(session: Session, journal: Journal, problem: int, solution: int, *, shared=True):
+    """같은 일지의 [문제]·[해결] 두 항목(순서 번호)을 해결 경험 한 쌍으로 묶는다."""
+    items = sorted(journal.items, key=lambda i: i.seq)
+    r = Resolution(
+        user_id=journal.user_id,
+        problem_item=items[problem],
+        solution_item=items[solution],
+        shared=shared,
+    )
+    session.add(r)
+    session.commit()
+    return r

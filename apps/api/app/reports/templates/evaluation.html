@@ -11,6 +11,7 @@
   <div class="tile"><b>{{ f.total_period_days }}일</b><span>작업일 (목표별 합)</span></div>
   <div class="tile"><b>{{ f.active_dates }}일</b><span>성과가 있는 날</span></div>
   <div class="tile"><b>{{ f.total_done_items }}개</b><span>인정된 수행 항목</span></div>
+  <div class="tile"><b>{{ f.resolved_blockers | length }}건</b><span>해결한 문제 (성과 집계 밖)</span></div>
 </div>
 
 <h2>인정 기준</h2>
@@ -68,6 +69,21 @@
 {% else %}
   <p class="dim">인정된 수행 항목이 없습니다.</p>
 {% endfor %}
+
+<h2>기간 중 해결한 문제</h2>
+<p class="dim">일지의 [문제]·[해결] 한 쌍입니다. 해결 기록은 작업일·성과 집계에 넣지 않고 근거로만 보여 줍니다.</p>
+{% for b in f.resolved_blockers %}
+  <div class="day">{{ b.evidence.work_date | ymd }}</div>
+  {{ m.blocker(b) }}
+{% else %}
+  <p class="dim">기간 중 해결 기록이 있는 문제가 없습니다.</p>
+{% endfor %}
+{% if f.unresolved_blockers %}
+<h3>미해결로 남은 막힌 점 <span class="dim">· 성과로 세지 않음</span></h3>
+{% for b in f.unresolved_blockers %}
+  <div class="claim">{% if b.goal_titles %}<span class="badge">{{ b.goal_titles | join(", ") }}</span>{% endif %}{{ m.quote(b.evidence) }}</div>
+{% endfor %}
+{% endif %}
 
 <h2>{{ period_word }} 성과 리뷰 초안</h2>
 {% if n.review %}

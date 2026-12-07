@@ -4,6 +4,8 @@
 - 확정(confirmed) 연결의 수행(done) 항목만 인정한다.
 - 같은 사람·목표·날짜는 항목이 여러 개여도 작업일 1일이다. (services/workdays.py와 같은 규칙)
 - 확인 대기(pending)·거절(rejected) 연결은 작업일·성과에서 빼고 부록에만 적는다.
+- 어려움([문제])과 해결([해결]) 항목은 목표에 연결하지 않으므로 작업일·성과에 들어가지 않는다.
+  [문제]·[해결] 한 쌍(Resolution)이 있으면 '해결', 없으면 '미해결'로 따로 보여준다.
 
 접근 범위
 - 리포트 주인(user_id)이 참여자인 목표만 다룬다.
@@ -42,6 +44,7 @@ from app.models import (
     KpiRole,
     LinkStatus,
     Quarter,
+    Resolution,
     User,
 )
 from app.reports.periods import Period, local_now
@@ -51,7 +54,9 @@ from app.services.workdays import WORK_DAYS_PER_FLOOR, work_days_query
 RECOGNITION_RULE = (
     "확정(confirmed)된 목표 연결의 수행(done) 항목만 성과로 인정합니다. "
     "같은 사람·목표·날짜는 항목이 여러 개여도 작업일 1일로 셉니다. "
-    "확인 대기(pending)·거절(rejected) 연결은 작업일과 성과에서 빠지며 부록에 따로 적습니다."
+    "확인 대기(pending)·거절(rejected) 연결은 작업일과 성과에서 빠지며 부록에 따로 적습니다. "
+    "막힌 점([문제])과 해결 기록([해결])도 작업일과 성과에 넣지 않으며, 해결 기록이 없으면 "
+    "미해결로 표시합니다."
 )
 
 EXCERPT_CONTEXT = 80  # 원문 발췌에서 강조 부분 앞뒤로 보여줄 최대 글자 수
@@ -252,6 +257,20 @@ class TaggedItem:
 
 
 @dataclass(frozen=True)
+class BlockerFacts:
+    """막힌 점(어려움 항목)과 같은 일지의 해결 기록. 해결 기록은 작업일·성과가 아니다."""
+
+    evidence: Evidence  # 막힌 점 원문
+    goal_titles: list[str]
+    solution: Evidence | None = None  # [해결] 원문. 없으면 미해결
+    shared: bool = True  # False = 해결 경험을 막힌 일 도우미에 공유하지 않음 (비공개)
+
+    @property
+    def resolved(self) -> bool:
+        return self.solution is not None
+
+
+@dataclass(frozen=True)
 class PriorityCandidate:
     """다음 주 우선순위 후보. 코드가 계산하고 LLM은 정리만 한다.
 
@@ -273,7 +292,7 @@ class ReportFacts:
     period: Period
     generated_at: datetime
     goals: list[GoalFacts]
-    blockers: list[TaggedItem]
+    blockers: list[BlockerFacts]
     plans: list[TaggedItem]
     excluded: list[LinkNote]  # 기간 중 pending/rejected 연결
     pending_total: int  # 지금 확인을 기다리는 내 연결 수 (기간 무관)
@@ -304,6 +323,19 @@ class ReportFacts:
     def idle_goals(self) -> list[GoalFacts]:
         """기간 중 내 작업일이 없는 진행 중 목표."""
         return [g for g in self.goals if g.active_at_end and g.period_days == 0]
+
+    @property
+    def resolved_blockers(self) -> list[BlockerFacts]:
+        return [b for b in self.blockers if b.resolved]
+
+    @property
+    def unresolved_blockers(self) -> list[BlockerFacts]:
+        return [b for b in self.blockers if not b.resolved]
+
+    @property
+    def resolution_evidence(self) -> dict[int, BlockerFacts]:
+        """해결 항목 id → 그 막힌 점. 리뷰가 문제 해결을 근거로 쓸 때만 고를 수 있다."""
+        return {b.solution.item_id: b for b in self.resolved_blockers if b.solution}
 
     @property
     def pending_in_period(self) -> list[LinkNote]:
@@ -452,8 +484,18 @@ def collect(
     recognized: dict[int, date] = {}
     done_items: dict[int, list[JournalItem]] = defaultdict(list)
     excluded: list[LinkNote] = []
-    blockers: list[TaggedItem] = []
+    blockers: list[BlockerFacts] = []
     plans: list[TaggedItem] = []
+    # 내 [문제]·[해결] 쌍: 막힌 점 항목 id → 해결 경험
+    pairs = {
+        r.problem_item_id: r
+        for r in session.scalars(
+            select(Resolution).where(
+                Resolution.user_id == user_id,
+                Resolution.problem_item_id.in_([it.id for it in items]),
+            )
+        )
+    }
     counts = {t.value: 0 for t in ItemType}
     for it in items:
         counts[(it.item_type or ItemType.OTHER).value] += 1
@@ -479,8 +521,14 @@ def collect(
             titles = [
                 goal_by_id[ln.goal_id].title for ln in links if ln.status != LinkStatus.REJECTED
             ]
-            tagged = TaggedItem(all_items[it.id], titles)
-            (blockers if it.item_type == ItemType.BLOCKER else plans).append(tagged)
+            if it.item_type == ItemType.PLAN:
+                plans.append(TaggedItem(all_items[it.id], titles))
+                continue
+            pair = pairs.get(it.id)
+            solution = all_items.get(pair.solution_item_id) if pair else None
+            blockers.append(
+                BlockerFacts(all_items[it.id], titles, solution, pair.shared if pair else True)
+            )
 
     out_goals: list[GoalFacts] = []
     for g in goals:

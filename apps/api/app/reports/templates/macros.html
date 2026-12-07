@@ -56,3 +56,12 @@
 {% endif %}
 {% endif %}
 {%- endmacro %}
+
+
+{% macro blocker(b) -%}
+<div class="blocker">
+  <div class="step"><span class="label">막힌 점</span>{% if b.goal_titles %}<span class="badge">{{ b.goal_titles | join(", ") }}</span>{% endif %}{{ quote(b.evidence) }}</div>
+  <div class="step"><span class="label">해결 조치</span>{% if b.solution %}{{ quote(b.solution) }}{% if not b.shared %}<span class="dim">비공개 (막힌 일 도우미에 공유하지 않음)</span>{% endif %}{% else %}<span class="dim">아직 해결 기록이 없습니다.</span>{% endif %}</div>
+  <div class="step"><span class="label">현재 상태</span>{% if b.solution %}<span class="state done">해결</span>{% else %}<span class="state open">미해결</span> <span class="dim">도움 탭에서 막힌 일 카드를 만들면 동료의 해결 경험을 찾아볼 수 있습니다.</span>{% endif %}</div>
+</div>
+{%- endmacro %}

@@ -58,12 +58,13 @@
 <p class="dim">이번 주에 참여한 목표가 없습니다.</p>
 {% endfor %}
 
-<h2>이슈 및 도움 요청</h2>
-{% for b in f.blockers %}
-  <div class="claim">{% if b.goal_titles %}<span class="badge">{{ b.goal_titles | join(", ") }}</span>{% endif %}{{ m.quote(b.evidence) }}</div>
+<h2>막힌 점 → 해결 조치 → 현재 상태</h2>
+{% if f.blockers %}
+  <p class="dim">일지의 어려움([문제])과 같은 일지의 [해결] 기록입니다. 해결 기록이 없으면 미해결로 둡니다. 막힌 점과 해결 기록은 작업일·성과에 넣지 않습니다.</p>
+  {% for b in f.blockers %}{{ m.blocker(b) }}{% endfor %}
 {% else %}
-  <p class="dim">이번 주 일지에 적힌 어려움이 없습니다.</p>
-{% endfor %}
+  <p class="dim">이번 주 일지에 적힌 막힌 점이 없습니다.</p>
+{% endif %}
 
 <h2>다음 주 우선순위</h2>
 <p class="dim">후보는 이번 주 계획 항목, 활동 없는 목표, 확인 대기 연결에서 계산했습니다.</p>

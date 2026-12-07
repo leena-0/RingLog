@@ -153,6 +153,7 @@ _EFFECT = re.compile(
     r"|효과\s*(를|가)?\s*(거두|거뒀|냈|보였|있었)"
     r"|도움\s*(이|을)\s*(됐|되었|주었|줬)"
     r"|성공적"
+    r"|해결\s*(했|하였|됐|되었|함|해\s*냈|해냈)|(풀었|풀어냈)"
 )
 # 효과 표현 바로 뒤에 붙은 기대·목적 표현("향상을 위해", "높아질 것으로 기대")은 단정이 아니다.
 _HEDGE = re.compile(
@@ -193,7 +194,13 @@ def drop_effects(text: str, sources: list[str], improved_kpis: list[str]) -> tup
 # ---------- 입력 ----------
 
 _TREND_WORD = {Trend.IMPROVED: "개선", Trend.WORSENED: "악화", Trend.FLAT: "변화 없음"}
-_TYPE_WORD = {"done": "수행", "plan": "계획", "blocker": "어려움", "other": "기타"}
+_TYPE_WORD = {
+    "done": "수행",
+    "plan": "계획",
+    "blocker": "어려움",
+    "other": "기타",
+    "resolution": "해결 기록",
+}
 
 
 def _goal_names(facts: ReportFacts) -> list[str]:
@@ -243,9 +250,19 @@ def build_input(facts: ReportFacts) -> str:
         lines.append(
             f"- item_id={e.item_id} | {', '.join(item_goals.get(e.item_id, []))} | {e.quote}"
         )
-    others = [e for i, e in facts.all_items.items() if i not in facts.recognized]
+    if facts.blockers:
+        lines += ["", "[막힌 점과 해결 기록] (작업일·성과에 들어가지 않는다)"]
+        for b in facts.blockers:
+            state = "해결 기록 있음" if b.solution else "해결 기록 없음 = 미해결"
+            lines.append(f"- item_id={b.evidence.item_id} | 막힌 점 ({state}) | {b.evidence.quote}")
+            if b.solution:
+                lines.append(f"  item_id={b.solution.item_id} | 해결 기록 | {b.solution.quote}")
+    paired = {b.evidence.item_id for b in facts.blockers} | set(facts.resolution_evidence)
+    others = [
+        e for i, e in facts.all_items.items() if i not in facts.recognized and i not in paired
+    ]
     if others:
-        lines += ["", "[그 밖의 항목] (계획·어려움·확인 대기 등. 성과 근거로는 쓰지 않는다)"]
+        lines += ["", "[그 밖의 항목] (계획·확인 대기 등. 성과 근거로는 쓰지 않는다)"]
         for e in others:
             lines.append(f"- item_id={e.item_id} | {_TYPE_WORD[e.item_type.value]} | {e.quote}")
     if facts.period.kind == PeriodKind.WEEK:
@@ -269,6 +286,8 @@ _RULES = """\
 - 일지 원문을 따옴표로 인용하지 않는다. 근거는 item_id로만 고른다. 원문은 서버가 붙인다.
 - 문장에 item_id, goal_id, key 같은 식별자를 쓰지 않는다.
 - 입력에 없는 사실을 지어내지 않는다. 확인할 수 없으면 쓰지 않는다.
+- 막힌 점은 해결 기록이 있을 때만 해결했다고 쓴다. 해결 기록이 없는 막힌 점은 미해결이다.
+  해결 기록은 작업일·성과(수행 항목)가 아니다.
 - 효과·결과는 KPI 방향(개선/악화/변화 없음)으로 확인된 것만 단정한다.
   확인되지 않은 효과(이해도 향상, 만족도 상승 등)는 '기대한다'로 쓰거나 쓰지 않는다.
 - 한국어 존댓말(~습니다)로 짧게 쓴다."""
@@ -303,6 +322,7 @@ EVALUATION_SYSTEM = f"""\
 {_RELATION_GUIDE}
 - review: 성과 리뷰 초안 문단. aspect는 강점, 기여, 보완 중 하나다.
   강점·기여 문단은 기간 전체를 종합해 쓰고 근거 item_ids를 [인정된 수행 항목]에서 고른다.
+  막힌 문제를 해결한 일을 쓰려면 [막힌 점과 해결 기록]의 '해결 기록' item_id를 근거로 고른다.
   강점은 일한 방식(꾸준히, 여러 목표를 병행하며, 피드백을 바로 반영해, 원인을 분석한 뒤 등),
   기여는 어떤 목표에서 무엇을 맡아 했는지를 쓴다. 그 일이 낳은 효과는 쓰지 않는다.
   좋은 예: "리뷰 피드백을 받은 장을 바로 고치며 가이드 초안을 이어서 썼습니다."
@@ -522,11 +542,16 @@ def validate_evaluation(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
         if aspect not in REVIEW_ASPECTS:
             v.drop("review", "알 수 없는 문단 종류", aspect)
             continue
-        evs = v.pick_items("review", _ints(row.get("item_ids")), facts.recognized_evidence)
+        solved = facts.resolution_evidence
+        allowed = {
+            **facts.recognized_evidence,
+            **{i: b.solution for i, b in solved.items() if b.solution},
+        }
+        evs = v.pick_items("review", _ints(row.get("item_ids")), allowed)
         if aspect != "보완" and not evs:  # 강점·기여는 근거가 있어야 한다
             v.drop("review", "근거 항목 없음", row.get("text"))
             continue
-        text = v.text("review", row.get("text"), [e.quote for e in evs])
+        text = v.text("review", row.get("text"), _review_sources(facts, evs))
         if text and _norm(text) in impacts:
             v.drop("review", "임팩트 요약과 같은 문단", text[:80])
             continue
@@ -539,6 +564,16 @@ def validate_evaluation(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
             n.review.append(Claim(r.kept, r.evidence, label=r.aspect))
     _sort_review(n)
     return n
+
+
+def _review_sources(facts: ReportFacts, evs: list[Evidence]) -> list[str]:
+    """리뷰 문단의 근거 원문. 해결 기록을 골랐으면 그 막힌 점도 넣어 '해결'을 쓸 수 있게 한다."""
+    solved = facts.resolution_evidence
+    out = [e.quote for e in evs]
+    out += [
+        f"해결한 막힌 점: {solved[e.item_id].evidence.quote}" for e in evs if e.item_id in solved
+    ]
+    return out
 
 
 def _sort_review(n: Narrative) -> None:
@@ -599,7 +634,7 @@ def repair_review(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
         if not raw:
             continue
         before = len(n.dropped)
-        text = v.text("review", raw, [e.quote for e in r.evidence])
+        text = v.text("review", raw, _review_sources(facts, r.evidence))
         for d in n.dropped[before:]:
             d["reason"] = f"{REPAIR_REASON}: {d['reason']}"
         if text:
@@ -652,6 +687,11 @@ def _overview(facts: ReportFacts) -> list[str]:
         lines.append(f"목표 {g.title}: 이번 기간 {'활동 있음' if g.period_days else '활동 없음'}")
         lines += [f"완료 기준 {c.title}: {c.status.value}" for c in g.criteria]
         lines += [f"KPI {k.name}: 기간 중 {_TREND_WORD[k.trend]}" for k in g.kpis]
+    for b in facts.blockers:
+        if b.solution:
+            lines.append(f"해결한 막힌 점: {b.evidence.quote} → 해결: {b.solution.quote}")
+        else:
+            lines.append(f"미해결 막힌 점: {b.evidence.quote}")
     return lines
 
 

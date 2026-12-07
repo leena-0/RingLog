@@ -11,6 +11,8 @@
 - 출력 구조: 성과·임팩트는 "무엇을 했다" 한 문장과 근거 ID만 받는다. KPI↔목표 관계는 LLM이
   목표마다 단계(준비/실행/적용/활동 없음)와 그 단계의 작업 한 문장만 고르고, 인과는 사용자가
   등록한 가설만 보여준다. 리뷰 초안은 강점·기여·보완 문단으로 받는다.
+- 고쳐 쓰기: 리뷰 강점·기여 문단에서 효과 단정으로 빠진 문장은 LLM에 효과만 빼고 한 일과 일한
+  방식으로 다시 쓰게 한다. 고쳐 쓴 문장도 같은 규칙과 2차 검증을 거친다.
 - 2차 검증: 규칙 검증을 통과한 성과·임팩트·관계 작업·리뷰 문장을 LLM에 한 번 더 보내, 함께 준
   근거만으로 뒷받침되는지 판정받는다. 뒷받침되지 않는다고 답한 문장만 뺀다. 2차 검증 호출이
   실패하면 규칙 검증만 거친 문장을 쓰고, 리포트에 그 사실을 적는다.
@@ -60,6 +62,14 @@ class PriorityLine:
     candidates: list[PriorityCandidate]
 
 
+@dataclass(frozen=True)
+class ReviewRepair:
+    aspect: str
+    kept: str  # 규칙을 통과해 남은 부분
+    removed: list[str]  # 효과 단정으로 빠진 문장 (고쳐 쓸 것)
+    evidence: list[Evidence]
+
+
 @dataclass
 class Narrative:
     llm_ok: bool = False
@@ -74,6 +84,8 @@ class Narrative:
     dropped: list[dict[str, Any]] = field(default_factory=list)  # 검증에서 버린 것
     # 2차 검증: None = 검증할 문장 없음, True = 검증함, False = 검증 호출 실패
     verified: bool | None = None
+    # 효과 단정으로 문장이 빠진 리뷰 강점·기여 문단. 고쳐 쓰기 대상
+    repairs: list["ReviewRepair"] = field(default_factory=list, repr=False)
     # 관계 문장에서 LLM이 쓴 작업 부분. goal_id → (작업을 뺀 문장, 작업 문장)
     relation_work: dict[int, tuple[str, str]] = field(default_factory=dict, repr=False)
 
@@ -291,6 +303,10 @@ EVALUATION_SYSTEM = f"""\
 {_RELATION_GUIDE}
 - review: 성과 리뷰 초안 문단. aspect는 강점, 기여, 보완 중 하나다.
   강점·기여 문단은 기간 전체를 종합해 쓰고 근거 item_ids를 [인정된 수행 항목]에서 고른다.
+  강점은 일한 방식(꾸준히, 여러 목표를 병행하며, 피드백을 바로 반영해, 원인을 분석한 뒤 등),
+  기여는 어떤 목표에서 무엇을 맡아 했는지를 쓴다. 그 일이 낳은 효과는 쓰지 않는다.
+  좋은 예: "리뷰 피드백을 받은 장을 바로 고치며 가이드 초안을 이어서 썼습니다."
+  나쁜 예: "가이드의 실용성을 높였습니다." (확인되지 않은 효과)
   보완 문단은 활동 없는 목표, 남은 완료 기준처럼 다음 기간에 할 일을 쓴다.
   goal_impacts 문장을 반복하지 않는다.
 
@@ -364,6 +380,7 @@ class _Validator:
         self.names = _goal_names(facts)
         self.goals = {g.goal_id: g for g in facts.goals}
         self.improved = [k.name for g in facts.goals for k in g.kpis if k.trend == Trend.IMPROVED]
+        self.effect_dropped: list[str] = []
 
     def drop(self, section: str, reason: str, value: Any) -> None:
         self.n.dropped.append({"section": section, "reason": reason, "value": value})
@@ -390,6 +407,7 @@ class _Validator:
         kept, dropped = drop_effects(kept, sources, self.improved)
         for s in dropped:
             self.drop(section, "확인되지 않은 효과 단정", s)
+        self.effect_dropped = dropped  # 리뷰 문단 고쳐 쓰기에 쓴다
         return kept
 
     def sentence(self, section: str, raw: Any, sources: list[str]) -> str:
@@ -509,17 +527,96 @@ def validate_evaluation(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
             v.drop("review", "근거 항목 없음", row.get("text"))
             continue
         text = v.text("review", row.get("text"), [e.quote for e in evs])
-        if not text:
-            continue
-        if _norm(text) in impacts:
+        if text and _norm(text) in impacts:
             v.drop("review", "임팩트 요약과 같은 문단", text[:80])
             continue
-        n.review.append(Claim(text, evs, label=aspect))
+        if aspect != "보완" and v.effect_dropped:
+            n.repairs.append(ReviewRepair(aspect, text, list(v.effect_dropped), evs))
+        elif text:
+            n.review.append(Claim(text, evs, label=aspect))
+    for r in n.repairs:  # 고쳐 쓰기 전에도 남은 부분은 보여준다
+        if r.kept:
+            n.review.append(Claim(r.kept, r.evidence, label=r.aspect))
+    _sort_review(n)
     return n
+
+
+def _sort_review(n: Narrative) -> None:
+    n.review.sort(key=lambda c: REVIEW_ASPECTS.index(c.label))
 
 
 def _norm(text: str) -> str:
     return re.sub(r"\s+", "", text)
+
+
+# ---------- 리뷰 고쳐 쓰기 ----------
+
+REPAIR_SYSTEM = """\
+너는 성과 리뷰 초안의 문장을 고쳐 쓴다. 각 문장에서 근거로 확인되지 않은 효과·평가 표현
+(높였다, 개선했다, 향상, 기여했다, 성공적, 효율, 품질, 안정성 등)을 빼고, 근거에 있는 한 일과
+일한 방식만 남겨 한 문장(~했습니다)으로 다시 쓴다.
+- 새 사실, 숫자, 따옴표 인용, 식별자를 더하지 않는다.
+- 효과를 '위해', '기대' 같은 말로 바꿔 남기지 않는다. 효과는 빼기만 한다.
+- 남길 한 일이 없으면 text를 빈 문자열로 둔다.
+모든 id에 하나씩 답한다."""
+
+REPAIR_REASON = "고쳐 쓴 문장도 검증 통과 못 함"
+
+
+def repair_review(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
+    """효과 단정으로 빠진 리뷰 강점·기여 문장을 효과 없이 고쳐 써서 문단에 다시 넣는다.
+
+    실패하면 규칙을 통과한 부분만 남은 그대로 둔다.
+    """
+    jobs = [(r, s) for r in n.repairs for s in r.removed]
+    if not jobs:
+        return
+    lines = ["[고쳐 쓸 문장]"]
+    for i, (r, sentence) in enumerate(jobs, 1):
+        lines.append(f"- id={i} | {r.aspect} | 문장: {sentence}")
+        lines.append("  근거:")
+        lines += [f"  · {e.quote}" for e in r.evidence] or ["  · (없음)"]
+    schema = _object(rewrites=_array(_object(id={"type": "integer"}, text=_TEXT), len(jobs)))
+    with langfuse().start_as_current_observation(
+        name="report-review-repair", as_type="chain", input={"sentences": len(jobs)}
+    ) as span:
+        try:
+            out = llm.complete_json(REPAIR_SYSTEM, "\n".join(lines), schema)
+        except Exception as e:  # 고쳐 쓰기가 실패해도 남은 부분으로 리포트를 만든다.
+            logger.warning("리뷰 고쳐 쓰기 실패 user=%s: %s", facts.user_id, e)
+            span.update(level="ERROR", status_message=str(e))
+            return
+    rewrites: dict[int, str] = {}
+    for row in _rows(out if isinstance(out, dict) else {}, "rewrites"):
+        i = row.get("id")
+        if isinstance(i, int) and 1 <= i <= len(jobs) and i - 1 not in rewrites:
+            rewrites[i - 1] = _str(row.get("text"))
+
+    v = _Validator(facts, n)
+    fixed: dict[int, list[str]] = {}  # repairs 순서 → 고쳐 쓴 문장들
+    for i, (r, _) in enumerate(jobs):
+        raw = rewrites.get(i, "")
+        if not raw:
+            continue
+        before = len(n.dropped)
+        text = v.text("review", raw, [e.quote for e in r.evidence])
+        for d in n.dropped[before:]:
+            d["reason"] = f"{REPAIR_REASON}: {d['reason']}"
+        if text:
+            fixed.setdefault(n.repairs.index(r), []).append(text)
+    if not fixed:
+        return
+    impacts = {_norm(c.text) for claims in n.impacts.values() for c in claims}
+    for idx, texts in fixed.items():
+        r = n.repairs[idx]
+        text = " ".join(t for t in [r.kept, *texts] if t)
+        if _norm(text) in impacts:
+            continue
+        old = next((c for c in n.review if c.label == r.aspect and c.text == r.kept), None)
+        if old is not None:
+            n.review.remove(old)
+        n.review.append(Claim(text, r.evidence, label=r.aspect))
+    _sort_review(n)
 
 
 # ---------- 2차 검증 ----------
@@ -609,6 +706,9 @@ def _keep(
 ) -> list[Claim]:
     out = []
     for c, unit_ids in zip(claims, ids, strict=True):
+        if not unit_ids:  # 판정하지 않은 문단은 그대로
+            out.append(c)
+            continue
         kept = [chk.units[i].sentence for i in unit_ids if i not in bad]
         if kept:
             out.append(replace(c, text=" ".join(kept)))
@@ -618,14 +718,18 @@ def _keep(
 def verify_narrative(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
     """규칙 검증을 통과한 문장을 LLM에 다시 판정받아, 근거로 뒷받침되지 않는 문장을 뺀다.
 
-    우선순위·1on1 아젠다는 제안이라 판정하지 않는다.
+    우선순위·1on1 아젠다·리뷰 보완 문단은 다음에 할 일을 제안하는 글이라 판정하지 않는다.
+    (8B 모델이 계획 문장을 "근거에 없는 작업"으로 잘못 거부한다. 규칙 검증은 이미 거쳤다)
     """
     # 리뷰는 기간 전체를 종합하므로 기간의 인정 항목 전체와 목표 현황을 근거로 준다.
     period_quotes = [e.quote for e in facts.recognized_evidence.values()]
     chk = _Checker(period_quotes + _overview(facts))
     highlight_ids = chk.claims("highlights", n.highlights)
     impact_ids = {gid: chk.claims("goal_impacts", cs) for gid, cs in n.impacts.items()}
-    review_ids = [chk.add("review", _sentences(c.text), [], shared=True) for c in n.review]
+    review_ids = [
+        [] if c.label == "보완" else chk.add("review", _sentences(c.text), [], shared=True)
+        for c in n.review
+    ]
     goals = {g.goal_id: g for g in facts.goals}
     work_ids = {
         gid: chk.add(
@@ -698,6 +802,8 @@ def write_narrative(facts: ReportFacts, llm: LLM | None) -> Narrative:
             logger.warning("리포트 문장 생성 실패 user=%s: %s", facts.user_id, e)
             span.update(level="ERROR", status_message=str(e))
             return Narrative(error=str(e) or type(e).__name__)
+        if not weekly:
+            repair_review(facts, narrative, llm)
         verify_narrative(facts, narrative, llm)
         span.update(metadata={"dropped": narrative.dropped, "verified": narrative.verified})
         if narrative.dropped:

@@ -479,7 +479,7 @@ class TestVerify:
                 ],
             },
         )  # fmt: skip
-        # 판정할 문장: 1 초안, 2 세션, 3 문서화, 4 리더십, 5 보완
+        # 판정할 문장: 1 초안, 2 세션, 3 문서화, 4 리더십 (보완 문단은 판정하지 않음)
         llm = SeqLLM({"verdicts": [{"id": 2, "supported": False}, {"id": 4, "supported": False}]})
         verify_narrative(facts, n, llm)
         assert [c.text for c in n.impacts[w["guide"].id]] == ["가이드 초안을 썼습니다."]
@@ -491,4 +491,82 @@ class TestVerify:
         # 리뷰 문장은 기간 전체 근거(인정 항목 + 목표 현황)를 한 번만 넣고 가리킨다
         assert prompt.count("· 가이드 1장 작성") == 3  # 기간 전체 1번 + 임팩트 두 문장
         assert "목표 디자인 시스템: 이번 기간 활동 없음" in prompt
-        assert prompt.count("근거: [기간 전체 근거]") == 3
+        assert prompt.count("근거: [기간 전체 근거]") == 2
+        assert "디자인 시스템 목표를 시작해야" not in prompt  # 보완 문단은 판정하지 않는다
+
+
+class TestReviewRepair:
+    @pytest.fixture
+    def q4(self, session: Session, w: dict) -> ReportFacts:
+        return collect(session, w["me"].id, quarter_period(w["q4"]))
+
+    def out(self, w: dict) -> dict:
+        guide_item, payment_item = ids(w, "mon")
+        return {
+            "goal_impacts": [],
+            "goal_relations": [],
+            "review": [
+                {"aspect": "보완", "text": "디자인 시스템 목표를 시작해야 합니다.", "item_ids": []},
+                {"aspect": "강점",
+                 "text": "가이드를 꾸준히 썼습니다. 가이드의 실용성을 높였습니다.",
+                 "item_ids": [guide_item]},
+                {"aspect": "기여", "text": "재시도 로직 개선으로 결제 안정성을 높였습니다.",
+                 "item_ids": [payment_item]},
+            ],
+        }  # fmt: skip
+
+    def test_effect_sentences_become_repair_jobs(self, q4: ReportFacts, w: dict) -> None:
+        n = validate_evaluation(q4, self.out(w))
+        assert [(r.aspect, r.kept, r.removed) for r in n.repairs] == [
+            ("강점", "가이드를 꾸준히 썼습니다.", ["가이드의 실용성을 높였습니다."]),
+            ("기여", "", ["재시도 로직 개선으로 결제 안정성을 높였습니다."]),
+        ]
+        # 고쳐 쓰기 전에도 남은 부분은 있고, 강점 → 기여 → 보완 순서다
+        assert [(c.label, c.text) for c in n.review] == [
+            ("강점", "가이드를 꾸준히 썼습니다."),
+            ("보완", "디자인 시스템 목표를 시작해야 합니다."),
+        ]
+
+    def test_rewritten_sentences_are_checked_and_restored(self, q4: ReportFacts, w: dict) -> None:
+        llm = SeqLLM(
+            self.out(w),
+            {"rewrites": [
+                {"id": 1, "text": "리뷰를 받은 장을 바로 고치며 가이드를 썼습니다."},
+                {"id": 2, "text": "재시도 로직을 고쳐 결제 품질을 크게 개선했습니다."},  # 또 효과
+            ]},
+            {"verdicts": []},
+        )  # fmt: skip
+        n = write_narrative(q4, llm)
+        assert "효과·평가 표현" in llm.calls[1][0]
+        assert "· 가이드 1장 작성" in llm.calls[1][1]  # 그 문단의 근거를 함께 준다
+        assert [(c.label, c.text) for c in n.review] == [
+            ("강점", "가이드를 꾸준히 썼습니다. 리뷰를 받은 장을 바로 고치며 가이드를 썼습니다."),
+            ("보완", "디자인 시스템 목표를 시작해야 합니다."),
+        ]
+        failed = [d for d in n.dropped if d["reason"].startswith("고쳐 쓴 문장도")]
+        assert [(d["reason"], d["value"]) for d in failed] == [
+            (
+                "고쳐 쓴 문장도 검증 통과 못 함: 확인되지 않은 효과 단정",
+                "재시도 로직을 고쳐 결제 품질을 크게 개선했습니다.",
+            )
+        ]
+        # 고쳐 쓴 문장도 2차 검증을 받는다
+        assert "리뷰를 받은 장을 바로 고치며" in llm.calls[2][1]
+
+    def test_new_paragraph_when_nothing_was_kept(self, q4: ReportFacts, w: dict) -> None:
+        llm = SeqLLM(
+            self.out(w),
+            {"rewrites": [{"id": 2, "text": "결제 재시도 로직을 고쳤습니다."}]},
+            {"verdicts": []},
+        )
+        n = write_narrative(q4, llm)
+        assert ("기여", "결제 재시도 로직을 고쳤습니다.") in [(c.label, c.text) for c in n.review]
+
+    def test_repair_failure_keeps_rule_checked_part(self, q4: ReportFacts, w: dict) -> None:
+        n = write_narrative(q4, SeqLLM(self.out(w), LLMError("시간 초과"), {"verdicts": []}))
+        assert [c.label for c in n.review] == ["강점", "보완"]
+
+    def test_weekly_has_no_repair_call(self, facts: ReportFacts) -> None:
+        llm = SeqLLM({"highlights": [], "goal_relations": [], "priorities": [], "agenda": []})
+        write_narrative(facts, llm)
+        assert len(llm.calls) == 1

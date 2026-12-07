@@ -7,6 +7,13 @@
 #   */10 * * * * /path/to/RingLog/apps/api/scripts/report-cron.sh >> /path/to/ringlog-report.log 2>&1
 set -eu
 cd "$(dirname "$0")/.."
+# macOS Homebrew의 Pango(WeasyPrint)는 기본 라이브러리 경로 밖에 있다. (brew install pango)
+for dir in /opt/homebrew/lib /usr/local/lib; do
+  if [ "$(uname)" = Darwin ] && [ -e "$dir/libpango-1.0.dylib" ]; then
+    export DYLD_FALLBACK_LIBRARY_PATH="$dir${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+    break
+  fi
+done
 if [ -x .venv/bin/python ]; then
   PYTHON=.venv/bin/python  # uv sync로 만든 가상환경. cron PATH에 uv가 없어도 된다
 else

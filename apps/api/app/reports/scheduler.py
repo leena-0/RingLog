@@ -1,8 +1,12 @@
 """리포트 정기 생성 → 우체통(DB) 저장 → Slack DM.
 
+    uv run python -m app.reports.scheduler --once          # 한 번만 확인 (cron, 운영 방식)
     uv run python -m app.reports.scheduler                 # 1분마다 확인하며 계속 실행
-    uv run python -m app.reports.scheduler --once          # 한 번만 확인 (cron 등)
     uv run python -m app.reports.scheduler --once --no-slack --now 2026-12-07T09:00
+
+운영은 API·봇과 같은 서버, 같은 .env(DATABASE_URL)로 cron에서 --once를 돌린다.
+scripts/report-cron.sh와 crontab 예시 참고. 시각 판단은 서버 시간대가 아니라 settings.timezone
+기준이라 cron은 10분마다 돌리면 된다. (월요일 09:00 주간 리포트는 09:10 전에 만들어진다)
 
 언제 무엇을 만드나 (시간은 settings.timezone 기준)
 - 매주 월요일 report_hour(09:00) 이후: 지난주(월~일) 개인 주간 리포트
@@ -17,16 +21,23 @@
   report_slack_max_attempts번까지 다시 보낸다. 보내기 전에 시도 횟수를 조건부로 올려서
   두 프로세스가 같은 DM을 동시에 보내지 않는다.
 - LLM이 실패해도 숫자와 근거만으로 PDF를 만든다.
+- --once는 DB 파일 옆 잠금 파일로 한 번에 하나만 돈다. 앞 실행(LLM 생성)이 길어져 다음 cron과
+  겹치면 뒤 실행은 바로 끝난다. 생성·DM 중 실패가 있으면 종료 코드 1로 끝나 cron 로그에 남는다.
 """
 
 import argparse
+import fcntl
 import logging
+import sys
+import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
-from sqlalchemy import select, union, update
+from sqlalchemy import make_url, select, union, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -231,6 +242,29 @@ def run_once(
     return result
 
 
+def lock_path(database_url: str) -> Path:
+    """같은 DB를 쓰는 실행끼리 공유하는 잠금 파일. SQLite면 DB 파일 옆에 둔다."""
+    url = make_url(database_url)
+    if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
+        return Path(url.database).with_name(Path(url.database).name + ".report-lock")
+    return Path(tempfile.gettempdir()) / "ringlog.report-lock"
+
+
+@contextmanager
+def single_run(path: Path) -> Iterator[bool]:
+    """잠금을 잡으면 True. 다른 실행이 잡고 있으면 기다리지 않고 False."""
+    with open(path, "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def main() -> None:
     from slack_sdk import WebClient
 
@@ -268,7 +302,8 @@ def main() -> None:
     elif not args.no_slack:
         logger.warning("SLACK_BOT_TOKEN이 없어 DM은 보내지 않고 우체통에만 저장한다.")
 
-    while True:
+    def tick() -> bool:
+        """한 번 확인한다. 실패가 없으면 True."""
         try:
             with SessionLocal() as session:
                 r = run_once(
@@ -280,11 +315,21 @@ def main() -> None:
                     "생성 %s건, 이미 있음 %s건, 실패 %s건, DM %s건, DM 실패 %s건",
                     len(r.created), r.skipped, len(r.failed), len(r.sent), len(r.send_failed),
                 )  # fmt: skip
+            ok = not (r.failed or r.send_failed)
         except Exception:
             logger.exception("정기 실행 실패")
+            ok = False
         langfuse().flush()
-        if args.once:
-            return
+        return ok
+
+    if args.once:
+        with single_run(lock_path(settings.database_url)) as acquired:
+            if not acquired:
+                logger.info("이전 실행이 아직 끝나지 않아 이번 실행은 건너뛴다.")
+                return
+            sys.exit(0 if tick() else 1)
+    while True:
+        tick()
         time.sleep(args.interval)
 
 

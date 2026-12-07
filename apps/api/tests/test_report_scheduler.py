@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from datetime import date, datetime
 from functools import partial
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -259,6 +260,26 @@ class TestDeliver:
             scheduler.update = original
             other.close()
         assert result.sent == [] and slack.sent == []
+
+
+class TestSingleRun:
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("sqlite:///./ringlog.db", "ringlog.db.report-lock"),
+            ("sqlite:////srv/data/ringlog.db", "/srv/data/ringlog.db.report-lock"),
+        ],
+    )
+    def test_lock_next_to_sqlite_file(self, url: str, expected: str) -> None:
+        assert scheduler.lock_path(url) == Path(expected)
+
+    def test_second_run_is_skipped_while_first_holds_lock(self, tmp_path: Path) -> None:
+        path = tmp_path / "ringlog.db.report-lock"
+        with scheduler.single_run(path) as first:
+            with scheduler.single_run(path) as second:
+                assert (first, second) == (True, False)
+        with scheduler.single_run(path) as again:  # 끝나면 다음 실행이 잡을 수 있다
+            assert again
 
 
 class TestApi:

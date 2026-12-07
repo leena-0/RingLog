@@ -6,17 +6,30 @@
 
 ## 인증
 
+로그인한 뒤 화면 순서: `signed_up`이 false면 `/signup`(부서·직무·동의) → `profile`이 null이면 `/onboarding` → 마을.
+기존 업무일지 작성자와 잇는 규칙은 `apps/api/app/services/accounts.py` 맨 위 설명을 봐 주세요.
+
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/auth/slack/login` | (아직 없음) Sign in with Slack 시작 → 콜백에서 `users.slack_user_id`로 사용자 찾고 세션 쿠키 발급 → 프론트 `/`로 리다이렉트 |
+| GET | `/auth/slack/login` | Sign in with Slack 시작 → Slack → `/auth/slack/callback` → 세션 쿠키 발급 후 웹 `/`로 리다이렉트. 실패하면 웹 `/login?error=<code>` (`slack_cancelled`, `state_mismatch`, `slack_failed`, `slack_not_configured`, `other_workspace`, `not_allowed`, `inactive`) |
+| POST | `/auth/signup` | body: `email, name, password`(8자 이상). 202. 인증 메일 발송 (이미 가입된 이메일이어도 같은 응답) |
+| POST | `/auth/verify-email` | body: `token`. `Me` + 세션 쿠키. 메일 링크 = 웹 `/verify-email?token=` |
+| POST | `/auth/login` | body: `email, password`. `Me` + 세션 쿠키. 틀리면 401, 15분에 5번 넘게 틀리면 429 |
+| POST | `/auth/password/forgot` | body: `email`. 202. 재설정 메일 발송 (없는 이메일이어도 같은 응답) |
+| POST | `/auth/password/reset` | body: `token, password`. `Me` + 세션 쿠키. 메일 링크 = 웹 `/reset-password?token=` |
 | GET | `/auth/dev-users` | 시연용 로그인 사용자 목록. 백엔드 `DEV_LOGIN=true`일 때만 (아니면 404 → 프론트는 목록을 숨김) |
 | POST | `/auth/dev-login` | body: `user_id`. 시연용 로그인 → 세션 쿠키. `DEV_LOGIN=true`일 때만 |
 | POST | `/auth/logout` | 세션 삭제 |
-| GET | `/api/me` | `User` (`profile`이 null이면 프론트가 온보딩으로 보냄) |
-| PUT | `/api/me/profile` | `User` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
+| GET | `/api/me` | `Me` (`User` + `email, role, department_id, job_title, avatar_url, has_password, signed_up, journal_count`) |
+| PUT | `/api/me/signup` | `Me` | body: `department_id`(필수), `job_title`(선택), `consent`(true여야 함) |
+| PUT | `/api/me/profile` | `Me` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
+| GET | `/departments` | `Department[]` 가입 화면의 부서 목록 |
+| POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. admin만 (아니면 403) |
 
-- 세션 쿠키 `ringlog_session` = `user_id.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. Slack 로그인도 같은 쿠키를 만들면 됩니다 (`app/core/auth.py`)
-- 테스트·Swagger에서는 `X-User-Id` 헤더로도 로그인한 사용자를 정할 수 있습니다
+- 오류 본문은 `{detail, code}`. `detail`은 그대로 보여 줘도 되는 문장입니다 (`ApiError.message`, `ApiError.code`)
+- 세션 쿠키 `ringlog_session` = `user_id.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. 모든 로그인 방식이 같은 쿠키를 만듭니다 (`app/core/auth.py`)
+- 테스트·로컬 Swagger에서는 백엔드 `ALLOW_USER_ID_HEADER=true`일 때만 `X-User-Id` 헤더로 로그인한 사용자를 정할 수 있습니다
+- 역할: `.env`의 `ADMIN_EMAILS`에 있는 이메일로 로그인하면 `admin`. admin은 회사 설정만 관리하고, 다른 사람의 일지·우체통·리포트는 볼 수 없습니다
 - 프로필은 `users`의 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. `GoalMember`에도 `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다
 
 ## 마을·목표

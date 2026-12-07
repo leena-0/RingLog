@@ -8,7 +8,8 @@
 export type ISODate = string; // "2026-12-05"
 
 /** journal_items.type — 수행 / 계획 / 어려움 / 기타 */
-export type ItemType = "done" | "plan" | "blocker" | "other";
+/** resolution: 업무일지 '어려웠던 점 · 해결'의 [해결]. 막힌 일 도우미가 참고하는 동료 경험 */
+export type ItemType = "done" | "plan" | "blocker" | "other" | "resolution";
 
 /** goal_links.status — 확정 / 확인 대기(우체통) / 거절 */
 export type LinkStatus = "confirmed" | "pending" | "rejected";
@@ -96,13 +97,19 @@ export interface GoalDetail extends Goal {
   myLinks: MyLink[];
 }
 
+/**
+ * 내 정원의 꽃. 누군가 막힌 일 도우미에서 내 해결 경험을 고르면 핀다.
+ * 누가 골랐는지는 익명이고, 꽃을 누르면 도움이 된 내 해결 방법을 보여 준다.
+ */
 export interface Flower {
   id: number;
-  /** 꽃 이름 = 도와준 사람 이름 */
-  name: string;
   date: ISODate;
-  /** 어떤 도움이었는지 (도움 요청 주제) */
-  topic?: string;
+  /** 내 경험이 도움이 된 막힌 일 */
+  topic: string;
+  /** 내가 남긴 [문제] */
+  problem: string;
+  /** 내가 남긴 [해결] */
+  solution: string;
 }
 
 export interface Ring {
@@ -136,20 +143,72 @@ export interface PendingLink {
   candidates: LinkCandidate[];
 }
 
-export interface HelpRequest {
+/* ---------- 도움: 막힌 일 도우미 (AI 에이전트) ---------- */
+
+/** reported면 카드를 눌렀을 때 리포트, 그 밖에는 AI와 대화로 간다 */
+export type HelpCardStatus = "draft" | "chatting" | "choosing" | "reported";
+
+export interface HelpCard {
   id: number;
-  direction: "received" | "sent";
-  otherUser: { id: number; name: string };
-  /** 원문 대신 주제만 */
-  topic: string;
-  status: "pending" | "accepted" | "declined" | "resolved";
+  title: string; // 막힌 업무 이름
+  goal: { id: number; title: string } | null;
+  status: HelpCardStatus;
+  progress: number; // 0~100
+  chosenTitle: string | null; // 고른 해결 경험
   createdAt: ISODate;
+  updatedAt: ISODate;
 }
 
-export interface HelpCandidate {
-  userId: number;
+export interface HelpMessage {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** AI가 대화에서 정리하는 항목 (상세 정보 / 담당 업무 / 막힌 점) */
+export interface HelpTarget {
+  key: string;
+  label: string;
+  group: "blocker" | "detail" | "task";
+  required: boolean;
+  done: boolean;
+}
+
+/** 동료 해결 경험. 누가 했는지는 익명 */
+export interface HelpSolution {
+  id: number;
+  title: string;
+  summary: string; // 어떻게 해결했는지
+  why: string; // 내 상황과 왜 비슷한지
+  similarity: number;
+  chosen: boolean;
+}
+
+export interface HelpStep {
   name: string;
-  reason: string;
+  detail: string;
+}
+
+export interface HelpReportRow {
+  label: string;
+  text: string;
+}
+
+export interface HelpReport {
+  detail: HelpReportRow[]; // 상세 정보
+  task: HelpReportRow[]; // 담당 업무
+  blocker: HelpReportRow[]; // 막힌 점
+  solution: { title: string; summary: string; why: string } | null; // 참고한 해결 경험
+  guide: { headline: string; steps: string[]; check: string }; // 해결 가이드
+}
+
+export interface HelpCardDetail extends HelpCard {
+  messages: HelpMessage[];
+  targets: HelpTarget[];
+  ready: boolean; // 해결 경험을 찾아볼 수 있는지
+  solutions: HelpSolution[];
+  steps: HelpStep[]; // 에이전트가 거친 단계
+  report: HelpReport | null;
 }
 
 export interface WeeklyReportGoalRow {

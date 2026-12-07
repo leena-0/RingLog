@@ -88,10 +88,10 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
         const y = -52 + Math.floor(i / 5) * 14;
         const fx = 800 + x + 19, fy = gardenY + y - 52;
         const open = openFlower?.flower.id === flower.id;
-        return <g key={flower.id} tabIndex={0} role="button" aria-expanded={open} aria-label={`${flower.name}님이 준 도움 보기`} className="painted-flower-hit"
+        return <g key={flower.id} tabIndex={0} role="button" aria-expanded={open} aria-label={`내 해결 경험이 도움이 된 일: ${flower.topic}`} className="painted-flower-hit"
           onClick={() => { hover(null, 0, 0); toggleFlower(flower, fx, fy); }}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFlower(flower, fx, fy); } }}
-          onMouseEnter={() => { if (!open) hover(flower.name, fx - 4, fy + 4); }} onMouseLeave={() => hover(null, 0, 0)}>
+          onMouseEnter={() => { if (!open) hover(flower.topic, fx - 4, fy + 4); }} onMouseLeave={() => hover(null, 0, 0)}>
           <rect x={x} y={y - 55} width={38} height={58} fill="transparent" />
           <g transform={`translate(${x} ${y})`}><g className="flower-hop" style={{ transformOrigin: "19px 0px" }}>
             <ArtSprite rect={[627, 1090, 313.5, 164]} x={0} y={-27} width={38} height={28} />
@@ -133,9 +133,11 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
       <FoldText text={ring.label} playKey={ringPlays[ring.quarterId] ?? 0} />
     </button>;
   })}
-  {openFlower && <div className="flower-card" role="dialog" aria-label={`${openFlower.flower.name}님의 도움`} style={pct(openFlower.x, openFlower.y)}>
-    <p className="font-bold text-[14px]">🌸 {openFlower.flower.name}님이 도와줬어요</p>
-    <p className="mt-1 leading-snug">{openFlower.flower.topic ?? "어떤 도움이었는지 기록이 없어요"}</p>
+  {openFlower && <div className="flower-card" role="dialog" aria-label="도움이 된 내 해결 방법" style={pct(openFlower.x, openFlower.y)}>
+    <p className="font-bold text-[14px]">🌸 내 해결 방법이 도움이 됐어요</p>
+    <p className="mt-1 text-[12px] text-ink-soft leading-snug">누군가의 막힌 일 · {openFlower.flower.topic}</p>
+    <p className="mt-1.5 leading-snug"><span className="font-semibold">[문제]</span> {openFlower.flower.problem}</p>
+    <p className="mt-0.5 leading-snug"><span className="font-semibold">[해결]</span> {openFlower.flower.solution}</p>
     <p className="mt-1 text-[11px] text-ink-soft">{shortDate(openFlower.flower.date)}</p>
   </div>}
   </div>;

@@ -24,7 +24,7 @@ from app.models import (
     Resolution,
     User,
 )
-from tests.factories import make_kpi
+from tests.factories import make_kpi, member
 
 WEEK_START = date(2026, 11, 30)  # 월요일
 WEEK_END = date(2026, 12, 6)
@@ -72,7 +72,7 @@ def done(text: str, *goals: Goal, status: LinkStatus = LinkStatus.CONFIRMED) -> 
 
 
 def build_world(session: Session) -> dict:
-    me, mate = User(name="나"), User(name="동료")
+    me, mate = member("나"), member("동료")
     q3 = Quarter(year=2026, quarter=3, start_date=date(2026, 7, 1), end_date=date(2026, 9, 30))
     q4 = Quarter(year=2026, quarter=4, start_date=date(2026, 10, 1), end_date=date(2026, 12, 31))
     session.add_all([me, mate, q3, q4])

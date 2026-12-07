@@ -7,24 +7,34 @@ Slack·이메일 로그인은 app/routers/auth.py에 있다. DEV_LOGIN=true일 �
 profile이 null이면 온보딩(PUT /api/me/profile), 둘 다 있으면 마을.
 """
 
+from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import auth
-from app.core.auth import CurrentUser
+from app.core.auth import CurrentAccount, CurrentUser
 from app.core.config import settings
 from app.core.db import get_db
 from app.models import Department, Journal, User, UserRole
 from app.reports.periods import local_now
 from app.services.accounts import AccountError, sign_in
+from app.services.linker import run_user_backlog
 
 router = APIRouter(tags=["me"])
 
 DB = Annotated[Session, Depends(get_db)]
+
+
+def get_backlog_runner() -> Callable[[int], None]:
+    """동의 직후 밀린 일지를 분석하는 함수. 테스트에서 바꿔 끼운다."""
+    return run_user_backlog
+
+
+Backlog = Annotated[Callable[[int], None], Depends(get_backlog_runner)]
 
 
 class ProfileIn(BaseModel):
@@ -139,12 +149,14 @@ def logout() -> Response:
 
 
 @router.get("/api/me", response_model=MeOut)
-def me(db: DB, me: CurrentUser) -> MeOut:
+def me(db: DB, me: CurrentAccount) -> MeOut:
     return MeOut.of(db, me)
 
 
 @router.put("/api/me/signup", response_model=MeOut)
-def save_signup(body: SignupDetailsIn, db: DB, me: CurrentUser) -> MeOut:
+def save_signup(
+    body: SignupDetailsIn, db: DB, me: CurrentAccount, background: BackgroundTasks, backlog: Backlog
+) -> MeOut:
     """가입 정보: 소속 부서(필수), 직무(선택), 업무일지 AI 분석 동의(필수).
 
     나중에 다시 불러 부서·직무를 고칠 수도 있다.
@@ -156,6 +168,7 @@ def save_signup(body: SignupDetailsIn, db: DB, me: CurrentUser) -> MeOut:
     if db.get(Department, body.department_id) is None:
         raise HTTPException(status_code=400, detail="부서를 찾을 수 없어요")
     now = local_now()
+    first_consent = me.consented_at is None
     me.department_id = body.department_id
     me.job_title = " ".join((body.job_title or "").split()) or None
     if body.name and body.name.strip():
@@ -163,6 +176,9 @@ def save_signup(body: SignupDetailsIn, db: DB, me: CurrentUser) -> MeOut:
     me.consented_at = me.consented_at or now
     me.signed_up_at = me.signed_up_at or now
     db.commit()
+    if first_consent:
+        # 동의 전에 저장만 해 둔 일지를 이제 분석한다. (LLM이 오래 걸려 응답 뒤에 돌린다)
+        background.add_task(backlog, me.id)
     return MeOut.of(db, me)
 
 

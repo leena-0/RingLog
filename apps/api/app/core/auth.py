@@ -1,7 +1,13 @@
 """로그인한 사용자.
 
-세션은 서명한 쿠키(`user_id.만료시각.서명`)다. Slack 로그인, 이메일 로그인, 시연용 로그인이 모두
-같은 쿠키를 만든다. (app/services/accounts.sign_in) 라우터는 current_user만 쓴다.
+세션은 서명한 쿠키(`user_id.세션버전.만료시각.서명`)다. Slack 로그인, 이메일 로그인, 시연용 로그인이
+모두 같은 쿠키를 만든다. (app/services/accounts.sign_in)
+세션 버전은 users.session_version이다. 비밀번호를 바꾸면 올라가서 그 전에 발급한 쿠키가 모두 끊긴다.
+
+라우터가 쓰는 의존성
+- CurrentUser: 가입(부서·AI 분석 동의)까지 마친 사용자. 거의 모든 API가 이것을 쓴다.
+- CurrentAccount: 로그인만 한 사용자. 내 정보, 가입 정보 입력, 부서 목록처럼 가입 전에 필요한 곳만.
+- AdminUser: 가입을 마친 admin.
 ALLOW_USER_ID_HEADER=true일 때(테스트, 로컬 Swagger)만 X-User-Id 헤더로도 받는다.
 """
 
@@ -23,20 +29,20 @@ def _sign(payload: str) -> str:
     return hmac.new(settings.session_secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
 
-def make_session(user_id: int, now: float | None = None) -> str:
+def make_session(user_id: int, version: int = 0, now: float | None = None) -> str:
     expires = int((now or time.time()) + settings.session_days * 86400)
-    payload = f"{user_id}.{expires}"
+    payload = f"{user_id}.{version}.{expires}"
     return f"{payload}.{_sign(payload)}"
 
 
-def read_session(value: str | None, now: float | None = None) -> int | None:
-    """쿠키 → user_id. 모양이 틀리거나, 서명이 다르거나, 만료됐으면 None."""
+def read_session(value: str | None, now: float | None = None) -> tuple[int, int] | None:
+    """쿠키 → (user_id, 세션 버전). 모양이 틀리거나, 서명이 다르거나, 만료됐으면 None."""
     try:
-        user_id, expires, sig = (value or "").split(".")
-        payload = f"{user_id}.{expires}"
+        user_id, version, expires, sig = (value or "").split(".")
+        payload = f"{user_id}.{version}.{expires}"
         if not hmac.compare_digest(sig, _sign(payload)) or int(expires) < (now or time.time()):
             return None
-        return int(user_id)
+        return int(user_id), int(version)
     except ValueError:
         return None
 
@@ -44,7 +50,7 @@ def read_session(value: str | None, now: float | None = None) -> int | None:
 def login(response: Response, user: User) -> None:
     response.set_cookie(
         settings.session_cookie,
-        make_session(user.id),
+        make_session(user.id, user.session_version or 0),
         max_age=settings.session_days * 86400,
         httponly=True,
         samesite="lax",
@@ -82,19 +88,35 @@ def read_oauth_state(value: str | None, state: str, now: float | None = None) ->
         return None
 
 
-def current_user(
+def current_account(
     db: Annotated[Session, Depends(get_db)],
     ringlog_session: Annotated[str | None, Cookie(alias=settings.session_cookie)] = None,
     x_user_id: Annotated[int | None, Header()] = None,
 ) -> User:
-    user_id = read_session(ringlog_session)
-    if user_id is None and settings.allow_user_id_header:
-        user_id = x_user_id
-    user = db.get(User, user_id) if user_id is not None else None
+    """로그인한 사용자. 가입 정보를 아직 안 넣었어도 통과한다."""
+    user: User | None = None
+    session = read_session(ringlog_session)
+    if session is not None:
+        user = db.get(User, session[0])
+        # 비밀번호를 바꾸기 전에 발급한 세션은 끊는다.
+        if user is not None and session[1] != (user.session_version or 0):
+            user = None
+    elif settings.allow_user_id_header and x_user_id is not None:
+        user = db.get(User, x_user_id)
     # 비활성화된 계정은 남아 있는 세션도 끊는다.
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="로그인이 필요해요")
     return user
+
+
+CurrentAccount = Annotated[User, Depends(current_account)]
+
+
+def current_user(me: CurrentAccount) -> User:
+    """가입(부서·AI 분석 동의)을 마친 사용자. 웹 화면을 건너뛰고 API를 바로 불러도 막는다."""
+    if me.signed_up_at is None or me.consented_at is None:
+        raise HTTPException(status_code=403, detail="가입 정보를 먼저 입력해 주세요")
+    return me
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

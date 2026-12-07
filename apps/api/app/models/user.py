@@ -34,10 +34,12 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255))
     email_verified_at: Mapped[datetime | None]
 
-    # 가입 정보(부서·동의)를 입력한 시각. 비어 있으면 로그인 후 가입 화면부터.
+    # 가입 정보(부서·동의)를 입력한 시각. 비어 있으면 로그인 후 가입 화면부터, API도 403.
     signed_up_at: Mapped[datetime | None]
     consented_at: Mapped[datetime | None]  # 업무일지 AI 분석 동의
     last_login_at: Mapped[datetime | None]
+    # 세션 쿠키에 들어가는 버전. 비밀번호를 바꾸면 올려서 그 전 세션을 모두 끊는다.
+    session_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
     # 내 캐릭터와 나이테 땅 (프론트 lib/customize.ts의 id). 비어 있으면 온보딩부터.
     character_id: Mapped[str | None] = mapped_column(String(30))

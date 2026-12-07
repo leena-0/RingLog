@@ -29,7 +29,7 @@ from app.services.linker import (
 from app.services.llm import LLMError
 from app.services.workdays import work_days_query
 from app.slack.bot import handle_event, make_linker
-from tests.factories import kpi_links
+from tests.factories import kpi_links, member
 
 DAY = date(2026, 12, 4)
 
@@ -48,7 +48,7 @@ class FakeLLM:
 
 @pytest.fixture
 def world(session: Session) -> dict:
-    me, other = User(name="나"), User(name="남")
+    me, other = member("나"), member("남")
     q4 = Quarter(year=2026, quarter=4, start_date=date(2026, 10, 1), end_date=date(2026, 12, 31))
     q3 = Quarter(year=2026, quarter=3, start_date=date(2026, 7, 1), end_date=date(2026, 9, 30))
     session.add_all([me, other, q4, q3])

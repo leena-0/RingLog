@@ -95,7 +95,12 @@ def users_for(session: Session, period: Period) -> list[int]:
     writers = select(Journal.user_id).where(
         Journal.work_date >= period.start, Journal.work_date <= period.end
     )
-    return sorted(session.scalars(union(members, writers)))
+    # 업무일지 AI 분석에 동의한 사람에게만 리포트를 만든다. (리포트에 LLM 문장이 들어간다)
+    candidates = set(session.scalars(union(members, writers)))
+    agreed = session.scalars(
+        select(User.id).where(User.id.in_(candidates), User.consented_at.is_not(None))
+    )
+    return sorted(agreed)
 
 
 def _exists(session: Session, user_id: int, kind: ReportKind, period: Period) -> bool:

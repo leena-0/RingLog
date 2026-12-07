@@ -1,6 +1,6 @@
 """테스트 데이터 도우미. 목표는 KPI 연결이 있어야 저장되므로 KPI를 쉽게 만든다."""
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -92,3 +92,12 @@ def make_goal(session: Session, quarter: Quarter, title: str, members: list[User
     session.add(g)
     session.flush()
     return g
+
+
+def member(name: str, **kw) -> User:
+    """가입(부서·AI 분석 동의)을 마친 사용자.
+
+    가입 전 사용자는 API가 403이고, 일지도 LLM으로 분석하지 않는다.
+    """
+    joined = datetime(2026, 1, 1, 9)
+    return User(name=name, signed_up_at=joined, consented_at=joined, **kw)

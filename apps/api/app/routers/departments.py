@@ -1,4 +1,7 @@
-"""부서 목록(가입 화면에서 고른다)과 관리자용 부서 추가·이름 변경."""
+"""부서 목록(가입 화면에서 고른다)과 관리자용 부서 추가·이름 변경.
+
+목록은 가입 전에도 필요해서 로그인만 확인한다. 추가·변경은 가입을 마친 admin만.
+"""
 
 from typing import Annotated
 
@@ -8,12 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.auth import AdminUser, current_user
+from app.core.auth import AdminUser, current_account
 from app.core.db import get_db
 from app.models import Department
 
 router = APIRouter(
-    prefix="/departments", tags=["departments"], dependencies=[Depends(current_user)]
+    prefix="/departments", tags=["departments"], dependencies=[Depends(current_account)]
 )
 
 DB = Annotated[Session, Depends(get_db)]

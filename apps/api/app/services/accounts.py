@@ -285,6 +285,8 @@ def reset_password(db: Session, raw: str, password: str) -> User:
         )
     user.password_hash = hash_password(password)
     user.email_verified_at = user.email_verified_at or local_now()  # 메일을 열었으니 인증된 것
+    # 이전 비밀번호로 로그인해 둔 세션(탈취됐을 수도 있는)을 모두 끊는다. 새 쿠키는 sign_in이 준다.
+    user.session_version = (user.session_version or 0) + 1
     _expire_others(db, AuthTokenKind.RESET_PASSWORD, token.email)
     throttle.login_by_email.reset(token.email)
     db.flush()

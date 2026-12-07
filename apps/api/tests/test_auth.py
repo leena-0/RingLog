@@ -17,7 +17,11 @@ from app.core.db import get_db
 from app.core.passwords import hash_password, verify_password
 from app.main import app
 from app.models import AuthToken, Department, Journal, User, UserRole
-from app.reports.periods import local_now
+from app.reports.periods import local_now, week_of
+from app.reports.scheduler import users_for
+from app.routers.me import get_backlog_runner
+from app.services.linker import process_journal, process_pending
+from app.services.llm import LLMError
 from app.services.mailer import get_mailer
 from app.slack import ingest
 from app.slack.oidc import (
@@ -27,6 +31,7 @@ from app.slack.oidc import (
     get_slack_auth,
     identity_from_claims,
 )
+from tests.factories import member as make_member
 
 TEAM = "T_HEROES"
 WEB = "http://web.test"
@@ -86,7 +91,15 @@ def mailer() -> FakeMailer:
 
 
 @pytest.fixture
-def client(engine: Engine, slack: FakeSlack, mailer: FakeMailer) -> Iterator[TestClient]:
+def backlog() -> list[int]:
+    """동의 직후 밀린 일지 분석을 요청받은 사용자 id"""
+    return []
+
+
+@pytest.fixture
+def client(
+    engine: Engine, slack: FakeSlack, mailer: FakeMailer, backlog: list[int]
+) -> Iterator[TestClient]:
     factory = sessionmaker(bind=engine, expire_on_commit=False)
 
     def _db() -> Iterator[Session]:
@@ -96,6 +109,7 @@ def client(engine: Engine, slack: FakeSlack, mailer: FakeMailer) -> Iterator[Tes
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_slack_auth] = lambda: slack
     app.dependency_overrides[get_mailer] = lambda: mailer
+    app.dependency_overrides[get_backlog_runner] = lambda: backlog.append
     yield TestClient(app, follow_redirects=False)
     app.dependency_overrides.clear()
 
@@ -262,8 +276,8 @@ class TestAdminRole:
     def test_department_admin_only(
         self, client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        member = User(name="사원", email="m@heroes.com")
-        admin = User(name="관리자", email="a@heroes.com", role=UserRole.ADMIN)
+        member = make_member("사원", email="m@heroes.com")
+        admin = make_member("관리자", email="a@heroes.com", role=UserRole.ADMIN)
         session.add_all([member, admin])
         session.commit()
         body = {"name": "R&D", "code": "rnd"}
@@ -432,8 +446,15 @@ class TestPasswordReset:
 
 
 class TestSignupDetails:
-    def test_complete(self, client: TestClient, session: Session, dept: Department) -> None:
+    def test_complete(
+        self, client: TestClient, session: Session, dept: Department, backlog: list[int]
+    ) -> None:
         slack_login(client)
+        # 가입 전: 내 정보·부서 목록·가입 정보 입력만 되고, 나머지 API는 403
+        assert client.get("/api/me").status_code == 200
+        assert client.get("/departments").status_code == 200
+        for path in ["/api/village", "/api/users", "/api/mailbox/pending-links"]:
+            assert client.get(path).status_code == 403, path
         body = {"department_id": dept.id, "job_title": "  인사  운영 ", "consent": True}
         assert client.put("/api/me/signup", json=body | {"consent": False}).status_code == 400
         assert client.put("/api/me/signup", json=body | {"department_id": 999}).status_code == 400
@@ -442,6 +463,11 @@ class TestSignupDetails:
         assert me["signed_up"] and me["department_id"] == dept.id and me["job_title"] == "인사 운영"
         user = users(session)[0]
         assert user.consented_at is not None and user.signed_up_at is not None
+        assert backlog == [user.id]  # 동의하자마자 밀린 일지 분석
+        assert client.get("/api/users").status_code == 200
+        # 부서를 고쳐도 밀린 일지 분석을 다시 요청하지 않는다
+        client.put("/api/me/signup", json=body | {"job_title": None})
+        assert backlog == [user.id]
 
 
 # ---------- 세션 ----------
@@ -457,6 +483,27 @@ class TestSession:
         assert client.get("/api/me", headers={"X-User-Id": str(u.id)}).status_code == 200
         monkeypatch.setattr(settings, "allow_user_id_header", False)
         assert client.get("/api/me", headers={"X-User-Id": str(u.id)}).status_code == 401
+
+    def test_password_reset_ends_other_sessions(
+        self, client: TestClient, session: Session, engine: Engine, mailer: FakeMailer
+    ) -> None:
+        """비밀번호를 바꾸면 그 전에 로그인해 둔(탈취됐을 수도 있는) 세션이 모두 끊긴다."""
+        session.add(
+            make_member("예린", email="ye@heroes.com", password_hash=hash_password("old-pass1"))
+        )
+        session.commit()
+        stolen = TestClient(app)
+        login = {"email": "ye@heroes.com", "password": "old-pass1"}
+        assert stolen.post("/auth/login", json=login).status_code == 200
+        assert stolen.get("/api/me").status_code == 200
+
+        client.post("/auth/password/forgot", json={"email": "ye@heroes.com"})
+        res = client.post(
+            "/auth/password/reset", json={"token": mailer.token(), "password": "new-pass1"}
+        )
+        assert res.status_code == 200
+        assert stolen.get("/api/me").status_code == 401  # 예전 세션은 끊김
+        assert client.get("/api/me").status_code == 200  # 방금 바꾼 사람은 새 세션
 
     def test_deactivated_user_loses_session(self, client: TestClient, session: Session) -> None:
         slack_login(client)
@@ -474,6 +521,46 @@ class TestSession:
         assert (
             auth.read_oauth_state(cookie.replace(state, "x" * len(state)), "x" * len(state)) is None
         )
+
+
+# ---------- 업무일지 AI 분석 동의 ----------
+
+
+class NoLLM:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete_json(self, system: str, user: str, schema: dict) -> dict:
+        self.calls += 1
+        raise LLMError("테스트: LLM을 부르면 안 되는 곳")
+
+
+class TestConsent:
+    def test_journals_of_unconsented_users_are_kept_but_not_analyzed(
+        self, session: Session
+    ) -> None:
+        stranger, agreed = User(name="미가입"), make_member("동의함")
+        session.add_all([stranger, agreed])
+        session.commit()
+        for u in (stranger, agreed):
+            journal(session, u)
+        llm = NoLLM()
+        j = session.scalar(select(Journal).where(Journal.user_id == stranger.id))
+        assert process_journal(session, j, llm) is False and j.processed_at is None
+        ok, failed = process_pending(session, llm)
+        assert (ok, failed, llm.calls) == (0, 1, 1)  # 동의한 사람 일지만 LLM에 보냄
+        # 동의하면 남아 있던 일지가 처리 대상이 된다
+        stranger.consented_at = local_now()
+        session.commit()
+        assert process_pending(session, NoLLM(), user_id=stranger.id) == (0, 1)
+
+    def test_reports_only_for_consented(self, session: Session) -> None:
+        stranger, agreed = User(name="미가입"), make_member("동의함")
+        session.add_all([stranger, agreed])
+        session.commit()
+        for u in (stranger, agreed):
+            journal(session, u)
+        assert users_for(session, week_of(date(2026, 12, 1))) == [agreed.id]
 
 
 # ---------- Slack 일지 수집과의 관계 ----------

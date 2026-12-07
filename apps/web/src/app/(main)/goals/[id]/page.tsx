@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import { useState } from "react";
 import { FloorProgress } from "@/components/ui/FloorProgress";
 import { CharacterBadge } from "@/components/character/Character";
@@ -14,6 +14,7 @@ import { shortDate, percent } from "@/lib/format";
 import { useCompleteGoal, useGoal, useMe } from "@/lib/hooks/queries";
 
 export default function GoalDetailPage() {
+  const router = useRouter();
   const id = Number(useParams<{ id: string }>().id);
   const me = useMe();
   const { data: g, isPending, error } = useGoal(id);
@@ -27,6 +28,8 @@ export default function GoalDetailPage() {
   const done = g.stage === "completed";
   const myDays = g.members.find((m) => m.userId === me.data?.id)?.workDays ?? 0;
   const links = showAll ? g.myLinks : g.myLinks.slice(0, 6);
+  // 그날 완성된 층 (공동 목표는 모두의 작업일을 합쳐 서버가 계산)
+  const floorsDoneOn = (date: string) => g.floorCompletedOn.filter((f) => f.date === date).map((f) => f.floor);
   const byDate = links.reduce<Record<string, typeof links>>((acc, l) => ((acc[l.date] ??= []).push(l), acc), {});
 
   return (
@@ -94,7 +97,7 @@ export default function GoalDetailPage() {
 
         {!done && (
           <div className="mt-2 hidden lg:block">
-            <CompleteBox confirming={confirming} setConfirming={setConfirming} pending={complete.isPending} onComplete={() => complete.mutate(g.id, { onSuccess: () => setConfirming(false) })} />
+            <CompleteBox confirming={confirming} setConfirming={setConfirming} pending={complete.isPending} onComplete={() => complete.mutate(g.id, { onSuccess: () => router.replace("/") })} />
           </div>
         )}
         </div>
@@ -111,7 +114,10 @@ export default function GoalDetailPage() {
                 <Card className="p-3.5">
                   <div className="flex justify-between items-center">
                     <span className="font-[family-name:var(--font-display)] text-[15px]">{shortDate(date)}</span>
-                    <Pill tone="mint">작업일 +1</Pill>
+                    {(() => {
+                      const floors = floorsDoneOn(date);
+                      return floors.length > 0 && <Pill tone="mint">🎉 {floors.join("·")}층 완성{g.isShared ? " · 함께" : ""}</Pill>;
+                    })()}
                   </div>
                   <ul className="mt-1.5 flex flex-col gap-1">
                     {items.map((l) => (
@@ -141,7 +147,7 @@ export default function GoalDetailPage() {
                 <p className="text-[14px] text-ink-soft mt-1">완공하면 크레인이 철수하고 창문에 불이 켜져요.</p>
                 <div className="mt-3 flex gap-2">
                   <button type="button" className="candy candy-white flex-1" onClick={() => setConfirming(false)}>아직이요</button>
-                  <button type="button" className="candy candy-mint flex-1" disabled={complete.isPending} onClick={() => complete.mutate(g.id, { onSuccess: () => setConfirming(false) })}>
+                  <button type="button" className="candy candy-mint flex-1" disabled={complete.isPending} onClick={() => complete.mutate(g.id, { onSuccess: () => router.replace("/") })}>
                     완공하기
                   </button>
                 </div>

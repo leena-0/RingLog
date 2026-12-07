@@ -49,7 +49,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | 메서드 | 경로 | 응답 | 비고 |
 | --- | --- | --- | --- |
 | GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃(내 해결 경험이 도움이 된 일), 우체통 숫자(확인 필요 연결) |
-| GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. 본인이 참여자가 아니면 404 |
+| GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. `floor_completed_on: [{floor, date}]`는 층마다 완성된 날(누가 일했는지는 없음). 본인이 참여자가 아니면 404 |
 | POST | `/api/goals` | `Goal` (201) | body: `company_goal_id, title, done_criteria, member_ids` (본인은 자동 포함). 회사 목표는 이번 분기 것만. KPI 고르기 화면이 생기기 전까지는 이번 분기 내 부서·전사 KPI에 '기여 대상'으로 자동 연결 |
 | POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록. 참여자만 (아니면 404) |
 | GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 지금은 DB의 회사 목표(`source: "manual"`). 레몬베이스 동기화는 나중에 |
@@ -61,6 +61,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 - `members[].work_days` = 그 사람의 **확정(confirmed)된 수행(done) 항목이 있는 서로 다른 날짜 수**
 - `work_days` = 참여자 work_days 합 (공동 목표)
 - `floors` = `work_days // 5`, `next_floor_in` = `5 - work_days % 5`
+- `floor_completed_on` = 참여자 작업일 (사람, 날짜)를 날짜순으로 쌓았을 때 5·10·15…번째가 놓인 날. 같은 날 두 사람이 일하면 그날 2일이 쌓임
 - `crane_active` = 완공 전이고 `today - last_work_date < 7일`
 - `stage`: 완공이면 `completed`, work_days 0이면 `lot`, floors 0이면 `frame`, 그 외 `building`
 
@@ -134,3 +135,12 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 - 여러 워크스페이스 배포: Slack 앱 설정 > Manage Distribution을 켜야 다른 워크스페이스에 설치됩니다. Slack Marketplace 공개 등록은 Slack 심사가 따로 필요합니다
 - 로컬 개발: Slack이 localhost에 닿지 않아 이벤트를 받으려면 터널(cloudflared, ngrok)로 API를 열고 그 주소를 Request URL에 넣습니다
 - 분기·회사 목표·KPI 입력 화면(관리자)은 아직 없습니다. 새 회사는 분기가 없어 마을이 `404 분기 정보가 없어요`입니다
+
+## 마을 방문과 방명록
+
+- `GET /api/visits/{user_id}`: 같은 회사의 마을 방문. 로그인 사용자와 주인이 함께 참여한 현재 분기 건물만 반환한다. 목표 상세·참여자별 작업·정원·우체통·지난 분기 기록은 반환하지 않는다.
+- `GET /api/visits/{user_id}/guestbook`: 최신 방명록 100개. `id`, `author_name`, `text`, `created_at`.
+- `POST /api/visits/{user_id}/guestbook`: `{ "text": "인사" }`, 공백 제거 후 1~500자. 작성자는 인증된 사용자로 정하며 성공 시 204.
+- 회사가 다르거나 없는 사용자에게 접근하면 404. 인증하지 않으면 401.
+- DB 변경: `apps/api`에서 `.venv/bin/alembic upgrade head`로 방명록 테이블을 만든다.
+- mock 모드의 방명록은 같은 브라우저에 저장되며 다른 기기와 동기화되지 않는다.

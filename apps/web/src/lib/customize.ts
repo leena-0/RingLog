@@ -58,12 +58,6 @@ export const LANDS = [
     trees: ["cherry", "cherry", "round", "cherry"],
   },
   {
-    id: "beach", name: "바닷가 섬", desc: "모래사장과 야자수",
-    sky: ["#BFEBFF", "#EFFCFF"], ground: "#F4E8C1", groundHi: "#FAF2D8", groundStroke: "#E3C98A",
-    ring: ["#F2DCB6", "#E9CB9C"], ringStroke: "#C7955E", ringText: "#87592F", bark: "#A9763F", barkLine: "#8A5B2C", path: "#FFFFFF",
-    trees: ["palm", "palm", "palm", "round"],
-  },
-  {
     id: "snow", name: "눈꽃 숲", desc: "하얀 눈이 쌓인 겨울",
     sky: ["#DDE6FF", "#F7F9FF"], ground: "#EEF5FF", groundHi: "#FFFFFF", groundStroke: "#B9CDEB",
     ring: ["#EDDCC7", "#E2CBAF"], ringStroke: "#B89371", ringText: "#7D5A3A", bark: "#9A7254", barkLine: "#7D5A3A", path: "#DDE7F7",
@@ -81,3 +75,13 @@ export type LandId = (typeof LANDS)[number]["id"];
 
 export const landOf = (id: string | null | undefined): LandTheme => LANDS.find((l) => l.id === id) ?? LANDS[0];
 export const outfitColor = (id: string | null | undefined) => OUTFITS.find((o) => o.id === id)?.color ?? OUTFITS[0].color;
+
+/** Painted island variants share one silhouette and keep the ring labels legible. */
+export const landFilter = (id: string | null | undefined) => {
+  switch (id) {
+    case "blossom": return "hue-rotate(315deg) saturate(.92) brightness(1.06)";
+    case "snow": return "saturate(.42) brightness(1.2) hue-rotate(170deg)";
+    case "autumn": return "sepia(.35) saturate(1.24) hue-rotate(345deg)";
+    default: return "saturate(1.08)";
+  }
+};

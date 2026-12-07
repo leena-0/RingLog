@@ -292,8 +292,8 @@ def main() -> None:
     llm = None if args.no_llm else report_llm()
     deliverer, base_url = None, settings.slack_workspace_url or None
     refresh_home: HomeRefresher | None = None
-    if settings.slack_bot_token and not args.no_slack:
-        client = WebClient(token=settings.slack_bot_token)
+    if settings.slack_bot_token.get_secret_value() and not args.no_slack:
+        client = WebClient(token=settings.slack_bot_token.get_secret_value())
         deliverer = SlackDeliverer(client)
 
         def refresh_home(slack_user_id: str) -> None:

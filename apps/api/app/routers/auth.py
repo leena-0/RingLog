@@ -90,7 +90,11 @@ def _web(path: str, **query: str) -> str:
 
 @router.get("/slack/login")
 def slack_login(slack: Slack) -> RedirectResponse:
-    if not (settings.slack_client_id and settings.slack_client_secret and settings.slack_team_id):
+    if not (
+        settings.slack_client_id
+        and settings.slack_client_secret.get_secret_value()
+        and settings.slack_team_id
+    ):
         return RedirectResponse(_web("/login", error="slack_not_configured"), status_code=302)
     state, nonce, cookie = auth.new_oauth_state()
     response = RedirectResponse(slack.authorize_url(state, nonce), status_code=302)

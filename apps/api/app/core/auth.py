@@ -26,7 +26,9 @@ from app.models import User
 
 
 def _sign(payload: str) -> str:
-    return hmac.new(settings.session_secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(
+        settings.session_secret.get_secret_value().encode(), payload.encode(), hashlib.sha256
+    ).hexdigest()
 
 
 def make_session(user_id: int, version: int = 0, now: float | None = None) -> str:

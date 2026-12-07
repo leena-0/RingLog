@@ -123,7 +123,7 @@ class SlackOidc:
                 TOKEN_URL,
                 data={
                     "client_id": settings.slack_client_id,
-                    "client_secret": settings.slack_client_secret,
+                    "client_secret": settings.slack_client_secret.get_secret_value(),
                     "code": code,
                     "redirect_uri": redirect_uri(),
                 },
@@ -138,10 +138,12 @@ class SlackOidc:
 
     def member(self, slack_user_id: str) -> SlackMember | None:
         """비활성·게스트 확인. 봇 토큰이 없거나 조회에 실패하면 None(확인 생략)."""
-        if not settings.slack_bot_token:
+        if not settings.slack_bot_token.get_secret_value():
             return None
         try:
-            user = WebClient(token=settings.slack_bot_token).users_info(user=slack_user_id)["user"]
+            user = WebClient(token=settings.slack_bot_token.get_secret_value()).users_info(
+                user=slack_user_id
+            )["user"]
         except SlackApiError as e:
             logger.warning("users.info 실패 user=%s: %s", slack_user_id, e.response.get("error"))
             return None

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # apps/api. 어느 폴더에서 실행해도 .env와 SQLite 파일을 여기서 찾는다.
@@ -8,6 +8,12 @@ API_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+    """환경 설정.
+
+    토큰·비밀번호 같은 비밀 값은 SecretStr이라 출력·로그·오류 메시지에 `**********`로 보인다.
+    값을 쓸 때만 `.get_secret_value()`로 꺼낸다.
+    """
+
     model_config = SettingsConfigDict(env_file=API_DIR / ".env", extra="ignore")
 
     app_name: str = "RingLog API"
@@ -17,7 +23,7 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Seoul"  # 작업일 날짜를 정하는 기준 시간대
 
     # 로그인 세션 쿠키. 운영에서는 꼭 바꾼다.
-    session_secret: str = "dev-only-change-me"
+    session_secret: SecretStr = SecretStr("dev-only-change-me")
     session_cookie: str = "ringlog_session"
     session_days: int = 14
     # 시연용 로그인: 사용자를 골라 바로 로그인한다. 로컬 시연에서만 켠다. (운영에서는 끈다)
@@ -32,7 +38,7 @@ class Settings(BaseSettings):
 
     # Sign in with Slack (OpenID Connect). Slack 앱 설정 > Basic Information > App Credentials
     slack_client_id: str = ""
-    slack_client_secret: str = ""
+    slack_client_secret: SecretStr = SecretStr("")
     # 로그인을 허용할 워크스페이스 ID (T...). MVP는 10M_Heroes 하나다.
     slack_team_id: str = ""
 
@@ -40,13 +46,13 @@ class Settings(BaseSettings):
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
-    smtp_password: str = ""
+    smtp_password: SecretStr = SecretStr("")
     smtp_from: str = "RingLog <no-reply@ringlog.local>"
     smtp_starttls: bool = True
 
     # Slack (Socket Mode)
-    slack_bot_token: str = ""  # xoxb-...
-    slack_app_token: str = ""  # xapp-...
+    slack_bot_token: SecretStr = SecretStr("")  # xoxb-...
+    slack_app_token: SecretStr = SecretStr("")  # xapp-...
     slack_journal_channel_id: str = ""  # 업무일지 채널 ID (C...)
     # 로컬 시연용: Slack 이메일이 없을 때 이름이 같은 시드 사용자에 일지를 잇는다.
     # 동명이인의 일지가 섞일 수 있어 운영에서는 끈다.
@@ -80,7 +86,7 @@ class Settings(BaseSettings):
 
     # Langfuse (LLM 호출 추적). 키가 비어 있으면 추적하지 않는다.
     langfuse_public_key: str = ""  # pk-lf-...
-    langfuse_secret_key: str = ""  # sk-lf-...
+    langfuse_secret_key: SecretStr = SecretStr("")  # sk-lf-...
     langfuse_base_url: str = "https://cloud.langfuse.com"
 
     @field_validator("database_url")

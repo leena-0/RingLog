@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -74,7 +75,7 @@ class FakeMailer:
 @pytest.fixture(autouse=True)
 def configured(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "slack_client_id", "cid")
-    monkeypatch.setattr(settings, "slack_client_secret", "secret")
+    monkeypatch.setattr(settings, "slack_client_secret", SecretStr("secret"))
     monkeypatch.setattr(settings, "slack_team_id", TEAM)
     monkeypatch.setattr(settings, "ringlog_web_url", WEB)
     monkeypatch.setattr(settings, "admin_emails", "")

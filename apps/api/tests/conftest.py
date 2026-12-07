@@ -1,8 +1,19 @@
 import os
 
-# .env에 Langfuse 키가 있어도 테스트는 추적을 보내지 않는다. (환경 변수가 .env보다 우선)
+# 테스트는 .env의 실제 비밀 값을 쓰지 않는다. (환경 변수가 .env보다 우선)
+# 실제 Slack·Langfuse로 요청이 나가지 않고, 실패 메시지에 토큰이 찍히지도 않는다.
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
+os.environ["SLACK_BOT_TOKEN"] = ""
+os.environ["SLACK_APP_TOKEN"] = ""
+os.environ["SLACK_CLIENT_ID"] = ""
+os.environ["SLACK_CLIENT_SECRET"] = ""
+os.environ["SLACK_TEAM_ID"] = ""
+os.environ["SLACK_JOURNAL_CHANNEL_ID"] = ""
+os.environ["SMTP_HOST"] = ""
+os.environ["SMTP_PASSWORD"] = ""
+os.environ["ADMIN_EMAILS"] = ""
+os.environ["SESSION_SECRET"] = "test-session-secret"
 # API 테스트는 세션 쿠키 대신 X-User-Id 헤더로 로그인한 사용자를 정한다.
 os.environ["ALLOW_USER_ID_HEADER"] = "true"
 

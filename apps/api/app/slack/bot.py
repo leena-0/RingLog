@@ -99,7 +99,7 @@ def handle_event(
 
 
 def create_app() -> App:
-    app = App(token=settings.slack_bot_token)
+    app = App(token=settings.slack_bot_token.get_secret_value())
     link = make_linker(OllamaLLM(), OllamaEmbedder())
 
     # Bolt는 이벤트를 먼저 ack하고 리스너를 실행하므로 LLM 호출이 길어도 재전송되지 않는다.

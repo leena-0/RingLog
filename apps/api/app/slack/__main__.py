@@ -12,8 +12,8 @@ def main() -> None:
     missing = [
         name
         for name, value in {
-            "SLACK_BOT_TOKEN": settings.slack_bot_token,
-            "SLACK_APP_TOKEN": settings.slack_app_token,
+            "SLACK_BOT_TOKEN": settings.slack_bot_token.get_secret_value(),
+            "SLACK_APP_TOKEN": settings.slack_app_token.get_secret_value(),
             "SLACK_JOURNAL_CHANNEL_ID": settings.slack_journal_channel_id,
         }.items()
         if not value
@@ -25,7 +25,7 @@ def main() -> None:
     if sys.argv[1:] == ["backfill"]:
         print(f"과거 메시지 {backfill(app.client)}건을 저장했습니다.")
         return
-    SocketModeHandler(app, settings.slack_app_token).start()
+    SocketModeHandler(app, settings.slack_app_token.get_secret_value()).start()
 
 
 if __name__ == "__main__":

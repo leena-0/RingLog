@@ -29,7 +29,7 @@ class SmtpMailer:
                 if settings.smtp_starttls:
                     smtp.starttls()
                 if settings.smtp_user:
-                    smtp.login(settings.smtp_user, settings.smtp_password)
+                    smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value())
                 smtp.send_message(msg)
         except (OSError, smtplib.SMTPException):
             # 응답은 이미 나갔다(백그라운드 발송). 사용자는 메일 다시 받기를 누르면 된다.

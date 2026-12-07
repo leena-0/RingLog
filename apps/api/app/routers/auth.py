@@ -1,12 +1,12 @@
 """회원가입·로그인 API. 규칙은 app/services/accounts.py에 있다.
 
-- Slack: GET /auth/slack/login → Slack → GET /auth/slack/callback → 웹 / 로 리다이렉트
-  실패하면 웹 /login?error=<code> 로 보낸다.
-- 이메일: POST /auth/signup → 인증 메일 → POST /auth/verify-email → 로그인
+- 가입·로그인: GET /auth/slack/login → Slack → GET /auth/slack/callback → 웹 / 로 리다이렉트
+  실패하면 웹 /login?error=<code> 로 보낸다. 가입은 Slack으로만 한다.
+- 이메일 로그인: Slack으로 가입한 뒤 비밀번호를 정한 사람만 (PUT /api/me/password)
   POST /auth/login, POST /auth/password/forgot → 메일 → POST /auth/password/reset
 - 가입 정보(부서·직무·동의)는 로그인한 뒤 PUT /api/me/signup (app/routers/me.py)
 
-메일을 보내는 요청은 이메일이 있든 없든 같은 응답(202)을 준다. 가입 여부를 알아내지 못하게 하려고.
+재설정 메일 요청은 이메일이 있든 없든 같은 응답(202)을 준다. 가입 여부를 알아내지 못하게 하려고.
 """
 
 import logging
@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core import auth
@@ -49,20 +49,6 @@ def _email(value: str) -> str:
 
 Email = Annotated[str, AfterValidator(_email)]
 Password = Annotated[str, Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)]
-
-
-class SignupIn(BaseModel):
-    email: Email
-    name: str = Field(min_length=1, max_length=50)
-    password: Password
-
-    @field_validator("name")
-    @classmethod
-    def _name(cls, v: str) -> str:
-        v = " ".join(v.split())
-        if not v:
-            raise ValueError("이름을 입력해 주세요")
-        return v
 
 
 class EmailIn(BaseModel):
@@ -155,28 +141,7 @@ def slack_callback(
     return response
 
 
-# ---------- 이메일 ----------
-
-
-@router.post("/signup", status_code=202, response_model=AcceptedOut)
-def signup(body: SignupIn, db: DB, background: BackgroundTasks, mailer: MailerDep):
-    """인증 메일을 보낸다. 메일 링크를 열어야(POST /auth/verify-email) 가입이 끝난다."""
-    try:
-        mail = accounts.start_signup(db, body.email, body.name, body.password)
-    except AccountError as e:
-        return _error(e)
-    _send_later(background, mailer, mail)
-    return AcceptedOut()
-
-
-@router.post("/verify-email", response_model=MeOut)
-def verify_email(body: TokenIn, db: DB, response: Response):
-    try:
-        user = accounts.verify_email(db, body.token)
-        accounts.sign_in(db, response, user)
-    except AccountError as e:
-        return _error(e)
-    return MeOut.of(db, user)
+# ---------- 이메일 로그인 (Slack으로 가입한 뒤 비밀번호를 정한 사람) ----------
 
 
 @router.post("/login", response_model=MeOut)

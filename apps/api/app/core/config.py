@@ -27,8 +27,6 @@ class Settings(BaseSettings):
     allow_user_id_header: bool = False
     # 이 이메일로 로그인하면 admin(회사 설정 관리). 쉼표로 구분한다.
     admin_emails: str = ""
-    # 이메일 가입을 받을 도메인(쉼표 구분, 예: 10mheroes.com). 비우면 도메인을 제한하지 않는다.
-    signup_email_domains: str = ""
     # API가 외부에서 보이는 주소. Slack 로그인 콜백 주소를 만든다.
     api_base_url: str = "http://localhost:8000"
 
@@ -38,7 +36,7 @@ class Settings(BaseSettings):
     # 로그인을 허용할 워크스페이스 ID (T...). MVP는 10M_Heroes 하나다.
     slack_team_id: str = ""
 
-    # 인증·비밀번호 재설정 메일. SMTP_HOST가 비어 있으면 보내지 않고 로그에 링크를 남긴다.
+    # 비밀번호 재설정 메일. SMTP_HOST가 비어 있으면 보내지 않고 로그에 링크를 남긴다.
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -98,10 +96,6 @@ class Settings(BaseSettings):
     @property
     def admin_email_set(self) -> set[str]:
         return _csv(self.admin_emails)
-
-    @property
-    def signup_domain_set(self) -> set[str]:
-        return {d.lstrip("@") for d in _csv(self.signup_email_domains)}
 
     @property
     def web_base_url(self) -> str:

@@ -19,9 +19,11 @@ from app.core import auth
 from app.core.auth import CurrentAccount, CurrentUser
 from app.core.config import settings
 from app.core.db import get_db
+from app.core.passwords import MAX_LENGTH, MIN_LENGTH
 from app.models import Company, Department, Journal, User, UserRole
 from app.reports.periods import local_now
 from app.services.accounts import AccountError, sign_in
+from app.services.accounts import set_password as set_user_password
 from app.services.linker import run_user_backlog
 
 router = APIRouter(tags=["me"])
@@ -113,6 +115,11 @@ class SignupDetailsIn(BaseModel):
     consent: bool  # 업무일지 AI 분석 동의. true여야 한다
 
 
+class PasswordIn(BaseModel):
+    current_password: str | None = Field(default=None, max_length=MAX_LENGTH)  # 바꿀 때만
+    new_password: str = Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)
+
+
 class DevLoginIn(BaseModel):
     user_id: int
 
@@ -190,6 +197,21 @@ def save_signup(
     if first_consent:
         # 동의 전에 저장만 해 둔 일지를 이제 분석한다. (LLM이 오래 걸려 응답 뒤에 돌린다)
         background.add_task(backlog, me.id)
+    return MeOut.of(db, me)
+
+
+@router.put("/api/me/password", response_model=MeOut)
+def set_password(body: PasswordIn, db: DB, me: CurrentUser, response: Response) -> MeOut:
+    """이메일 로그인용 비밀번호를 정하거나 바꾼다. 이메일은 Slack 계정 이메일이다.
+
+    바꾸면 다른 기기의 세션은 끊기고, 지금 기기에는 새 세션 쿠키를 준다.
+    """
+    try:
+        set_user_password(db, me, body.current_password, body.new_password)
+        sign_in(db, response, me)
+    except AccountError as e:
+        db.rollback()
+        raise HTTPException(status_code=e.status, detail=e.message) from e
     return MeOut.of(db, me)
 
 

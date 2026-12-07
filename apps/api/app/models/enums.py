@@ -14,9 +14,8 @@ class UserRole(StrEnum):
 
 
 class AuthTokenKind(StrEnum):
-    """메일로 보내는 일회용 링크의 종류."""
+    """메일로 보내는 일회용 링크의 종류. (가입은 Slack으로만 해서 가입 인증 메일은 없다)"""
 
-    VERIFY_EMAIL = "verify_email"  # 이메일 가입 인증
     RESET_PASSWORD = "reset_password"  # 비밀번호 재설정
 
 

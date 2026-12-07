@@ -3,7 +3,7 @@
 import re
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -17,7 +17,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.passwords import hash_password, verify_password
 from app.main import app
-from app.models import AuthToken, Company, Department, Journal, User, UserRole
+from app.models import Company, Department, Journal, User, UserRole
 from app.reports.periods import local_now, week_of
 from app.reports.scheduler import users_for
 from app.routers.me import get_backlog_runner
@@ -78,7 +78,6 @@ def configured(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "slack_team_id", TEAM)
     monkeypatch.setattr(settings, "ringlog_web_url", WEB)
     monkeypatch.setattr(settings, "admin_emails", "")
-    monkeypatch.setattr(settings, "signup_email_domains", "")
 
 
 @pytest.fixture
@@ -309,89 +308,62 @@ class TestAdminRole:
 # ---------- 이메일 가입·로그인 ----------
 
 
-SIGNUP = {"email": "Ye@Heroes.com", "name": "이예린", "password": "correct-horse"}
+def join(client: TestClient, dept: Department) -> dict:
+    """Slack으로 로그인하고 가입 정보까지 마친다."""
+    slack_login(client)
+    body = {"department_id": dept.id, "consent": True}
+    return client.put("/api/me/signup", json=body).json()
 
 
-class TestEmailSignup:
-    def test_signup_verify_login(
-        self, client: TestClient, session: Session, mailer: FakeMailer
+class TestEmailLogin:
+    """가입은 Slack으로만. 이메일 로그인은 가입한 뒤 비밀번호를 정해야 쓸 수 있다."""
+
+    def test_email_signup_is_gone(self, client: TestClient) -> None:
+        body = {"email": "ye@heroes.com", "name": "예린", "password": "correct-horse"}
+        assert client.post("/auth/signup", json=body).status_code in (404, 405)
+        assert client.post("/auth/verify-email", json={"token": "x"}).status_code in (404, 405)
+
+    def test_add_password_then_login_with_slack_email(
+        self, client: TestClient, dept: Department
     ) -> None:
-        assert client.post("/auth/signup", json=SIGNUP).status_code == 202
-        assert users(session) == []  # 인증 전에는 계정을 만들지 않는다
-        to, _, body = mailer.sent[-1]
-        assert to == "ye@heroes.com" and f"{WEB}/verify-email?token=" in body
-
-        res = client.post("/auth/verify-email", json={"token": mailer.token()})
-        assert res.status_code == 200 and settings.session_cookie in res.cookies
-        assert res.json()["has_password"] and res.json()["email"] == "ye@heroes.com"
-        # 같은 링크는 한 번만
-        assert client.post("/auth/verify-email", json={"token": mailer.token()}).status_code == 400
-
+        slack_login(client)
+        new = {"new_password": "correct-horse"}
+        assert client.put("/api/me/password", json=new).status_code == 403  # 가입 정보부터
+        join(client, dept)
+        me = client.put("/api/me/password", json=new).json()
+        assert me["has_password"] is True and me["email"] == "na@heroes.com"
+        assert client.get("/api/me").status_code == 200  # 지금 기기는 새 세션으로 이어짐
         client.cookies.clear()
-        bad = client.post("/auth/login", json={"email": "ye@heroes.com", "password": "wrong-pass"})
-        assert bad.status_code == 401 and bad.json()["code"] == "invalid_credentials"
-        ok = client.post(
-            "/auth/login", json={"email": "YE@heroes.com", "password": "correct-horse"}
-        )
-        assert ok.status_code == 200 and client.get("/api/me").json()["name"] == "이예린"
+        login = {"email": "NA@heroes.com", "password": "correct-horse"}
+        res = client.post("/auth/login", json=login)
+        assert res.status_code == 200 and res.json()["slack_user_id"] == "U_NA"
 
-    def test_verify_links_slack_journal_author(
-        self, client: TestClient, session: Session, mailer: FakeMailer
+    def test_change_needs_current_password_and_ends_other_sessions(
+        self, client: TestClient, dept: Department
     ) -> None:
-        """Slack 봇이 만든 사용자와 이메일이 같으면, 메일 인증 후 그 계정에 비밀번호가 붙는다."""
-        author = User(name="예린(Slack)", email="ye@heroes.com", slack_user_id="U_YE")
-        session.add(author)
-        session.commit()
-        journal(session, author)
-        client.post("/auth/signup", json=SIGNUP)
-        me = client.post("/auth/verify-email", json={"token": mailer.token()}).json()
-        assert me["id"] == author.id and me["journal_count"] == 1
-        assert me["name"] == "예린(Slack)" and me["slack_user_id"] == "U_YE"
-        assert len(users(session)) == 1
+        join(client, dept)
+        client.put("/api/me/password", json={"new_password": "first-pass"})
+        other_device = TestClient(app)
+        login = {"email": "na@heroes.com", "password": "first-pass"}
+        assert other_device.post("/auth/login", json=login).status_code == 200
 
-    def test_existing_account_gets_notice_not_token(
-        self, client: TestClient, session: Session, mailer: FakeMailer
+        change = {"new_password": "second-pass"}
+        res = client.put("/api/me/password", json=change)
+        assert res.status_code == 400  # 현재 비밀번호 없음
+        res = client.put("/api/me/password", json=change | {"current_password": "wrong-pass"})
+        assert res.status_code == 400
+        res = client.put("/api/me/password", json=change | {"current_password": "first-pass"})
+        assert res.status_code == 200
+        assert other_device.get("/api/me").status_code == 401  # 다른 기기 세션은 끊김
+        assert client.get("/api/me").status_code == 200
+
+    def test_needs_verified_slack_email(
+        self, client: TestClient, session: Session, slack: FakeSlack, dept: Department
     ) -> None:
-        session.add(
-            User(name="이예린", email="ye@heroes.com", password_hash=hash_password("x" * 8))
-        )
-        session.commit()
-        assert client.post("/auth/signup", json=SIGNUP).status_code == 202  # 같은 응답
-        assert "이미 가입된" in mailer.sent[-1][1] and "token=" not in mailer.sent[-1][2]
-
-    def test_second_verify_after_registration(
-        self, client: TestClient, session: Session, mailer: FakeMailer
-    ) -> None:
-        client.post("/auth/signup", json=SIGNUP)
-        first = mailer.token()
-        client.post("/auth/signup", json=SIGNUP | {"password": "another-pass"})
-        second = mailer.token()
-        assert client.post("/auth/verify-email", json={"token": second}).status_code == 200
-        # 먼저 받은 링크는 쓸 수 없다
-        assert client.post("/auth/verify-email", json={"token": first}).status_code == 400
-
-    def test_expired_token(self, client: TestClient, session: Session, mailer: FakeMailer) -> None:
-        client.post("/auth/signup", json=SIGNUP)
-        token = session.scalar(select(AuthToken))
-        token.expires_at = local_now() - timedelta(minutes=1)
-        session.commit()
-        res = client.post("/auth/verify-email", json={"token": mailer.token()})
-        assert res.status_code == 400 and res.json()["code"] == "invalid_token"
-
-    def test_validation_and_domain(
-        self, client: TestClient, mailer: FakeMailer, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        assert client.post("/auth/signup", json=SIGNUP | {"password": "short"}).status_code == 422
-        assert client.post("/auth/signup", json=SIGNUP | {"email": "not-mail"}).status_code == 422
-        monkeypatch.setattr(settings, "signup_email_domains", "heroes.com")
-        res = client.post("/auth/signup", json=SIGNUP | {"email": "ye@gmail.com"})
-        assert res.status_code == 400 and res.json()["code"] == "email_domain"
-        assert client.post("/auth/signup", json=SIGNUP).status_code == 202
-
-    def test_mail_throttle(self, client: TestClient, mailer: FakeMailer) -> None:
-        for _ in range(5):
-            assert client.post("/auth/signup", json=SIGNUP).status_code == 202
-        assert len(mailer.sent) == 3
+        slack.identity = replace(slack.identity, email_verified=False)
+        join(client, dept)
+        res = client.put("/api/me/password", json={"new_password": "correct-horse"})
+        assert res.status_code == 400 and "인증된 이메일" in res.json()["detail"]
 
     def test_login_throttle(self, client: TestClient, session: Session) -> None:
         session.add(
@@ -440,17 +412,14 @@ class TestPasswordReset:
         again = client.post("/auth/password/reset", json={"token": token, "password": "new-pass2"})
         assert again.status_code == 400
 
-    def test_slack_user_can_add_password(
+    def test_no_reset_mail_without_password(
         self, client: TestClient, session: Session, mailer: FakeMailer
     ) -> None:
-        """Slack으로만 쓰던 사람도 메일로 비밀번호를 정하면 이메일 로그인을 쓸 수 있다."""
+        """비밀번호를 정한 적 없는 Slack 계정은 재설정할 것이 없다. (앱 설정에서 추가한다)"""
         session.add(User(name="나영", email="na@heroes.com", slack_user_id="U_NA"))
         session.commit()
-        client.post("/auth/password/forgot", json={"email": "na@heroes.com"})
-        client.post("/auth/password/reset", json={"token": mailer.token(), "password": "new-pass1"})
-        client.cookies.clear()
-        res = client.post("/auth/login", json={"email": "na@heroes.com", "password": "new-pass1"})
-        assert res.status_code == 200
+        res = client.post("/auth/password/forgot", json={"email": "na@heroes.com"})
+        assert res.status_code == 202 and mailer.sent == []
 
 
 # ---------- 가입 정보 ----------
@@ -636,7 +605,7 @@ class TestIngestLinking:
         return lambda _uid: ingest.SlackProfile(name=name, email=email)
 
     def test_name_match_skips_password_accounts(self, session: Session) -> None:
-        """이메일로 가입한 '김민수'에 Slack의 다른 '김민수' 일지가 붙지 않는다."""
+        """비밀번호를 정한 '김민수'에 Slack의 다른 '김민수' 일지가 붙지 않는다."""
         signed = User(name="김민수", email="ms@heroes.com", password_hash=hash_password("pw-12345"))
         session.add(signed)
         session.commit()

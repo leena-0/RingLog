@@ -1,6 +1,8 @@
 """일지 항목 분류·목표 연결.
 
 일지 형식은 정해져 있지 않다. 목록이든 문장이든 섹션 제목이 있든 같은 방식으로 처리한다.
+0. '어려웠던 점 · 해결'의 [문제]·[해결] 쌍은 규칙으로 먼저 읽어 어려움·해결 항목과
+   해결 경험(Resolution)으로 남긴다. (app/services/resolutions.py) LLM에는 그 구간을 가린다.
 1. LLM이 원문을 그대로 인용해 항목을 뽑고 유형(수행/계획/어려움/기타)을 정한다.
 2. 같은 호출에서 항목마다 관련 목표와 확신도를 추천한다.
 3. 서버가 검증한다. 후보 목표(존재 + 사용자가 참여자 + 그날 진행 중)만 받고,
@@ -34,8 +36,10 @@ from app.models import (
     LinkSource,
     LinkStatus,
     Quarter,
+    Resolution,
 )
 from app.services.llm import LLM, LLMError, OllamaLLM
+from app.services.resolutions import mask, parse_pairs
 
 logger = logging.getLogger("ringlog.linker")
 
@@ -174,6 +178,8 @@ class Draft:
     end: int
     item_type: ItemType
     goals: dict[int, float] = field(default_factory=dict)
+    pair: int | None = None  # 같은 [문제]·[해결] 쌍이면 같은 번호
+    shared: bool = True  # 해결 경험을 막힌 일 도우미에 써도 되는지 (비공개면 False)
 
 
 # 서버 검증에서 버린 것. Langfuse trace에 남겨 LLM이 무엇을 틀렸는지 본다.
@@ -252,21 +258,45 @@ def link_status(confidence: float) -> LinkStatus | None:
 # ---------- 처리 ----------
 
 
+def pair_drafts(raw: str) -> tuple[list[Draft], str]:
+    """[문제]·[해결] 쌍 → 어려움·해결 항목. 쌍을 공백으로 가린 원문도 돌려준다."""
+    pairs = parse_pairs(raw)
+    drafts: list[Draft] = []
+    for n, p in enumerate(pairs):
+        drafts.append(
+            Draft(p.problem.text, p.problem.start, p.problem.end, ItemType.BLOCKER, pair=n)
+        )
+        if p.solution is not None:
+            s = p.solution
+            drafts.append(
+                Draft(s.text, s.start, s.end, ItemType.RESOLUTION, pair=n, shared=p.shared)
+            )
+    return drafts, mask(raw, pairs)
+
+
 def classify(
     journal: Journal, candidates: list[Candidate], llm: LLM, rejected: Rejected | None = None
 ) -> list[Draft]:
-    out = llm.complete_json(SYSTEM, build_prompt(journal.raw_text, candidates), SCHEMA)
-    return validate(journal.raw_text, out, candidates, rejected)
+    pairs, rest = pair_drafts(journal.raw_text)
+    drafts: list[Draft] = []
+    if any(ch.isalnum() for ch in rest):  # 쌍 말고도 쓴 내용이 있으면
+        out = llm.complete_json(SYSTEM, build_prompt(rest, candidates), SCHEMA)
+        drafts = validate(rest, out, candidates, rejected)
+    return sorted(drafts + pairs, key=lambda d: d.start)
 
 
 def save(session: Session, journal: Journal, drafts: list[Draft]) -> None:
+    item_ids = [i.id for i in journal.items]
+    for old in session.scalars(select(Resolution).where(Resolution.solution_item_id.in_(item_ids))):
+        session.delete(old)  # 항목과 함께 DB에서 지워지지만, 세션에서도 먼저 지운다
     journal.items.clear()
     session.flush()  # 같은 seq로 다시 넣기 전에 기존 항목을 먼저 지운다.
+    pairs: dict[int, dict[ItemType, tuple[JournalItem, Draft]]] = {}
     for seq, d in enumerate(drafts):
         item = JournalItem(
             seq=seq, text=d.text, start_offset=d.start, end_offset=d.end, item_type=d.item_type
         )
-        if d.item_type != ItemType.OTHER:  # 소감·잘된 점은 목표에 연결하지 않는다.
+        if d.item_type not in (ItemType.OTHER, ItemType.RESOLUTION):  # 소감·해결은 연결 안 함
             for goal_id, conf in d.goals.items():
                 status = link_status(conf)
                 if status is not None:
@@ -279,6 +309,19 @@ def save(session: Session, journal: Journal, drafts: list[Draft]) -> None:
                         )
                     )
         journal.items.append(item)
+        if d.pair is not None:
+            pairs.setdefault(d.pair, {})[d.item_type] = (item, d)
+    for pair in pairs.values():
+        if ItemType.RESOLUTION in pair:
+            solution, draft = pair[ItemType.RESOLUTION]
+            session.add(
+                Resolution(
+                    user_id=journal.user_id,
+                    problem_item=pair[ItemType.BLOCKER][0],
+                    solution_item=solution,
+                    shared=draft.shared,
+                )
+            )
     journal.processed_at = datetime.now()
     session.commit()
 

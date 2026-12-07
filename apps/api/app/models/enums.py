@@ -38,14 +38,24 @@ class ItemType(StrEnum):
 
     DONE = "done"  # 수행한 일
     PLAN = "plan"  # 계획
-    BLOCKER = "blocker"  # 어려움
+    BLOCKER = "blocker"  # 어려움. '어려웠던 점 · 해결'의 [문제]
     OTHER = "other"  # 기타
+    RESOLUTION = "resolution"  # [해결] 어떻게 풀었는지. 막힌 일 도우미가 참고하는 동료 경험
 
 
 class LinkStatus(StrEnum):
     CONFIRMED = "confirmed"  # 연결 확정 (작업일에 반영)
     PENDING = "pending"  # 애매함 → 우체통 확인 대상
     REJECTED = "rejected"  # 사용자가 거절
+
+
+class HelpCardStatus(StrEnum):
+    """막힌 일 카드. 리포트가 있으면(reported) 카드를 누르면 리포트, 아니면 대화로 간다."""
+
+    DRAFT = "draft"  # 카드만 만듦
+    CHATTING = "chatting"  # AI와 대화하며 상황을 모으는 중
+    CHOOSING = "choosing"  # 동료 해결 경험(익명) 3개 중 고르는 중
+    REPORTED = "reported"  # 해결 가이드 리포트 완성
 
 
 class LinkSource(StrEnum):

@@ -7,6 +7,7 @@ import type { User } from "@/lib/api/types";
 
 const links = [
   { href: "/goals", label: "목표" },
+  { href: "/help", label: "도움" },
   { href: "/mailbox", label: "우체통" },
   { href: "/company", label: "회사 목표" },
 ];

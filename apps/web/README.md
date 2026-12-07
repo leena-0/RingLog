@@ -60,7 +60,9 @@ ringlog-web/
 │  │     ├─ goals/page.tsx      내 목표 목록
 │  │     ├─ goals/[id]/page.tsx ② 목표 상세 (본인 일지만, 완료 신고)
 │  │     ├─ goals/new/page.tsx  ③ 목표 등록 (레몬베이스 회사 목표 선택)
-│  │     ├─ mailbox/page.tsx    ④ 우체통 (확인 필요 / 도움 / 소식)
+│  │     ├─ mailbox/page.tsx    ④ 우체통 (확인 필요 / 소식)
+│  │     ├─ help/page.tsx       도움: 막힌 일 카드 목록 (+ 새 카드)
+│  │     ├─ help/[id]/page.tsx  카드 선택 → 리포트 있으면 리포트, 없으면 AI와 대화
 │  │     ├─ company/page.tsx    ⑤ 회사 목표 현황
 │  │     ├─ customize/page.tsx  마을 꾸미기 (언제든 다시 고르기)
 │  │     └─ album/[quarterId]/  나이테를 누르면 여는 지난 분기 앨범
@@ -75,7 +77,8 @@ ringlog-web/
 │  │  │  ├─ Sprout.tsx          로딩 화면 마스코트
 │  │  │  └─ palette.ts          건물 색
 │  │  ├─ goal/GoalCard.tsx
-│  │  ├─ mailbox/               PendingLinks, HelpBox, WeeklyReportCard
+│  │  ├─ mailbox/               PendingLinks, WeeklyReportCard
+│  │  ├─ help/                  막힌 일 도우미: HelpCardItem, NewHelpCard, HelpChat, SolutionPicker, HelpReport, AgentSteps
 │  │  └─ ui/                    Card, Pill, TopBar, TabBar(모바일), Sidebar(PC), nav, Avatar, FloorProgress, States
 │  └─ lib/
 │     ├─ api/
@@ -85,7 +88,8 @@ ringlog-web/
 │     ├─ mock/                  백엔드 없이 도는 가짜 API
 │     │  ├─ seed.ts             사용자 3·분기 4·회사 목표 5·목표 7 (백엔드 시드와 같은 구성)
 │     │  ├─ scenarios.ts        시나리오 ①~④ 원문과 기대 결과
-│     │  └─ api.ts              작업일·층·크레인 계산, 우체통, 도움·꽃
+│     │  ├─ helpAgent.ts        막힌 일 도우미 흉내 (질문 순서·해결 경험 검색·가이드)
+│     │  └─ api.ts              작업일·층·크레인 계산, 우체통, 도움 카드·꽃
 │     ├─ hooks/queries.ts       화면이 쓰는 데이터 훅 (조회·변경 후 자동 새로고침)
 │     ├─ customize.ts           캐릭터·옷 색·나이테 땅 테마 카탈로그
 │     ├─ rules.ts               5작업일 = 1층, 7일 크레인 규칙
@@ -98,7 +102,7 @@ ringlog-web/
 | --- | --- |
 | 화면 구성 | App Router. `(main)` 그룹은 로그인 확인과 하단 탭바를 공통으로 씀 |
 | 데이터 | 화면은 `lib/hooks/queries.ts`의 훅만 씀. 훅은 `api` 객체를 부르고, `api`는 live/mock 중 하나 |
-| 상태 갱신 | 목표 등록·완료, 우체통 확인, 도움 응답 뒤 관련 데이터를 모두 다시 받음 (TanStack Query invalidate) |
+| 상태 갱신 | 목표 등록·완료, 우체통 확인, 도움 카드 대화·고르기 뒤 관련 데이터를 모두 다시 받음 (TanStack Query invalidate) |
 | 마을 그림 | 이미지 파일 없이 SVG 코드로 그림. 건물 상태는 API의 `stage`, `floors`, `nextFloorIn`, `craneActive`로 결정 |
 | 계산 위치 | 작업일·층·크레인은 **백엔드가 계산해서 줌**. `rules.ts`는 mock과 안내 문구용 |
 | 개인정보 | 목표 상세의 `myLinks`는 본인 일지만. 공동 목표도 층수(합계)만 공유 |

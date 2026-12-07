@@ -20,8 +20,31 @@ class Settings(BaseSettings):
     session_secret: str = "dev-only-change-me"
     session_cookie: str = "ringlog_session"
     session_days: int = 14
-    # 시연용 로그인: 사용자를 골라 바로 로그인한다. Slack 로그인 전까지만 켠다. (운영에서는 끈다)
+    # 시연용 로그인: 사용자를 골라 바로 로그인한다. 로컬 시연에서만 켠다. (운영에서는 끈다)
     dev_login: bool = False
+    # 테스트·Swagger용: 세션 쿠키 대신 X-User-Id 헤더로 사용자를 정한다.
+    # 운영에서는 절대 켜지 않는다. (아무나 다른 사람으로 로그인할 수 있다)
+    allow_user_id_header: bool = False
+    # 이 이메일로 로그인하면 admin(회사 설정 관리). 쉼표로 구분한다.
+    admin_emails: str = ""
+    # 이메일 가입을 받을 도메인(쉼표 구분, 예: 10mheroes.com). 비우면 도메인을 제한하지 않는다.
+    signup_email_domains: str = ""
+    # API가 외부에서 보이는 주소. Slack 로그인 콜백 주소를 만든다.
+    api_base_url: str = "http://localhost:8000"
+
+    # Sign in with Slack (OpenID Connect). Slack 앱 설정 > Basic Information > App Credentials
+    slack_client_id: str = ""
+    slack_client_secret: str = ""
+    # 로그인을 허용할 워크스페이스 ID (T...). MVP는 10M_Heroes 하나다.
+    slack_team_id: str = ""
+
+    # 인증·비밀번호 재설정 메일. SMTP_HOST가 비어 있으면 보내지 않고 로그에 링크를 남긴다.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "RingLog <no-reply@ringlog.local>"
+    smtp_starttls: bool = True
 
     # Slack (Socket Mode)
     slack_bot_token: str = ""  # xoxb-...
@@ -68,6 +91,23 @@ class Settings(BaseSettings):
         if url.startswith(prefix) and path != ":memory:" and not Path(path).is_absolute():
             return f"{prefix}{(API_DIR / path).resolve()}"
         return url
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return _csv(self.admin_emails)
+
+    @property
+    def signup_domain_set(self) -> set[str]:
+        return {d.lstrip("@") for d in _csv(self.signup_email_domains)}
+
+    @property
+    def web_base_url(self) -> str:
+        """로그인 후 돌아갈 웹 주소. 메일 링크도 이 주소로 만든다."""
+        return (self.ringlog_web_url or self.cors_origins[0]).rstrip("/")
+
+
+def _csv(value: str) -> set[str]:
+    return {v.strip().lower() for v in value.split(",") if v.strip()}
 
 
 settings = Settings()

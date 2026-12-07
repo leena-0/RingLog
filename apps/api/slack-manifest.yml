@@ -10,7 +10,15 @@ features:
     display_name: RingLog
     always_online: true
 oauth_config:
+  # Sign in with Slack 콜백. <API_BASE_URL>/auth/slack/callback (배포 주소로 바꾼다)
+  redirect_urls:
+    - https://api.example.com/auth/slack/callback
   scopes:
+    # Sign in with Slack (OpenID Connect): 웹 로그인
+    user:
+      - openid
+      - email
+      - profile
     bot:
       - channels:history   # 공개 채널 메시지 읽기
       - groups:history     # 비공개 채널 메시지 읽기

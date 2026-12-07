@@ -128,13 +128,16 @@ class TestWeeklyHtml:
         n = Narrative(
             llm_ok=True,
             highlights=[Claim("재시도 로직을 고쳤습니다.", [ev])],
-            relations={w["payment"].id: ["실패율 감소를 위한 준비 단계입니다."]},
+            relations={w["payment"].id: "이번 주는 준비 단계입니다."},
             priorities=[PriorityLine("배포부터 진행합니다.", cands[:1])],
             agenda=[Claim("테스트 서버 문제를 이야기합니다.", [], ["결제 안정화"])],
         )
         text = text_of(render_html(weekly, n))
         assert "AI 요약 재시도 로직을 고쳤습니다." in text
-        assert "AI 정리 실패율 감소를 위한 준비 단계입니다." in text
+        # 인과는 등록된 가설, 단계만 AI. 가설이 없는 KPI도 표시한다
+        assert "등록 가설 결제 실패율: 재시도 개선 → 실패율 감소" in text
+        assert "등록 가설 DAU: 결제 안정화 → DAU (가설 미등록)" in text
+        assert "AI 정리 이번 주는 준비 단계입니다." in text
         assert "AI 정리 배포부터 진행합니다." in text
         # LLM이 빠뜨린 후보도 그대로 남는다
         for c in cands[1:]:

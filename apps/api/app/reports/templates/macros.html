@@ -39,8 +39,9 @@
 {%- endmacro %}
 
 {% macro relation_line(g) -%}
-{% set texts, ai = relation(g) %}
-{% for text in texts %}<div>{% if ai %}<span class="ai">AI 정리</span>{% else %}<span class="badge">등록 가설</span> {% endif %}{{ text }}</div>{% endfor %}
+{% set hypotheses, stage = relation(g) %}
+{% for text in hypotheses %}<div><span class="badge">등록 가설</span> {{ text }}</div>{% endfor %}
+{% if stage %}<div><span class="ai">AI 정리</span>{{ stage }}</div>{% endif %}
 {%- endmacro %}
 
 {% macro llm_notice() -%}

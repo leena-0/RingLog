@@ -9,8 +9,8 @@
   있거나, 기간 중 개선된 KPI를 문장에서 이름으로 가리킬 때만 남긴다. "기대, 가설, 위해"처럼
   기대·목적으로 쓴 문장은 남긴다.
 - 출력 구조: 성과·임팩트는 "무엇을 했다" 한 문장과 근거 ID만 받는다. KPI↔목표 관계는 LLM이
-  단계(준비/실행/적용/활동 없음)와 그 단계의 작업 한 문장만 고르고, 인과(가설)는 사용자가 등록한
-  가설을 서버가 붙인다. 리뷰 초안은 강점·기여·보완 문단으로 받는다.
+  목표마다 단계(준비/실행/적용/활동 없음)와 그 단계의 작업 한 문장만 고르고, 인과는 사용자가
+  등록한 가설만 보여준다. 리뷰 초안은 강점·기여·보완 문단으로 받는다.
 - 2차 검증: 규칙 검증을 통과한 성과·임팩트·관계 작업·리뷰 문장을 LLM에 한 번 더 보내, 함께 준
   근거만으로 뒷받침되는지 판정받는다. 뒷받침되지 않는다고 답한 문장만 뺀다. 2차 검증 호출이
   실패하면 규칙 검증만 거친 문장을 쓰고, 리포트에 그 사실을 적는다.
@@ -34,7 +34,6 @@ logger = logging.getLogger("ringlog.reports")
 MAX_TEXT = 400  # 한 항목 문장 최대 길이
 MAX_CLAIMS = 6  # 섹션마다 최대 항목 수
 MAX_IDS = 5  # 한 문장이 고르는 근거 최대 수
-MAX_RELATIONS = 3  # 목표 하나에 쓰는 KPI↔목표 관계 문장 최대 수
 MAX_ACTION = 150  # "무엇을 했다" 한 문장 최대 길이
 MAX_IMPACT_ACTIONS = 3  # 평가 패키지에서 목표 하나의 주요 수행 문장 수
 
@@ -66,7 +65,8 @@ class Narrative:
     llm_ok: bool = False
     error: str | None = None
     highlights: list[Claim] = field(default_factory=list)  # 주간 핵심 성과 요약
-    relations: dict[int, list[str]] = field(default_factory=dict)  # goal_id → KPI↔목표 관계 문장
+    # goal_id → 이 기간 작업이 KPI 가설의 어느 단계인지. 가설 자체는 등록된 것을 그대로 보여준다.
+    relations: dict[int, str] = field(default_factory=dict)
     impacts: dict[int, list[Claim]] = field(default_factory=dict)  # goal_id → 주요 수행 (평가)
     priorities: list[PriorityLine] = field(default_factory=list)
     agenda: list[Claim] = field(default_factory=list)
@@ -74,8 +74,8 @@ class Narrative:
     dropped: list[dict[str, Any]] = field(default_factory=list)  # 검증에서 버린 것
     # 2차 검증: None = 검증할 문장 없음, True = 검증함, False = 검증 호출 실패
     verified: bool | None = None
-    # 관계 문장에서 LLM이 쓴 작업 부분. (goal_id, 순서) → (작업을 뺀 문장, 작업 문장)
-    relation_work: dict[tuple[int, int], tuple[str, str]] = field(default_factory=dict, repr=False)
+    # 관계 문장에서 LLM이 쓴 작업 부분. goal_id → (작업을 뺀 문장, 작업 문장)
+    relation_work: dict[int, tuple[str, str]] = field(default_factory=dict, repr=False)
 
 
 # ---------- 문장 검증 ----------
@@ -122,41 +122,59 @@ def _bad_sentence(sentence: str, names: list[str], allowed: str) -> bool:
     return any(num not in allowed_numbers for num in _NUMBER.findall(rest))
 
 
-# 결과를 단정하는 표현. 작업 서술("로직을 개선했습니다")과 헷갈리는 능동형 개선·강화는 뺀다.
+# 결과를 단정하는 표현. 작업 서술("로직을 개선했습니다")과 헷갈리는 능동형 개선·강화는
+# 결과 명사(경험, 효율성, 품질 등)에 붙었을 때만 효과로 본다.
+_OUTCOME = (
+    "경험|만족도|이해도|효율성|효율|생산성|품질|안정성|신뢰성|신뢰도|사용성|재사용성|편의성|"
+    "접근성|가독성|실용성|일관성|확장성|유지보수성|성능|협업|소통|커뮤니케이션|참여도|리텐션|"
+    "전환율|완성도"
+)
+# 결과 명사와 동사 사이에 "을 동시에", "과 품질을 크게"처럼 몇 글자가 끼어도 잡는다.
 _EFFECT = re.compile(
-    r"(향상|증가|상승|감소|하락|단축|절감|해소|극대화|최소화)\s*(되었|됐|되어|시켰|하였|했)"
+    rf"({_OUTCOME})[^.!?。,]{{0,10}}?(개선|강화|향상|높|증대|제고|끌어올)"
+    r"|(향상|증가|상승|감소|하락|단축|절감|해소|극대화|최소화)\s*(되었|됐|되어|시켰|하였|했)"
     r"|(개선|강화)\s*(되었|됐|되어|시켰)"
     r"|(높아|낮아|좋아|빨라|늘어|줄어|쉬워|편해|원활해)\s*(졌|짐)"
     r"|(높였|낮췄|줄였|늘렸|끌어올렸)"
     r"|(줄어들었|늘어났|줄어든|늘어난|높아진|낮아진|향상된|감소한|증가한|단축된)"
-    r"|기여\s*(했|하였|해\s*왔)"
+    r"|기여\s*(했|하였|해\s*왔|하며|하고|함)"
     r"|효과\s*(를|가)?\s*(거두|거뒀|냈|보였|있었)"
     r"|도움\s*(이|을)\s*(됐|되었|주었|줬)"
     r"|성공적"
 )
-# 기대·가설·목적으로 쓴 문장은 결과 단정이 아니다.
-_HEDGE = re.compile(r"기대|가설|예상|목표로|위해|위한|위하여|것으로 보|예정|계획|전망|가능성|할 것")
+# 효과 표현 바로 뒤에 붙은 기대·목적 표현("향상을 위해", "높아질 것으로 기대")은 단정이 아니다.
+_HEDGE = re.compile(
+    r"기대|가설|예상|목표|위해|위한|위하여|하고자|하려|것으로|예정|계획|전망|가능성|할 것"
+)
+_HEDGE_WINDOW = 12  # 효과 표현 끝에서 이 글자 수 안에 있어야 그 효과를 꾸미는 것으로 본다
+
+
+def _effect_supported(
+    m: re.Match[str], sentence: str, source_text: str, improved_kpis: list[str]
+) -> bool:
+    if _HEDGE.search(sentence[m.start() : m.end() + _HEDGE_WINDOW]):
+        return True
+    if m.group(0)[:2] in source_text:  # 일지 원문에 같은 표현이 있다
+        return True
+    return any(k and k in sentence for k in improved_kpis)  # 기간 중 개선된 KPI를 가리킨다
 
 
 def drop_effects(text: str, sources: list[str], improved_kpis: list[str]) -> tuple[str, list[str]]:
     """확인되지 않은 효과를 단정한 문장을 뺀다. (남은 글, 버린 문장들)
 
-    남기는 경우: 기대·목적 표현이 있음, 근거 원문에 같은 효과 표현이 있음,
-    기간 중 개선된 KPI를 이름으로 가리킴.
+    효과 표현이 모두 다음 중 하나여야 남긴다: 바로 뒤에 기대·목적 표현이 붙음, 근거 원문에 같은
+    표현이 있음, 문장이 기간 중 개선된 KPI를 이름으로 가리킴.
     """
     source_text = "\n".join(sources)
     kept, dropped = [], []
     for sentence in (s.strip() for s in _SENTENCE.split(text.strip())):
         if not sentence:
             continue
-        m = _EFFECT.search(sentence)
-        supported = (
-            m is None
-            or _HEDGE.search(sentence) is not None
-            or m.group(0)[:2] in source_text
-            or any(k and k in sentence for k in improved_kpis)
+        ok = all(
+            _effect_supported(m, sentence, source_text, improved_kpis)
+            for m in _EFFECT.finditer(sentence)
         )
-        (kept if supported else dropped).append(sentence)
+        (kept if ok else dropped).append(sentence)
     return " ".join(kept), dropped
 
 
@@ -205,9 +223,7 @@ def build_input(facts: ReportFacts) -> str:
         for k in g.kpis:
             role = "측정 대상" if k.role == "measured" else "기여 대상"
             hyp = f" | 가설: {k.hypothesis}" if k.hypothesis else ""
-            lines.append(
-                f"  kpi_id={k.kpi_id} | KPI: {k.name} ({role}, 기간 중 {_TREND_WORD[k.trend]}){hyp}"
-            )
+            lines.append(f"  KPI: {k.name} ({role}, 기간 중 {_TREND_WORD[k.trend]}){hyp}")
         for c in g.criteria:
             lines.append(f"  완료 기준 항목: {c.title} (상태: {c.status.value})")
     lines += ["", "[인정된 수행 항목] (확정 연결된 수행 항목. 성과 근거로 쓸 수 있다)"]
@@ -246,8 +262,8 @@ _RULES = """\
 - 한국어 존댓말(~습니다)로 짧게 쓴다."""
 
 _RELATION_GUIDE = """\
-- goal_relations: 목표의 KPI마다 한 줄. kpi_id는 그 목표의 KPI에서 고른다.
-  stage는 이 기간 작업이 KPI 가설에서 어느 단계인지 고른다.
+- goal_relations: KPI가 있는 목표마다 한 줄. stage는 이 기간 작업이 그 목표의 KPI 가설에서
+  어느 단계인지 고른다.
   준비(실험·작업 준비), 실행(작업 진행 중), 적용(결과를 배포·적용함), 활동 없음.
   work는 그 단계에 해당하는 이 기간의 작업을 한 문장(~했습니다)으로 쓴다. 없으면 빈 문자열.
   가설과 인과관계는 서버가 등록된 가설로 붙이므로 쓰지 않는다. 효과도 쓰지 않는다."""
@@ -297,7 +313,6 @@ _MAX_GOAL_ROWS = 12
 _ACTION = _object(did=_TEXT, item_ids=_IDS)
 _RELATION = _object(
     goal_id=_GOAL_ID,
-    kpi_id={"type": "integer"},
     stage={"type": "string", "enum": list(STAGES)},
     work=_TEXT,
 )
@@ -404,18 +419,14 @@ class _Validator:
         return out
 
     def relation(self, section: str, row: dict[str, Any]) -> None:
-        """LLM은 단계와 작업 한 문장만 고르고, 문장은 등록된 가설로 서버가 만든다.
-
-        목표마다 KPI 하나에 한 줄, MAX_RELATIONS줄까지.
-        """
-        gid, kid, stage = row.get("goal_id"), row.get("kpi_id"), row.get("stage")
+        """LLM은 단계와 작업 한 문장만 고른다. 인과(가설)는 등록된 가설을 렌더링에서 붙인다."""
+        gid, stage = row.get("goal_id"), row.get("stage")
         g = self.goals.get(gid)
         if g is None:
             self.drop(section, "고를 수 없는 목표", gid)
             return
-        kpi = next((k for k in g.kpis if k.kpi_id == kid), None)
-        if kpi is None:
-            self.drop(section, "그 목표의 KPI가 아님", kid)
+        if not g.kpis:
+            self.drop(section, "KPI가 없는 목표", gid)
             return
         if stage not in STAGES:
             self.drop(section, "알 수 없는 단계", stage)
@@ -423,21 +434,18 @@ class _Validator:
         if g.period_days and stage == "활동 없음":
             self.drop(section, "활동이 있는데 활동 없음으로 씀", gid)
             return
-        texts = self.n.relations.setdefault(gid, [])
-        prefix = f"{kpi.name} — "
-        if any(t.startswith(prefix) for t in texts) or len(texts) >= MAX_RELATIONS:
-            return
-        hypothesis = kpi.hypothesis or f"{g.title} → {kpi.name}"
+        if gid in self.n.relations:
+            return  # 목표마다 한 줄
         when = _PERIOD_WORD[self.facts.period.kind]
         if not g.period_days:  # 활동이 없으면 LLM이 고른 단계와 상관없이 그 사실만 쓴다
-            texts.append(f"{prefix}가설: {hypothesis}. {when}는 관련 활동이 없습니다.")
+            self.n.relations[gid] = f"{when}는 관련 활동이 없습니다."
             return
         own = [e.quote for _, evs in g.done_by_date for e in evs]
         work = self.sentence(section, row.get("work"), own + _goal_sources(self.facts, gid))
-        line = f"{prefix}가설: {hypothesis}. {when}는 {stage} 단계입니다."
+        line = f"{when}는 {stage} 단계입니다."
         if work:
-            self.n.relation_work[(gid, len(texts))] = (line, work)
-        texts.append(f"{line} {work}" if work else line)
+            self.n.relation_work[gid] = (line, work)
+        self.n.relations[gid] = f"{line} {work}" if work else line
 
 
 def validate_weekly(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
@@ -472,8 +480,6 @@ def validate_weekly(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
 def _relations(v: _Validator, out: dict[str, Any]) -> None:
     for row in _rows(out, "goal_relations"):
         v.relation("goal_relations", row)
-    for gid in [g for g, texts in v.n.relations.items() if not texts]:
-        del v.n.relations[gid]
 
 
 def validate_evaluation(facts: ReportFacts, out: dict[str, Any]) -> Narrative:
@@ -520,11 +526,11 @@ def _norm(text: str) -> str:
 
 VERIFY_SYSTEM = """\
 너는 리포트 문장 검수자다. 각 문장이 그 문장과 함께 주어진 [근거]만으로 뒷받침되는지 판정한다.
-- 근거의 작업을 요약하거나 바꿔 말한 문장은 supported=true.
-- 기대, 가설, 계획, 다음에 할 일로 쓴 문장은 true.
+- 근거의 작업을 요약하거나 바꿔 말하거나 여러 작업을 묶은 문장은 supported=true.
+- 기대, 가설, 계획, 다음에 할 일, 목적("~을 위해")으로 쓴 문장은 true.
 - 근거에 없는 작업, 효과(향상, 만족, 감소, 해결 등), 평가(훌륭함, 성공적 등)를 단정하면 false.
 - 판단이 어려우면 false.
-모든 문장 id에 하나씩 답한다."""
+문장 id마다 reason에 판단 이유를 한 문장으로 먼저 쓰고 supported를 정한다. 모든 id에 답한다."""
 
 
 VERIFY_REASON = "2차 검증: 근거로 확인되지 않음"
@@ -535,6 +541,7 @@ class _Unit:
     section: str
     sentence: str
     sources: tuple[str, ...]
+    shared: bool = False  # [기간 전체 근거]를 근거로 쓴다
 
 
 def _sentences(text: str) -> list[str]:
@@ -552,43 +559,54 @@ def _overview(facts: ReportFacts) -> list[str]:
 
 
 class _Checker:
-    def __init__(self) -> None:
+    def __init__(self, shared: list[str]) -> None:
         self.units: list[_Unit] = []
+        self.shared = shared  # 리뷰처럼 기간 전체를 보는 문장의 근거. 프롬프트에 한 번만 넣는다
 
-    def add(self, section: str, sentences: list[str], sources: list[str]) -> list[int]:
+    def add(
+        self, section: str, sentences: list[str], sources: list[str], *, shared: bool = False
+    ) -> list[int]:
         start = len(self.units)
-        self.units += [_Unit(section, s, tuple(sources)) for s in sentences]
+        self.units += [_Unit(section, s, tuple(sources), shared) for s in sentences]
         return list(range(start, len(self.units)))
 
-    def claims(self, section: str, claims: list[Claim], extra: list[str]) -> list[list[int]]:
+    def claims(self, section: str, claims: list[Claim]) -> list[list[int]]:
         return [
-            self.add(section, _sentences(c.text), [e.quote for e in c.evidence] + extra)
-            for c in claims
+            self.add(section, _sentences(c.text), [e.quote for e in c.evidence]) for c in claims
         ]
 
     def prompt(self) -> str:
-        lines = ["[판정할 문장]"]
+        lines = []
+        if any(u.shared for u in self.units):
+            lines += ["[기간 전체 근거]", *[f"· {src}" for src in self.shared if src], ""]
+        lines.append("[판정할 문장]")
         for i, u in enumerate(self.units, 1):
             lines.append(f"- id={i} | 문장: {u.sentence}")
+            if u.shared:
+                lines.append("  근거: [기간 전체 근거]")
+                continue
             lines.append("  근거:")
             lines += [f"  · {src}" for src in u.sources if src] or ["  · (없음)"]
         return "\n".join(lines)
 
     def schema(self) -> dict[str, Any]:
-        verdict = _object(id={"type": "integer"}, supported={"type": "boolean"})
+        # 이유를 먼저 쓰게 하면 8B 모델의 판정이 더 정확하다.
+        verdict = _object(id={"type": "integer"}, reason=_TEXT, supported={"type": "boolean"})
         return _object(verdicts=_array(verdict, len(self.units)))
 
-    def rejected(self, out: Any) -> set[int]:
-        """명시적으로 supported=false라고 답한 문장 번호(0부터). 답이 없는 문장은 남긴다."""
-        bad = set()
+    def rejected(self, out: Any) -> dict[int, str]:
+        """명시적으로 supported=false라고 답한 문장 번호(0부터) → 이유. 답이 없는 문장은 남긴다."""
+        bad: dict[int, str] = {}
         for row in _rows(out if isinstance(out, dict) else {}, "verdicts"):
             i = row.get("id")
             if row.get("supported") is False and isinstance(i, int) and 1 <= i <= len(self.units):
-                bad.add(i - 1)
+                bad[i - 1] = _str(row.get("reason"))[:200]
         return bad
 
 
-def _keep(claims: list[Claim], ids: list[list[int]], chk: _Checker, bad: set[int]) -> list[Claim]:
+def _keep(
+    claims: list[Claim], ids: list[list[int]], chk: _Checker, bad: dict[int, str]
+) -> list[Claim]:
     out = []
     for c, unit_ids in zip(claims, ids, strict=True):
         kept = [chk.units[i].sentence for i in unit_ids if i not in bad]
@@ -602,19 +620,18 @@ def verify_narrative(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
 
     우선순위·1on1 아젠다는 제안이라 판정하지 않는다.
     """
-    chk = _Checker()
-    overview = _overview(facts)
-    highlight_ids = chk.claims("highlights", n.highlights, [])
-    impact_ids = {gid: chk.claims("goal_impacts", cs, []) for gid, cs in n.impacts.items()}
-    review_ids = chk.claims("review", n.review, overview)
+    # 리뷰는 기간 전체를 종합하므로 기간의 인정 항목 전체와 목표 현황을 근거로 준다.
+    period_quotes = [e.quote for e in facts.recognized_evidence.values()]
+    chk = _Checker(period_quotes + _overview(facts))
+    highlight_ids = chk.claims("highlights", n.highlights)
+    impact_ids = {gid: chk.claims("goal_impacts", cs) for gid, cs in n.impacts.items()}
+    review_ids = [chk.add("review", _sentences(c.text), [], shared=True) for c in n.review]
     goals = {g.goal_id: g for g in facts.goals}
     work_ids = {
-        key: chk.add(
-            "goal_relations",
-            [work],
-            [e.quote for _, evs in goals[key[0]].done_by_date for e in evs],
+        gid: chk.add(
+            "goal_relations", [work], [e.quote for _, evs in goals[gid].done_by_date for e in evs]
         )[0]
-        for key, (_, work) in n.relation_work.items()
+        for gid, (_, work) in n.relation_work.items()
     }
     if not chk.units:
         return
@@ -629,14 +646,10 @@ def verify_narrative(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
             n.verified = False
             return
         n.verified = True
-        for i in sorted(bad):
+        for i, why in sorted(bad.items()):
             u = chk.units[i]
             n.dropped.append(
-                {
-                    "section": u.section,
-                    "reason": "2차 검증: 근거로 확인되지 않음",
-                    "value": u.sentence,
-                }
+                {"section": u.section, "reason": VERIFY_REASON, "value": u.sentence, "why": why}
             )
         span.update(output={"rejected": [chk.units[i].sentence for i in sorted(bad)]})
     if not bad:
@@ -646,9 +659,9 @@ def verify_narrative(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
         gid: kept for gid, cs in n.impacts.items() if (kept := _keep(cs, impact_ids[gid], chk, bad))
     }
     n.review = _keep(n.review, review_ids, chk, bad)
-    for (gid, idx), unit in work_ids.items():
+    for gid, unit in work_ids.items():
         if unit in bad:
-            n.relations[gid][idx] = n.relation_work[(gid, idx)][0]
+            n.relations[gid] = n.relation_work[gid][0]
 
 
 # ---------- 호출 ----------

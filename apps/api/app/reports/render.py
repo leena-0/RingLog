@@ -84,11 +84,12 @@ def priority_lines(facts: ReportFacts, n: Narrative) -> list[PriorityLine]:
     return lines
 
 
-def goal_relation(g: GoalFacts, n: Narrative) -> tuple[list[str], bool]:
-    """(문장들, AI 작성 여부). LLM 문장이 없으면 등록할 때 입력한 가설을 그대로 보여준다."""
-    if n.relations.get(g.goal_id):
-        return n.relations[g.goal_id], True
-    return [f"{k.name}: {k.hypothesis}" for k in g.kpis if k.hypothesis], False
+def goal_relation(g: GoalFacts, n: Narrative) -> tuple[list[str], str | None]:
+    """(등록된 KPI 가설들, 이 기간 단계 AI 문장). 인과는 사용자가 등록한 가설만 보여준다."""
+    hypotheses = [
+        f"{k.name}: {k.hypothesis or f'{g.title} → {k.name} (가설 미등록)'}" for k in g.kpis
+    ]
+    return hypotheses, n.relations.get(g.goal_id)
 
 
 def render_html(facts: ReportFacts, narrative: Narrative) -> str:

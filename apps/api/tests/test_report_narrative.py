@@ -131,6 +131,11 @@ class TestDropEffects:
             "가이드 개편으로 문의가 줄어들었습니다.",
             "문서 품질이 개선되었습니다.",
             "성공적으로 온보딩을 마쳤습니다.",
+            "결제 오류 안내 문서를 포함시켜 사용자 경험을 개선했습니다.",  # 결과 명사 + 개선
+            "문서화를 위해 노력했으며, 피드백을 반영해 작업 효율성을 높였습니다.",  # 위해는 무관
+            "온보딩 가이드 개선에 기여하며 문서를 정리했습니다.",
+            "시스템의 사용성과 안정성을 동시에 개선했습니다.",  # 사이에 낀 말
+            "컴포넌트 재사용성을 높여 개발 효율을 개선했습니다.",
         ],
     )
     def test_unverified_effect_is_dropped(self, text: str) -> None:
@@ -143,6 +148,8 @@ class TestDropEffects:
             ("가이드 1장을 작성했습니다.", []),
             ("신규 입사자 이해도 향상을 기대합니다.", []),  # 기대
             ("문의를 줄이기 위한 가이드를 썼습니다.", []),  # 목적
+            ("결제 모듈의 안정성 향상을 위해 버그를 수정했습니다.", []),  # 효과 바로 뒤 목적
+            ("가독성 개선 작업을 했습니다.", ["문서 가독성 개선"]),  # 원문에 있음
             ("결제 실패율이 감소했습니다.", []),  # 개선된 KPI를 가리킴
             ("응답 시간이 단축되었습니다.", ["배포 후 응답 시간 단축 확인"]),  # 원문에 있음
         ],
@@ -189,11 +196,10 @@ class TestWeekly:
                 "goal_relations": [
                     {
                         "goal_id": w["payment"].id,
-                        "kpi_id": w["fail"].id,
                         "stage": "실행",
                         "work": "재시도 로직을 고쳤습니다.",
                     },
-                    {"goal_id": 9999, "kpi_id": w["fail"].id, "stage": "준비", "work": ""},
+                    {"goal_id": 9999, "stage": "준비", "work": ""},
                 ],
                 "priorities": [
                     {"text": "스테이징 배포부터 합니다.", "candidate_keys": [cands["plan"]]},
@@ -220,10 +226,7 @@ class TestWeekly:
         ]
         assert n.highlights[0].evidence[0].quote == "가이드 1장 작성"  # 원문은 코드가 붙인다
         assert n.relations == {
-            w["payment"].id: [
-                "결제 실패율 — 가설: 재시도 개선 → 실패율 감소. 이번 주는 실행 단계입니다. "
-                "재시도 로직을 고쳤습니다."
-            ]
+            w["payment"].id: "이번 주는 실행 단계입니다. 재시도 로직을 고쳤습니다."
         }
         assert [(p.text, [c.key for c in p.candidates]) for p in n.priorities] == [
             ("스테이징 배포부터 합니다.", [cands["plan"]])
@@ -243,51 +246,39 @@ class TestWeekly:
 
 
 class TestLimits:
-    def test_relations_one_per_kpi(self, facts: ReportFacts, w: dict) -> None:
-        gid, fail, dau = w["payment"].id, w["fail"].id, w["dau"].id
+    def test_relation_one_per_goal(self, facts: ReportFacts, w: dict) -> None:
+        gid = w["payment"].id
         rows = [
-            {"goal_id": gid, "kpi_id": fail, "stage": "준비", "work": ""},
-            {"goal_id": gid, "kpi_id": fail, "stage": "적용", "work": ""},  # 같은 KPI 두 번째
-            {"goal_id": gid, "kpi_id": dau, "stage": "준비", "work": ""},
-            {"goal_id": gid, "kpi_id": w["q4"].id + 999, "stage": "준비", "work": ""},
+            {"goal_id": gid, "stage": "준비", "work": ""},
+            {"goal_id": gid, "stage": "적용", "work": ""},  # 같은 목표 두 번째
         ]
         n = validate_weekly(facts, {"goal_relations": rows})
-        assert n.relations[gid] == [
-            "결제 실패율 — 가설: 재시도 개선 → 실패율 감소. 이번 주는 준비 단계입니다.",
-            "DAU — 가설: 결제 안정화 → DAU. 이번 주는 준비 단계입니다.",  # 가설 미등록
-        ]
-        assert {"section": "goal_relations", "reason": "그 목표의 KPI가 아님",
-                "value": w["q4"].id + 999} in n.dropped  # fmt: skip
+        assert n.relations == {gid: "이번 주는 준비 단계입니다."}
 
     def test_relation_stage_follows_activity(self, facts: ReportFacts, w: dict) -> None:
-        design, payment, dau = w["design"].id, w["payment"].id, w["dau"].id
+        design, payment = w["design"].id, w["payment"].id
         n = validate_weekly(
             facts,
             {
                 "goal_relations": [
                     # 활동 없는 목표: LLM이 단계를 골라도 활동 없음으로 쓴다
-                    {"goal_id": design, "kpi_id": dau, "stage": "적용", "work": "배포했습니다."},
+                    {"goal_id": design, "stage": "적용", "work": "배포했습니다."},
                     # 활동 있는 목표를 활동 없음이라 하면 버린다
-                    {"goal_id": payment, "kpi_id": dau, "stage": "활동 없음", "work": ""},
-                    {"goal_id": payment, "kpi_id": w["fail"].id, "stage": "끝남", "work": ""},
+                    {"goal_id": payment, "stage": "활동 없음", "work": ""},
+                    {"goal_id": payment, "stage": "끝남", "work": ""},
                 ]
             },
         )
-        assert n.relations == {
-            design: ["DAU — 가설: 디자인 시스템 → DAU. 이번 주는 관련 활동이 없습니다."]
-        }
+        assert n.relations == {design: "이번 주는 관련 활동이 없습니다."}
         reasons = {d["reason"] for d in n.dropped}
         assert {"활동이 있는데 활동 없음으로 씀", "알 수 없는 단계"} <= reasons
 
     def test_relation_work_is_checked(self, facts: ReportFacts, w: dict) -> None:
-        row = {"goal_id": w["payment"].id, "kpi_id": w["fail"].id, "stage": "적용",
+        row = {"goal_id": w["payment"].id, "stage": "적용",
                "work": "재시도를 배포해 실패율이 낮아졌습니다. 테스트도 했습니다."}  # fmt: skip
         n = validate_weekly(facts, {"goal_relations": [row]})
         # 효과 단정 문장은 빠지고, 남은 문장도 한 문장만 쓴다
-        assert n.relations[w["payment"].id] == [
-            "결제 실패율 — 가설: 재시도 개선 → 실패율 감소. 이번 주는 적용 단계입니다. "
-            "테스트도 했습니다."
-        ]
+        assert n.relations[w["payment"].id] == "이번 주는 적용 단계입니다. 테스트도 했습니다."
 
     def test_highlight_is_one_sentence(self, facts: ReportFacts, w: dict) -> None:
         item = ids(w, "mon")[0]
@@ -338,8 +329,7 @@ class TestEvaluation:
                     }
                 ],
                 "goal_relations": [
-                    {"goal_id": w["guide"].id, "kpi_id": w["dau"].id, "stage": "실행",
-                     "work": ""},
+                    {"goal_id": w["guide"].id, "stage": "실행", "work": ""},
                 ],
                 "review": [
                     {"aspect": "강점", "text": "분기 동안 꾸준히 작업했습니다.",
@@ -355,9 +345,7 @@ class TestEvaluation:
         assert [(c.text, [e.item_id for e in c.evidence]) for c in n.impacts[w["guide"].id]] == [
             ("가이드 초안을 만들었습니다.", [guide_item])
         ]
-        assert n.relations[w["guide"].id] == [
-            "DAU — 가설: 가이드 개선 → 이탈 감소 → DAU 증가. 이번 분기는 실행 단계입니다."
-        ]
+        assert n.relations[w["guide"].id] == "이번 분기는 실행 단계입니다."
         assert [(c.label, c.text) for c in n.review] == [
             ("강점", "분기 동안 꾸준히 작업했습니다."),
             ("보완", "디자인 시스템 목표를 시작해야 합니다."),  # 보완은 근거 없이도 된다
@@ -420,8 +408,7 @@ class TestVerify:
                 {"did": "결제 모듈 전체를 다시 설계했습니다.", "item_ids": [payment_item]},
             ],
             "goal_relations": [
-                {"goal_id": w["payment"].id, "kpi_id": w["fail"].id, "stage": "실행",
-                 "work": "재시도 로직을 고쳤습니다."},
+                {"goal_id": w["payment"].id, "stage": "실행", "work": "재시도 로직을 고쳤습니다."},
             ],
             "priorities": [],
             "agenda": [],
@@ -435,14 +422,11 @@ class TestVerify:
                           {"id": 3, "supported": False}]},
         )  # fmt: skip
         n = write_narrative(facts, llm)
-        assert n.verified is True
         assert [c.text for c in n.highlights] == ["가이드 1장 초안을 썼습니다."]
         # 관계 문장은 작업 부분만 빠지고 등록 가설 문장은 남는다
-        assert n.relations[w["payment"].id] == [
-            "결제 실패율 — 가설: 재시도 개선 → 실패율 감소. 이번 주는 실행 단계입니다."
-        ]
+        assert n.relations[w["payment"].id] == "이번 주는 실행 단계입니다."  # 작업 부분만 빠짐
         assert {"section": "highlights", "reason": "2차 검증: 근거로 확인되지 않음",
-                "value": "결제 모듈 전체를 다시 설계했습니다."} in n.dropped  # fmt: skip
+                "value": "결제 모듈 전체를 다시 설계했습니다.", "why": ""} in n.dropped  # fmt: skip
 
     def test_verifier_sees_evidence_and_has_bounded_schema(
         self, facts: ReportFacts, w: dict
@@ -453,7 +437,9 @@ class TestVerify:
         assert "검수자" in system
         assert "id=2 | 문장: 결제 모듈 전체를 다시 설계했습니다." in prompt
         assert "· 재시도 로직 수정" in prompt  # 그 문장이 고른 근거 원문
-        assert schema["properties"]["verdicts"]["maxItems"] == 3
+        verdict = schema["properties"]["verdicts"]
+        assert verdict["maxItems"] == 3
+        assert list(verdict["items"]["properties"]) == ["id", "reason", "supported"]  # 이유 먼저
 
     def test_missing_or_bad_verdicts_keep_sentences(self, facts: ReportFacts, w: dict) -> None:
         llm = SeqLLM(
@@ -501,4 +487,8 @@ class TestVerify:
             "문서화를 꾸준히 했습니다.",
             "디자인 시스템 목표를 시작해야 합니다.",
         ]
-        assert "목표 디자인 시스템: 이번 기간 활동 없음" in llm.calls[0][1]  # 보완 문단의 근거
+        prompt = llm.calls[0][1]
+        # 리뷰 문장은 기간 전체 근거(인정 항목 + 목표 현황)를 한 번만 넣고 가리킨다
+        assert prompt.count("· 가이드 1장 작성") == 3  # 기간 전체 1번 + 임팩트 두 문장
+        assert "목표 디자인 시스템: 이번 기간 활동 없음" in prompt
+        assert prompt.count("근거: [기간 전체 근거]") == 3

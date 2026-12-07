@@ -6,6 +6,9 @@
 
 ## 인증
 
+가입은 Slack으로만 합니다. 회사는 Slack 워크스페이스로 정해지고, 회사 이름도 워크스페이스 이름을 씁니다.
+부서·동료 목록·공동 목표 참여자는 같은 회사 안에서만 보입니다. 이메일 로그인은 Slack으로 가입한 뒤 비밀번호를 정하면 쓸 수 있습니다.
+
 로그인한 뒤 화면 순서: `signed_up`이 false면 `/signup`(부서·직무·동의) → `profile`이 null이면 `/onboarding` → 마을.
 가입을 마치기 전에는 `/api/me`, `PUT /api/me/signup`, `GET /departments`만 쓸 수 있고 나머지 API는 `403`입니다.
 업무일지 AI 분석에 동의하기 전의 Slack 일지는 저장만 하고 분석·리포트는 하지 않습니다. 동의하면 쌓인 일지를 그때 분석합니다.
@@ -14,18 +17,17 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/auth/slack/login` | Sign in with Slack 시작 → Slack → `/auth/slack/callback` → 세션 쿠키 발급 후 웹 `/`로 리다이렉트. 실패하면 웹 `/login?error=<code>` (`slack_cancelled`, `state_mismatch`, `slack_failed`, `slack_not_configured`, `other_workspace`, `not_allowed`, `inactive`) |
-| POST | `/auth/signup` | body: `email, name, password`(8자 이상). 202. 인증 메일 발송 (이미 가입된 이메일이어도 같은 응답) |
-| POST | `/auth/verify-email` | body: `token`. `Me` + 세션 쿠키. 메일 링크 = 웹 `/verify-email?token=` |
-| POST | `/auth/login` | body: `email, password`. `Me` + 세션 쿠키. 틀리면 401, 15분에 5번 넘게 틀리면 429 |
-| POST | `/auth/password/forgot` | body: `email`. 202. 재설정 메일 발송 (없는 이메일이어도 같은 응답) |
+| POST | `/auth/login` | body: `email, password`. `Me` + 세션 쿠키. 틀리면 401, 15분에 5번 넘게 틀리면 429. Slack으로 가입한 뒤 비밀번호를 정한 사람만 |
+| POST | `/auth/password/forgot` | body: `email`. 202. 비밀번호를 정해 둔 계정이면 재설정 메일 발송 (아니어도 같은 응답) |
 | POST | `/auth/password/reset` | body: `token, password`. `Me` + 세션 쿠키. 메일 링크 = 웹 `/reset-password?token=` |
 | GET | `/auth/dev-users` | 시연용 로그인 사용자 목록. 백엔드 `DEV_LOGIN=true`일 때만 (아니면 404 → 프론트는 목록을 숨김) |
 | POST | `/auth/dev-login` | body: `user_id`. 시연용 로그인 → 세션 쿠키. `DEV_LOGIN=true`일 때만 |
 | POST | `/auth/logout` | 세션 삭제 |
-| GET | `/api/me` | `Me` (`User` + `email, role, department_id, job_title, avatar_url, has_password, signed_up, journal_count`) |
+| GET | `/api/me` | `Me` (`User` + `company{id,name}, email, role, department_id, job_title, avatar_url, has_password, signed_up, journal_count`) |
+| PUT | `/api/me/password` | `Me` | body: `new_password`(8자 이상), `current_password`(이미 있을 때). 이메일 로그인 비밀번호 정하기·바꾸기. 다른 기기 세션은 끊고 지금 기기에는 새 쿠키 |
 | PUT | `/api/me/signup` | `Me` | body: `department_id`(필수), `job_title`(선택), `consent`(true여야 함) |
 | PUT | `/api/me/profile` | `Me` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
-| GET | `/departments` | `Department[]` 가입 화면의 부서 목록 |
+| GET | `/departments` | `Department[]` 가입 화면의 부서 목록 (내 회사 부서만) |
 | POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. admin만 (아니면 403) |
 
 - 오류 본문은 `{detail, code}`. `detail`은 그대로 보여 줘도 되는 문장입니다 (`ApiError.message`, `ApiError.code`)

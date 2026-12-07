@@ -66,3 +66,5 @@ __all__ = [
     "UserRole",
     "check_goal_kpis",
 ]
+
+from .guestbook import GuestbookEntry  # noqa: F401

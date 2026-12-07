@@ -1,0 +1,38 @@
+# ruff: noqa: F811
+# Imported pytest fixtures are injected by parameter name.
+from app.models import Company
+from tests.test_mvp_api import client, fixed_today, h, world  # noqa: F401
+
+
+def test_visit_only_shared_exteriors(client, world):
+    na, ye, other = [world["users"][n] for n in ["이나영", "이예린", "박서연"]]
+    data = client.get(f"/api/visits/{na.id}", headers=h(ye)).json()
+    assert [g["id"] for g in data["village"]["goals"]] == [world["payment"].id]
+    assert data["village"]["flowers"] == []
+    assert data["village"]["mailbox_count"] == 0
+    assert data["village"]["rings"] == []
+    goal = data["village"]["goals"][0]
+    assert goal["done_criteria"] == "" and goal["members"] == []
+    assert "my_links" not in goal
+    data = client.get(f"/api/visits/{na.id}", headers=h(other)).json()
+    assert data["village"]["goals"] == []
+
+
+def test_guestbook_persistence_validation_and_scope(client, world, session):
+    na, ye = [world["users"][n] for n in ["이나영", "이예린"]]
+    url = f"/api/visits/{na.id}/guestbook"
+    assert client.post(url, headers=h(ye), json={"text": " 반가워요 "}).status_code == 204
+    entries = client.get(url, headers=h(na)).json()
+    assert entries[0]["text"] == "반가워요"
+    assert entries[0]["author_name"] == ye.name
+    assert client.post(url, headers=h(ye), json={"text": "  "}).status_code == 422
+    assert client.post(url, headers=h(ye), json={"text": "a" * 501}).status_code == 422
+    assert client.get(url).status_code == 401
+    company = Company(name="다른 회사")
+    session.add(company)
+    session.flush()
+    ye.company_id = company.id
+    session.commit()
+    assert client.get(url, headers=h(ye)).status_code == 404
+    assert client.post(url, headers=h(ye), json={"text": "hello"}).status_code == 404
+    assert client.get(f"/api/visits/{na.id}", headers=h(ye)).status_code == 404

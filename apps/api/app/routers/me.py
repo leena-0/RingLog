@@ -1,6 +1,6 @@
 """내 정보와 시연용 로그인. API_CONTRACT의 '로그인' 부분.
 
-Slack·이메일 로그인은 app/routers/auth.py에 있다. DEV_LOGIN=true일 때만 시연용 로그인으로
+Slack 로그인은 app/routers/auth.py에 있다. DEV_LOGIN=true일 때만 시연용 로그인으로
 사용자를 골라 들어올 수 있다. 모두 같은 세션 쿠키를 쓴다 (app/core/auth.py).
 
 로그인한 뒤 화면 순서: signed_up이 false면 가입 정보(PUT /api/me/signup),
@@ -19,11 +19,9 @@ from app.core import auth
 from app.core.auth import CurrentAccount, CurrentUser
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.passwords import MAX_LENGTH, MIN_LENGTH
 from app.models import Company, Department, Journal, User, UserRole
 from app.reports.periods import local_now
 from app.services.accounts import AccountError, sign_in
-from app.services.accounts import set_password as set_user_password
 from app.services.linker import run_user_backlog
 
 router = APIRouter(tags=["me"])
@@ -86,7 +84,6 @@ class MeOut(UserOut):
     department_id: int | None
     job_title: str | None
     avatar_url: str | None
-    has_password: bool  # 이메일 로그인을 쓸 수 있는지
     signed_up: bool  # false면 가입 정보(부서·동의) 입력부터
     journal_count: int  # 이 계정에 이어진 업무일지 수 (가입 화면의 "지난 일지 N건")
 
@@ -102,7 +99,6 @@ class MeOut(UserOut):
             department_id=u.department_id,
             job_title=u.job_title,
             avatar_url=u.avatar_url,
-            has_password=u.password_hash is not None,
             signed_up=u.signed_up_at is not None,
             journal_count=count,
         )
@@ -113,11 +109,6 @@ class SignupDetailsIn(BaseModel):
     job_title: str | None = Field(default=None, max_length=100)
     name: str | None = Field(default=None, max_length=50)
     consent: bool  # 업무일지 AI 분석 동의. true여야 한다
-
-
-class PasswordIn(BaseModel):
-    current_password: str | None = Field(default=None, max_length=MAX_LENGTH)  # 바꿀 때만
-    new_password: str = Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)
 
 
 class DevLoginIn(BaseModel):
@@ -197,21 +188,6 @@ def save_signup(
     if first_consent:
         # 동의 전에 저장만 해 둔 일지를 이제 분석한다. (LLM이 오래 걸려 응답 뒤에 돌린다)
         background.add_task(backlog, me.id)
-    return MeOut.of(db, me)
-
-
-@router.put("/api/me/password", response_model=MeOut)
-def set_password(body: PasswordIn, db: DB, me: CurrentUser, response: Response) -> MeOut:
-    """이메일 로그인용 비밀번호를 정하거나 바꾼다. 이메일은 Slack 계정 이메일이다.
-
-    바꾸면 다른 기기의 세션은 끊기고, 지금 기기에는 새 세션 쿠키를 준다.
-    """
-    try:
-        set_user_password(db, me, body.current_password, body.new_password)
-        sign_in(db, response, me)
-    except AccountError as e:
-        db.rollback()
-        raise HTTPException(status_code=e.status, detail=e.message) from e
     return MeOut.of(db, me)
 
 

@@ -32,15 +32,13 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
     avatar_url: Mapped[str | None] = mapped_column(String(500))  # Slack 프로필 사진
 
-    # 이메일 로그인. 비밀번호가 없으면 Slack으로만 로그인한다.
-    password_hash: Mapped[str | None] = mapped_column(String(255))
-    email_verified_at: Mapped[datetime | None]
+    email_verified_at: Mapped[datetime | None]  # Slack이 인증한 이메일이면 로그인 때 채운다
 
     # 가입 정보(부서·동의)를 입력한 시각. 비어 있으면 로그인 후 가입 화면부터, API도 403.
     signed_up_at: Mapped[datetime | None]
     consented_at: Mapped[datetime | None]  # 업무일지 AI 분석 동의
     last_login_at: Mapped[datetime | None]
-    # 세션 쿠키에 들어가는 버전. 비밀번호를 바꾸면 올려서 그 전 세션을 모두 끊는다.
+    # 세션 쿠키에 들어가는 버전. 올리면 그 전 세션이 모두 끊긴다.
     session_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
     # 내 캐릭터와 나이테 땅 (프론트 lib/customize.ts의 id). 비어 있으면 온보딩부터.

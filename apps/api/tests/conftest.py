@@ -10,8 +10,6 @@ os.environ["SLACK_CLIENT_ID"] = ""
 os.environ["SLACK_CLIENT_SECRET"] = ""
 os.environ["SLACK_TEAM_ID"] = ""
 os.environ["SLACK_JOURNAL_CHANNEL_ID"] = ""
-os.environ["SMTP_HOST"] = ""
-os.environ["SMTP_PASSWORD"] = ""
 os.environ["ADMIN_EMAILS"] = ""
 os.environ["SESSION_SECRET"] = "test-session-secret"
 # API 테스트는 세션 쿠키 대신 X-User-Id 헤더로 로그인한 사용자를 정한다.
@@ -35,16 +33,6 @@ def alembic_config(url: str) -> Config:
     cfg = Config(str(API_DIR / "alembic.ini"))
     cfg.attributes["database_url"] = url
     return cfg
-
-
-@pytest.fixture(autouse=True)
-def _clear_throttles() -> Iterator[None]:
-    """로그인·메일 시도 제한은 프로세스 메모리에 있어서 테스트끼리 섞이지 않게 비운다."""
-    from app.core import throttle
-
-    for t in (throttle.login_by_email, throttle.login_by_ip, throttle.mail_by_email):
-        t.clear()
-    yield
 
 
 @pytest.fixture

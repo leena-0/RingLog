@@ -1,8 +1,7 @@
 """회원가입·로그인 규칙. 라우터(app/routers/auth.py, me.py)는 이 함수들만 부른다.
 
 가입은 Slack으로만 한다. 업무일지가 Slack 채널에서 들어오고, 회사도 Slack 워크스페이스로
-정해지기 때문이다. 이메일·비밀번호는 Slack으로 가입한 뒤 추가하는 두 번째 로그인 방법이다.
-(Slack 계정의 인증된 이메일 + 직접 정한 비밀번호)
+정해지기 때문이다. 로그인도 Slack으로만 한다.
 
 기존 업무일지 작성자와 계정을 잇는 규칙
 - Slack 일지 봇은 메시지를 처음 받을 때 users 행을 만든다. 가입은 새 행을 만들지 않고
@@ -16,24 +15,16 @@
 사람이면 admin, 아니면 member로 맞춘다.
 """
 
-import hashlib
-import secrets
-from dataclasses import dataclass
-from datetime import timedelta
-
 from fastapi import Response
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core import auth, throttle
+from app.core import auth
 from app.core.config import settings
-from app.core.passwords import DUMMY_HASH, hash_password, verify_password
-from app.models import AuthToken, AuthTokenKind, Company, User, UserRole
+from app.models import Company, User, UserRole
 from app.reports.periods import local_now
 from app.slack import workspaces
 from app.slack.oidc import SlackIdentity, SlackMember
-
-RESET_TTL = timedelta(hours=1)
 
 
 class AccountError(Exception):
@@ -44,13 +35,6 @@ class AccountError(Exception):
         self.code = code
         self.message = message
         self.status = status
-
-
-@dataclass(frozen=True)
-class Mail:
-    to: str
-    subject: str
-    body: str
 
 
 def normalize_email(email: str) -> str:
@@ -110,7 +94,7 @@ def slack_user(db: Session, identity: SlackIdentity, member: SlackMember | None)
     if user is None and verified_email:
         candidate = find_by_email(db, verified_email)
         if candidate is not None and candidate.slack_user_id is None:
-            user = candidate  # 시드·이메일 가입 계정에 Slack을 잇는다
+            user = candidate  # 시드·미리 등록한 계정에 Slack을 잇는다
     if user is None:
         email = verified_email if verified_email and not _email_taken(db, verified_email) else None
         user = User(name=identity.name[:50], email=email, is_active=True)
@@ -125,143 +109,12 @@ def slack_user(db: Session, identity: SlackIdentity, member: SlackMember | None)
     user.slack_user_id = identity.user_id
     user.name = identity.name[:50] or user.name
     user.avatar_url = identity.picture or user.avatar_url
-    # 이메일은 비어 있을 때만 채운다. 이메일 로그인 아이디가 Slack 쪽 변경으로 바뀌지 않게 한다.
+    # 이메일은 비어 있을 때만 채운다. (다른 계정이 쓰는 이메일이면 비워 둔다)
     if verified_email and not user.email and not _email_taken(db, verified_email, by=user):
         user.email = verified_email
     if verified_email and user.email and user.email.lower() == verified_email:
         user.email_verified_at = user.email_verified_at or local_now()
     if member and member.title and not user.job_title:
         user.job_title = member.title[:100]
-    db.flush()
-    return user
-
-
-# ---------- 일회용 토큰 ----------
-
-
-def _hash_token(raw: str) -> str:
-    return hashlib.sha256(raw.encode()).hexdigest()
-
-
-def _new_token(db: Session, kind: AuthTokenKind, email: str, ttl: timedelta, **fields) -> str:
-    raw = secrets.token_urlsafe(32)
-    db.add(
-        AuthToken(
-            kind=kind,
-            token_hash=_hash_token(raw),
-            email=email,
-            expires_at=local_now() + ttl,
-            **fields,
-        )
-    )
-    db.commit()
-    return raw
-
-
-def _consume(db: Session, raw: str, kind: AuthTokenKind) -> AuthToken:
-    token = db.scalar(select(AuthToken).where(AuthToken.token_hash == _hash_token(raw)))
-    now = local_now()
-    if token is None or token.kind != kind or token.used_at or token.expires_at < now:
-        raise AccountError(
-            "invalid_token", "링크가 만료됐거나 이미 사용됐어요. 다시 요청해 주세요."
-        )
-    token.used_at = now
-    return token
-
-
-def _expire_others(db: Session, kind: AuthTokenKind, email: str) -> None:
-    db.execute(
-        update(AuthToken)
-        .where(AuthToken.kind == kind, AuthToken.email == email, AuthToken.used_at.is_(None))
-        .values(used_at=local_now())
-    )
-
-
-def _link(path: str, raw: str) -> str:
-    return f"{settings.web_base_url}{path}?token={raw}"
-
-
-# ---------- 이메일 로그인 ----------
-
-
-def password_login(db: Session, email: str, password: str, ip: str) -> User:
-    email = normalize_email(email)
-    if throttle.login_by_email.blocked(email) or throttle.login_by_ip.blocked(ip):
-        raise AccountError(
-            "too_many_attempts", "로그인 시도가 너무 많아요. 15분 뒤에 다시 해 주세요.", 429
-        )
-    user = find_by_email(db, email)
-    stored = user.password_hash if user else None
-    ok = verify_password(password, stored or DUMMY_HASH) and stored is not None
-    if user is None or not ok:
-        throttle.login_by_email.hit(email)
-        throttle.login_by_ip.hit(ip)
-        raise AccountError("invalid_credentials", "이메일 또는 비밀번호가 맞지 않아요.", 401)
-    throttle.login_by_email.reset(email)
-    return user
-
-
-# ---------- 비밀번호 추가·변경 ----------
-
-
-def set_password(db: Session, user: User, current: str | None, new: str) -> None:
-    """로그인한 사용자가 이메일 로그인용 비밀번호를 정하거나 바꾼다. (커밋은 sign_in이 한다)
-
-    이메일은 Slack이 인증한 계정 이메일이다. 이미 비밀번호가 있으면 현재 비밀번호를 확인한다.
-    바꾸면 세션 버전이 올라가 다른 기기의 세션이 모두 끊긴다. 지금 기기는 sign_in이 새 쿠키를 준다.
-    """
-    if not user.email or user.email_verified_at is None:
-        raise AccountError(
-            "no_verified_email", "Slack 계정에 인증된 이메일이 없어 이메일 로그인을 쓸 수 없어요."
-        )
-    if user.password_hash:
-        key = normalize_email(user.email)
-        if throttle.login_by_email.blocked(key):
-            raise AccountError(
-                "too_many_attempts", "시도가 너무 많아요. 15분 뒤에 다시 해 주세요.", 429
-            )
-        if not verify_password(current or "", user.password_hash):
-            throttle.login_by_email.hit(key)
-            raise AccountError("wrong_password", "현재 비밀번호가 맞지 않아요.")
-    user.password_hash = hash_password(new)
-    user.session_version = (user.session_version or 0) + 1
-
-
-# ---------- 비밀번호 재설정 ----------
-
-
-def start_reset(db: Session, email: str) -> Mail | None:
-    """비밀번호를 정해 둔 활성 사용자에게만 메일을 보낸다. 응답은 항상 같다."""
-    email = normalize_email(email)
-    if throttle.mail_by_email.blocked(email):
-        return None
-    throttle.mail_by_email.hit(email)
-    user = find_by_email(db, email)
-    if user is None or not user.is_active or not user.password_hash:
-        return None
-    raw = _new_token(db, AuthTokenKind.RESET_PASSWORD, email, RESET_TTL, user_id=user.id)
-    return Mail(
-        email,
-        "[RingLog] 비밀번호 재설정",
-        "아래 링크에서 새 비밀번호를 정해 주세요. (1시간 안에)\n"
-        f"{_link('/reset-password', raw)}\n\n"
-        "직접 요청하지 않았다면 이 메일은 무시해도 돼요. 비밀번호는 바뀌지 않아요.",
-    )
-
-
-def reset_password(db: Session, raw: str, password: str) -> User:
-    token = _consume(db, raw, AuthTokenKind.RESET_PASSWORD)
-    user = db.get(User, token.user_id) if token.user_id else None
-    if user is None or not user.email or user.email.lower() != token.email:
-        db.commit()
-        raise AccountError(
-            "invalid_token", "링크가 만료됐거나 이미 사용됐어요. 다시 요청해 주세요."
-        )
-    user.password_hash = hash_password(password)
-    user.email_verified_at = user.email_verified_at or local_now()  # 메일을 열었으니 인증된 것
-    # 이전 비밀번호로 로그인해 둔 세션(탈취됐을 수도 있는)을 모두 끊는다. 새 쿠키는 sign_in이 준다.
-    user.session_version = (user.session_version or 0) + 1
-    _expire_others(db, AuthTokenKind.RESET_PASSWORD, token.email)
-    throttle.login_by_email.reset(token.email)
     db.flush()
     return user

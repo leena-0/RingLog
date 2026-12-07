@@ -85,7 +85,6 @@ function toMe(store: MockStore, user: User): Me {
     departmentId: user.id === 3 ? 2 : 3,
     jobTitle: null,
     avatarUrl: null,
-    hasPassword: false,
     signedUp: true,
     journalCount: new Set(store.links.filter((l) => l.userId === user.id).map((l) => l.journalId)).size,
   };
@@ -193,18 +192,6 @@ export const mockApi: RingLogApi = {
     user.profile = { ...profile, villageName: profile.villageName.trim() || `${user.name}의 마을` };
     save(store);
     return delay(toMe(store, user));
-  },
-  async emailLogin() {
-    throw new ApiError(400, MOCK_ONLY_DEMO);
-  },
-  async setPassword() {
-    throw new ApiError(400, MOCK_ONLY_DEMO);
-  },
-  async forgotPassword() {
-    throw new ApiError(400, MOCK_ONLY_DEMO);
-  },
-  async resetPassword() {
-    throw new ApiError(400, MOCK_ONLY_DEMO);
   },
   async departments() {
     return delay(MOCK_DEPARTMENTS);

@@ -44,7 +44,7 @@ def is_journal_message(event: dict[str, Any], channel_id: str) -> bool:
 
 
 def _find_unlinked(session: Session, profile: SlackProfile, company_id: int | None) -> User | None:
-    """Slack과 아직 연결되지 않은 기존 사용자(이메일 가입, 시드, 미리 등록한 사원)를 찾는다.
+    """Slack과 아직 연결되지 않은 기존 사용자(시드, 미리 등록한 사원)를 찾는다.
 
     Slack 프로필 이메일과 같은 이메일의 사용자만 잇는다. 이름으로는 잇지 않는다.
     동명이인이면 다른 사람의 일지와 계정이 섞이기 때문이다.
@@ -64,7 +64,6 @@ def _find_unlinked(session: Session, profile: SlackProfile, company_id: int | No
         unlinked.where(
             User.name == profile.name,
             User.email.is_(None),
-            User.password_hash.is_(None),
         )
     ).all()
     return same_name[0] if len(same_name) == 1 else None

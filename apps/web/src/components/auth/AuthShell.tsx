@@ -41,5 +41,3 @@ export function FormError({ message }: { message: string | null }) {
 export function messageOf(e: unknown): string {
   return e instanceof Error && e.message ? e.message : "잠시 후 다시 시도해 주세요";
 }
-
-export const PASSWORD_MIN = 8;

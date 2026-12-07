@@ -47,14 +47,6 @@ class Settings(BaseSettings):
     # 만들기: .env.example의 TOKEN_ENCRYPTION_KEY 설명 참고
     token_encryption_key: SecretStr = SecretStr("")
 
-    # 비밀번호 재설정 메일. SMTP_HOST가 비어 있으면 보내지 않고 로그에 링크를 남긴다.
-    smtp_host: str = ""
-    smtp_port: int = 587
-    smtp_user: str = ""
-    smtp_password: SecretStr = SecretStr("")
-    smtp_from: str = "RingLog <no-reply@ringlog.local>"
-    smtp_starttls: bool = True
-
     # Slack 봇. 이벤트는 HTTP로 받는다: Slack → POST <API_BASE_URL>/slack/events
     slack_bot_token: SecretStr = SecretStr("")  # xoxb-... (기본 워크스페이스, 설치 안 했을 때)
     # 이벤트 요청이 Slack에서 왔는지 확인한다. Slack 앱 설정 > Basic Information > Signing Secret

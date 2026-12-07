@@ -33,10 +33,6 @@ export interface RingLogApi {
   logout(): Promise<void>;
 
   // 이메일 로그인 (가입은 Slack으로만. 가입한 뒤 비밀번호를 정하면 쓸 수 있다)
-  emailLogin(email: string, password: string): Promise<Me>;
-  setPassword(currentPassword: string | null, newPassword: string): Promise<Me>; // 처음이면 current는 null
-  forgotPassword(email: string): Promise<void>; // 재설정 메일 발송
-  resetPassword(token: string, password: string): Promise<Me>; // 새 비밀번호 → 로그인
 
   // 가입 정보·프로필
   departments(): Promise<Department[]>;
@@ -146,14 +142,6 @@ export const liveApi: RingLogApi = {
   slackLoginUrl: (team) => `${BASE}/auth/slack/login${team ? `?team=${encodeURIComponent(team)}` : ""}`,
   slackInstallUrl: () => `${BASE}/slack/install`,
   logout: () => http<void>("/auth/logout", { method: "POST" }),
-
-  emailLogin: (email, password) => http<Me>("/auth/login", { method: "POST", json: { email, password } }),
-  setPassword: (currentPassword, newPassword) =>
-    http<Me>("/api/me/password", { method: "PUT", json: { currentPassword, newPassword } }),
-  forgotPassword: async (email) => {
-    await http<unknown>("/auth/password/forgot", { method: "POST", json: { email } });
-  },
-  resetPassword: (token, password) => http<Me>("/auth/password/reset", { method: "POST", json: { token, password } }),
 
   departments: () => http<Department[]>("/departments"),
   saveSignup: (details) => http<Me>("/api/me/signup", { method: "PUT", json: details }),

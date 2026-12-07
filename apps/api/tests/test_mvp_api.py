@@ -175,7 +175,7 @@ class TestLogin:
             "id": na.id, "name": "이나영", "slack_user_id": None, "profile": None,
             "company": None,
             "email": None, "role": "member", "department_id": None, "job_title": None,
-            "avatar_url": None, "has_password": False, "signed_up": True,
+            "avatar_url": None, "signed_up": True,
             "journal_count": 4 + 1 + 1 + 1,  # world의 이나영 일지(결제 4, 같은 날, 계획, 확인 대기)
         }  # fmt: skip
         assert client.post("/auth/logout").status_code == 204

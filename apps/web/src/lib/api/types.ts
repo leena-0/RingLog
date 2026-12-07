@@ -55,7 +55,6 @@ export interface Me extends User {
   departmentId: number | null;
   jobTitle: string | null;
   avatarUrl: string | null;
-  hasPassword: boolean;
   signedUp: boolean;
   /** 이 계정에 이어진 업무일지 수. 가입 화면에서 "지난 업무일지 N건을 찾았어요" */
   journalCount: number;

@@ -9,7 +9,7 @@
 가입은 Slack으로만 합니다. 회사는 Slack 워크스페이스로 정해지고, 회사 이름도 워크스페이스 이름을 씁니다.
 부서·동료 목록·공동 목표 참여자, 분기·회사 목표·KPI·목표, 동료 해결 경험 검색은 모두 같은 회사 안에서만 보입니다.
 (분기가 회사마다 있고, 회사 목표·KPI·목표는 분기를 따라 회사가 정해집니다. 다른 회사의 id로 부르면 `404`)
-이메일 로그인은 Slack으로 가입한 뒤 비밀번호를 정하면 쓸 수 있습니다.
+로그인도 Slack으로만 합니다. (이메일·비밀번호 로그인은 없습니다)
 
 워크스페이스마다 RingLog 봇을 설치합니다. 봇을 설치한 워크스페이스(또는 `.env`의 `SLACK_TEAM_ID`)의 사람만 가입할 수 있습니다.
 처음 설치한 사람이 그 회사의 `admin`이 되어 업무일지 채널을 정합니다. 봇 하나가 설치된 모든 워크스페이스의 일지를 받고,
@@ -26,14 +26,10 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | GET | `/auth/slack/login?team=T...` | Sign in with Slack 시작 → Slack → `/auth/slack/callback` → 세션 쿠키 발급 후 웹 `/`로 리다이렉트. `team`이 없으면 `SLACK_TEAM_ID` 워크스페이스로 안내. 실패하면 웹 `/login?error=<code>` (`slack_cancelled`, `state_mismatch`, `slack_failed`, `slack_not_configured`, `other_workspace`(봇이 설치되지 않은 워크스페이스), `not_allowed`, `inactive`) |
 | POST | `/slack/events` | Slack 이벤트 수신 (Slack만 부름). `SLACK_SIGNING_SECRET`으로 서명 확인, 틀리면 401, 키가 없으면 503. 먼저 200을 주고 일지 저장·분류는 뒤에서 |
 | GET | `/slack/install` | 워크스페이스에 봇 설치 시작 → Slack → `/slack/oauth/callback` → 웹 `/login?installed=1&team=T...`. 실패하면 웹 `/login?error=<code>` (`install_cancelled`, `state_mismatch`, `install_failed`, `enterprise_install`, `slack_not_configured`) |
-| POST | `/auth/login` | body: `email, password`. `Me` + 세션 쿠키. 틀리면 401, 15분에 5번 넘게 틀리면 429. Slack으로 가입한 뒤 비밀번호를 정한 사람만 |
-| POST | `/auth/password/forgot` | body: `email`. 202. 비밀번호를 정해 둔 계정이면 재설정 메일 발송 (아니어도 같은 응답) |
-| POST | `/auth/password/reset` | body: `token, password`. `Me` + 세션 쿠키. 메일 링크 = 웹 `/reset-password?token=` |
 | GET | `/auth/dev-users` | 시연용 로그인 사용자 목록. 백엔드 `DEV_LOGIN=true`일 때만 (아니면 404 → 프론트는 목록을 숨김) |
 | POST | `/auth/dev-login` | body: `user_id`. 시연용 로그인 → 세션 쿠키. `DEV_LOGIN=true`일 때만 |
 | POST | `/auth/logout` | 세션 삭제 |
-| GET | `/api/me` | `Me` (`User` + `company{id,name}, email, role, department_id, job_title, avatar_url, has_password, signed_up, journal_count`) |
-| PUT | `/api/me/password` | `Me` | body: `new_password`(8자 이상), `current_password`(이미 있을 때). 이메일 로그인 비밀번호 정하기·바꾸기. 다른 기기 세션은 끊고 지금 기기에는 새 쿠키 |
+| GET | `/api/me` | `Me` (`User` + `company{id,name}, email, role, department_id, job_title, avatar_url, signed_up, journal_count`) |
 | PUT | `/api/me/signup` | `Me` | body: `department_id`(필수), `job_title`(선택), `consent`(true여야 함) |
 | PUT | `/api/me/profile` | `Me` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
 | GET | `/departments` | `Department[]` 가입 화면의 부서 목록 (내 회사 부서만) |
@@ -42,8 +38,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | PUT | `/api/admin/company` | body: `journal_channel_id`(C로 시작, 비우면 null). `CompanySettings`. admin만. 봇을 그 채널에 초대해야 일지를 받습니다 |
 
 - 오류 본문은 `{detail, code}`. `detail`은 그대로 보여 줘도 되는 문장입니다 (`ApiError.message`, `ApiError.code`)
-- 세션 쿠키 `ringlog_session` = `user_id.세션버전.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. 모든 로그인 방식이 같은 쿠키를 만듭니다 (`app/core/auth.py`)
-- 비밀번호를 재설정하면 세션 버전이 올라가 그 전에 로그인한 세션이 모두 `401`이 됩니다
+- 세션 쿠키 `ringlog_session` = `user_id.세션버전.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. Slack 로그인과 시연용 로그인이 같은 쿠키를 만듭니다 (`app/core/auth.py`)
 - 테스트·로컬 Swagger에서는 백엔드 `ALLOW_USER_ID_HEADER=true`일 때만 `X-User-Id` 헤더로 로그인한 사용자를 정할 수 있습니다
 - 역할: `.env`의 `ADMIN_EMAILS`에 있는 이메일이거나 그 워크스페이스에 봇을 처음 설치한 사람이 로그인하면 `admin`. admin은 자기 회사 설정만 관리하고, 다른 사람의 일지·우체통·리포트는 볼 수 없습니다
 - 봇 토큰은 DB에 암호화해 둡니다 (`TOKEN_ENCRYPTION_KEY`, 비우면 `SESSION_SECRET`에서 만듦). 키를 바꾸면 봇을 다시 설치해야 합니다

@@ -13,12 +13,6 @@ class UserRole(StrEnum):
     ADMIN = "admin"  # .env ADMIN_EMAILS에 있는 이메일로 로그인하면 정해진다
 
 
-class AuthTokenKind(StrEnum):
-    """메일로 보내는 일회용 링크의 종류. (가입은 Slack으로만 해서 가입 인증 메일은 없다)"""
-
-    RESET_PASSWORD = "reset_password"  # 비밀번호 재설정
-
-
 class GoalStatus(StrEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"

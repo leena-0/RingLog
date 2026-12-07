@@ -179,6 +179,25 @@ class TestDeliver:
         me = mailbox(session)[0]
         assert (me.slack_sent_at, me.slack_attempts, me.slack_error) == (MONDAY_9, 1, None)
 
+    def test_refreshes_home_once_per_user_after_sending(self, session: Session, w: dict) -> None:
+        refreshed: list[str] = []
+        run(session, deliverer=FakeSlack(), refresh_home=refreshed.append)
+        assert refreshed == ["U_ME"]
+        run(session, deliverer=FakeSlack(), refresh_home=refreshed.append)
+        assert refreshed == ["U_ME"]  # 새로 보낸 것이 없으면 갱신하지 않는다
+
+    def test_home_refresh_failure_keeps_delivery(self, session: Session, w: dict) -> None:
+        def broken(slack_user_id: str) -> None:
+            raise RuntimeError("views_publish 실패")
+
+        result = run(session, deliverer=FakeSlack(), refresh_home=broken)
+        assert len(result.sent) == 1 and mailbox(session)[0].slack_sent_at == MONDAY_9
+
+    def test_failed_dm_does_not_refresh_home(self, session: Session, w: dict) -> None:
+        refreshed: list[str] = []
+        run(session, deliverer=FakeSlack(fail=1), refresh_home=refreshed.append)
+        assert refreshed == []
+
     def test_not_sent_twice(self, session: Session, w: dict) -> None:
         slack = FakeSlack()
         run(session, deliverer=slack)

@@ -22,6 +22,7 @@
 import argparse
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -144,11 +145,20 @@ def generate_due(
     return result
 
 
+# DM을 보낸 Slack 사용자의 앱 홈을 다시 그린다. (우체통 숫자 갱신)
+HomeRefresher = Callable[[str], None]
+
+
 def deliver_pending(
-    session: Session, deliverer: Deliverer, now: datetime, result: RunResult | None = None
+    session: Session,
+    deliverer: Deliverer,
+    now: datetime,
+    result: RunResult | None = None,
+    refresh_home: HomeRefresher | None = None,
 ) -> RunResult:
     """아직 DM을 못 보낸 최근 우체통 항목을 보낸다."""
     result = result or RunResult()
+    delivered: list[str] = []
     rows = session.execute(
         select(MailboxItem, User)
         .join(User, User.id == MailboxItem.user_id)
@@ -187,7 +197,14 @@ def deliver_pending(
         item.slack_error = None
         session.commit()
         result.sent.append(item.id)
+        delivered.append(user.slack_user_id)
         logger.info("Slack DM 보냄 mailbox=%s user=%s", item.id, user.id)
+    if refresh_home is not None:
+        for slack_user_id in dict.fromkeys(delivered):  # 한 사람에 한 번
+            try:
+                refresh_home(slack_user_id)
+            except Exception as e:  # 홈 갱신 실패는 전달 결과에 영향을 주지 않는다
+                logger.warning("앱 홈 갱신 실패 user=%s: %s", slack_user_id, _error_text(e))
     return result
 
 
@@ -206,10 +223,11 @@ def run_once(
     deliverer: Deliverer | None,
     slack_base_url: str | None = None,
     render: Renderer = render_pdf,
+    refresh_home: HomeRefresher | None = None,
 ) -> RunResult:
     result = generate_due(session, now, llm=llm, slack_base_url=slack_base_url, render=render)
     if deliverer is not None:
-        deliver_pending(session, deliverer, now, result)
+        deliver_pending(session, deliverer, now, result, refresh_home)
     return result
 
 
@@ -220,6 +238,8 @@ def main() -> None:
     from app.core.tracing import langfuse
     from app.reports.delivery import SlackDeliverer
     from app.reports.narrative import report_llm
+    from app.slack.bot import profile_fetcher
+    from app.slack.home import publish_home
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     parser = argparse.ArgumentParser(description="리포트 정기 생성·전달")
@@ -232,9 +252,14 @@ def main() -> None:
 
     llm = None if args.no_llm else report_llm()
     deliverer, base_url = None, settings.slack_workspace_url or None
+    refresh_home: HomeRefresher | None = None
     if settings.slack_bot_token and not args.no_slack:
         client = WebClient(token=settings.slack_bot_token)
         deliverer = SlackDeliverer(client)
+
+        def refresh_home(slack_user_id: str) -> None:
+            publish_home(slack_user_id, client, profile_fetcher(client))
+
         if base_url is None:
             try:
                 base_url = client.auth_test()["url"]
@@ -248,7 +273,7 @@ def main() -> None:
             with SessionLocal() as session:
                 r = run_once(
                     session, args.now or local_now(), llm=llm, deliverer=deliverer,
-                    slack_base_url=base_url,
+                    slack_base_url=base_url, refresh_home=refresh_home,
                 )  # fmt: skip
             if r.created or r.sent or r.failed or r.send_failed:
                 logger.info(

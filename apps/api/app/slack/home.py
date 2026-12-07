@@ -51,6 +51,11 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
     report_count = session.scalar(
         select(func.count(MailboxItem.id)).where(MailboxItem.user_id == user_id)
     )
+    unread_count = session.scalar(
+        select(func.count(MailboxItem.id)).where(
+            MailboxItem.user_id == user_id, MailboxItem.read_at.is_(None)
+        )
+    )
     pending_links = session.scalar(
         select(func.count(GoalLink.id))
         .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
@@ -84,7 +89,8 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
         {
             "type": "section",
             "text": _text(
-                f"저장된 리포트 {report_count or 0}건 · 확인할 목표 연결 {pending_links or 0}건"
+                f"저장된 리포트 {report_count or 0}건 (안 읽음 {unread_count or 0}건) · "
+                f"확인할 목표 연결 {pending_links or 0}건"
             ),
         },
     ]

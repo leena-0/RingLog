@@ -109,3 +109,9 @@ def test_headers() -> None:
         assert header_of(text) == section, text
     for text in ["면접 파이프라인 분석", "AI 면접 프로젝트", "오늘 한 일을 정리하고 공유함"]:
         assert header_of(text) is None, text
+
+
+def test_empty_numbered_items_are_skipped() -> None:
+    s = parse_structure("- 오늘 한 일\n  1. 관리자 페이지 오류 수정\n  2.\n  3. \n- 잘된 점\n  1.")
+    assert texts(s.loose) == ["관리자 페이지 오류 수정"]
+    assert s.lines(Section.GOOD) == []

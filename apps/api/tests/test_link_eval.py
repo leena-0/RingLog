@@ -14,6 +14,9 @@ def test_cases_match_the_parser(case: dict) -> None:
     """정답의 작업 문장이 파서가 뽑는 작업과 정확히 같아야 점수가 의미 있다."""
     titles = {g["title"] for g in case["goals"]}
     assert all(want is None or want in titles for want in case["expected"].values())
+    if case.get("llm_only"):  # 한 일과 계획이 섞인 문장: 파서로는 못 나누고 LLM만 맞힌다
+        assert all(text in case["journal"] for text in case["expected"])
+        return
     _, rest = pair_drafts(case["journal"])
     s = parse_structure(rest)
     assert s is not None
@@ -45,10 +48,13 @@ def fake_llm(cases: list[dict]) -> ScriptedLLM:
 
 
 # 상위 프로젝트 이름이 목표 이름과 같거나 포함되는 일지. 나머지는 우체통 추천에 달렸다.
-BY_NAME = {"user-example", "slack-bullets", "flat-no-indent", "no-matching-goal"}
+BY_NAME = {
+    "user-example", "slack-bullets", "flat-no-indent", "no-matching-goal",
+    "test1-basic", "test2-general-work", "test4-solved-in-hard", "test5-english-terms",
+}  # fmt: skip
 
 
-@pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
+@pytest.mark.parametrize("case", [c for c in CASES if not c.get("llm_only")], ids=lambda c: c["id"])
 def test_perfect_extraction(case: dict) -> None:
     out = ev.predict(case, fake_llm(CASES), load_prompt("link_goals"))
     s = ev.score(out, case["expected"])

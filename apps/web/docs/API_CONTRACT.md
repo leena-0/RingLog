@@ -1,4 +1,4 @@
-# RingLog API 계약 (프론트 ↔ FastAPI)
+# Ringtopia API 계약 (프론트 ↔ FastAPI)
 
 프론트는 `src/lib/api/client.ts`의 `liveApi`로 아래 주소를 부릅니다.
 응답 필드는 snake_case로 주면 됩니다 (프론트가 camelCase로 변환). 타입 정의는 `src/lib/api/types.ts`.
@@ -11,7 +11,7 @@
 (분기가 회사마다 있고, 회사 목표·KPI·목표는 분기를 따라 회사가 정해집니다. 다른 회사의 id로 부르면 `404`)
 로그인도 Slack으로만 합니다. (이메일·비밀번호 로그인은 없습니다)
 
-워크스페이스마다 RingLog 봇을 설치합니다. 봇을 설치한 워크스페이스(또는 `.env`의 `SLACK_TEAM_ID`)의 사람만 가입할 수 있습니다.
+워크스페이스마다 Ringtopia 봇을 설치합니다. 봇을 설치한 워크스페이스(또는 `.env`의 `SLACK_TEAM_ID`)의 사람만 가입할 수 있습니다.
 처음 설치한 사람이 그 회사의 `admin`이 되어 업무일지 채널을 정합니다. 봇 하나가 설치된 모든 워크스페이스의 일지를 받고,
 리포트 DM도 받는 사람 회사의 봇으로 보냅니다.
 Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Event Subscriptions Request URL). API 서버가 곧 봇이라 따로 띄울 프로세스는 없습니다.

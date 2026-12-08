@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=API_DIR / ".env", extra="ignore")
 
-    app_name: str = "RingLog API"
+    app_name: str = "Ringtopia API"
     environment: str = "local"
     cors_origins: list[str] = ["http://localhost:3000"]
     database_url: str = "sqlite:///./ringlog.db"

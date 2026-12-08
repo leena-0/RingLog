@@ -1,4 +1,4 @@
-"""RingLog Slack 앱 홈에 사용자별 도시와 우체통 요약을 보여준다."""
+"""Ringtopia Slack 앱 홈에 사용자별 도시와 우체통 요약을 보여준다."""
 
 from collections.abc import Callable
 from urllib.parse import urljoin

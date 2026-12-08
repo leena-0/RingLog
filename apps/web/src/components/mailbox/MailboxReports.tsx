@@ -36,7 +36,7 @@ export function MailboxReports() {
             <p className="text-[13px] text-ink-soft">{shortDate(r.periodStart)} ~ {shortDate(r.periodEnd)}</p>
             <PdfButton
               url={api.mailboxReportPdfUrl(r.id)}
-              filename={`ringlog-report-${r.id}.pdf`}
+              filename={`ringtopia-report-${r.id}.pdf`}
               className="candy candy-white w-full mt-2"
               onDone={() => qc.invalidateQueries({ queryKey: keys.mailboxReports })}
             >

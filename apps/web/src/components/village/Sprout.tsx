@@ -1,5 +1,5 @@
 /**
- * RingLog 마스코트 '새싹 인부'. 공사 중인 목표 옆에 참여자 수만큼 선다.
+ * Ringtopia 마스코트 '새싹 인부'. 공사 중인 목표 옆에 참여자 수만큼 선다.
  * active면 통통 뛰고, 크레인이 멈추면 졸린 눈이 된다.
  */
 export function Sprout({ x, y, active, scale = 1 }: { x: number; y: number; active: boolean; scale?: number }) {

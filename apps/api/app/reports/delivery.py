@@ -35,7 +35,7 @@ def dm_text(item: MailboxItem, user_name: str) -> str:
         head = f"{user_name}님, {item.title}가 도착했어요."
     if item.pending_link_count:
         n = item.pending_link_count
-        tail = f"확인할 연결이 {n}건 있어요. RingLog 우체통에서 확인해 주세요."
+        tail = f"확인할 연결이 {n}건 있어요. Ringtopia 우체통에서 확인해 주세요."
     else:
         tail = "확인할 연결은 없어요."
     return f"{head}\n{tail}"

@@ -40,7 +40,7 @@ function SignupDetails({ me }: { me: Me }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (departmentId === null) return setError("소속 부서를 골라 주세요");
-    if (!consent) return setError("업무일지 AI 분석에 동의해야 RingLog를 쓸 수 있어요");
+    if (!consent) return setError("업무일지 AI 분석에 동의해야 Ringtopia를 쓸 수 있어요");
     setBusy(true);
     setError(null);
     try {

@@ -169,7 +169,7 @@ def save_signup(
     """
     if not body.consent:
         raise HTTPException(
-            status_code=400, detail="업무일지 AI 분석에 동의해야 RingLog를 쓸 수 있어요"
+            status_code=400, detail="업무일지 AI 분석에 동의해야 Ringtopia를 쓸 수 있어요"
         )
     if me.company_id is None:
         raise HTTPException(status_code=400, detail="Slack으로 로그인해 회사를 먼저 정해 주세요")

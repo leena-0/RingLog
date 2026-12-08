@@ -86,7 +86,7 @@ export function WeeklyReportCard() {
           분기 말에 목표별로 &lsquo;목표와 내 역할 · 수행한 일 · 결과 · 대표 일지 3건&rsquo;을 정리해 보내드려요. 일지에 없는 성과 수치는 만들지 않고 비워 둬요.
         </p>
         {village.data && (
-          <PdfButton url={api.evidencePdfUrl(village.data.quarter.id)} filename={`ringlog-${village.data.quarter.label}.pdf`}>
+          <PdfButton url={api.evidencePdfUrl(village.data.quarter.id)} filename={`ringtopia-${village.data.quarter.label}.pdf`}>
             {village.data.quarter.label} 근거 PDF 받기
           </PdfButton>
         )}

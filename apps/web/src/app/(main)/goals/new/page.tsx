@@ -117,7 +117,7 @@ export default function NewGoalPage() {
         </fieldset>
 
         <Card className="bg-lemon-soft border-lemon text-[14px]">
-          등록한 다음부터는 Slack 일지 채널에 평소처럼 쓰기만 하면 돼요. RingLog가 &lsquo;오늘 한 일&rsquo;을 이 목표에 연결해요.
+          등록한 다음부터는 Slack 일지 채널에 평소처럼 쓰기만 하면 돼요. Ringtopia가 &lsquo;오늘 한 일&rsquo;을 이 목표에 연결해요.
         </Card>
 
         <button type="submit" className="candy w-full" disabled={!ready || create.isPending}>

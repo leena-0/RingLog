@@ -9,7 +9,7 @@ GOALS = [
     GoalInfo(3, "결제 모듈 안정화"),
     GoalInfo(4, "결제 웹훅 안정화"),
 ]
-PROMPT = load_prompt("link_goals", "v2")
+PROMPT = load_prompt("link_goals")
 
 
 def test_rule_match() -> None:

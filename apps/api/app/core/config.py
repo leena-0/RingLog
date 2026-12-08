@@ -80,9 +80,6 @@ class Settings(BaseSettings):
     # 빠르게 돌릴 수 있다. 어떤 모델이 충분히 정확한지는 app.evals.link_goals로 비교한다.
     # '제공자:모델' 형식도 된다. 예: openrouter:openai/gpt-4o-mini (OPENROUTER_API_KEY 필요)
     link_model: str = ""
-    # 프롬프트 버전: app/prompts/<이름>/<버전>.md
-    link_goals_prompt: str = "v2"  # '오늘 한 일' 묶음·작업 → 목표
-    link_journal_prompt: str = "v1"  # 형식 없는 일지에서 항목 추출
     # 막힌 일 도우미: 동료 해결 경험 검색용 임베딩. `ollama pull bge-m3` 후 사용
     embed_model: str = "bge-m3"
     # 막힌 일과 해결 경험의 유사도(코사인)가 이 값 미만이면 보여 주지 않는다. 실제 일지로 조정한다.

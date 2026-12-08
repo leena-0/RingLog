@@ -115,7 +115,8 @@ def test_seed_journals_match_parser(session: Session) -> None:
             assert (r.problem_item.start_offset, r.shared) == (p.problem.start, p.shared)
 
 
-def test_free_form_journal_hides_pairs_from_llm(session: Session) -> None:
+def test_journal_without_done_section_keeps_pairs(session: Session) -> None:
+    """'오늘 한 일'이 없는 일지는 목표에 연결하지 않지만 [문제]·[해결]은 남긴다."""
     user = member("나")
     session.add(user)
     session.flush()
@@ -126,23 +127,12 @@ def test_free_form_journal_hides_pairs_from_llm(session: Session) -> None:
     journal = Journal(user_id=user.id, raw_text=raw, work_date=date(2026, 12, 4))
     session.add(journal)
     session.commit()
-    llm = ScriptedLLM(
-        lambda *_: {
-            "items": [
-                {"quote": "면접 파이프라인 분석", "type": "done", "goals": []},
-                # LLM이 가려진 구간을 지어내도 원문 위치를 못 찾아 버려진다
-                {
-                    "quote": "면접 영상 업로드가 30초 넘으면 타임아웃",
-                    "type": "blocker",
-                    "goals": [],
-                },
-            ]
-        }
-    )
-    assert process_journal(session, journal, llm)
-    assert "청크" not in llm.calls[0][1]  # LLM 프롬프트에 쌍이 없다
+
+    def no_llm(*_):
+        raise AssertionError("LLM을 부르면 안 됨")
+
+    assert process_journal(session, journal, ScriptedLLM(no_llm))
     assert [(i.item_type, i.text) for i in journal.items] == [
-        (ItemType.DONE, "면접 파이프라인 분석"),
         (ItemType.BLOCKER, "면접 영상 업로드가 30초 넘으면 타임아웃"),
         (ItemType.RESOLUTION, "업로드를 5MB 청크로 나눔"),
     ]

@@ -48,7 +48,7 @@ def answer_from_expected(case: dict):
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
 def test_perfect_answers_score_full(case: dict) -> None:
-    out = ev.predict(case, ScriptedLLM(answer_from_expected(case)), load_prompt("link_goals", "v2"))
+    out = ev.predict(case, ScriptedLLM(answer_from_expected(case)), load_prompt("link_goals"))
     s = ev.score(out, case["expected"])
     assert (s.accuracy, s.exact) == (1.0, True), s.wrong
 
@@ -87,23 +87,23 @@ def test_cli_runs_locally(capsys, monkeypatch, tmp_path) -> None:
 
         return ScriptedLLM(respond)
 
-    args = ["--models", "fake-a", "fake-b", "--prompts", "v1", "v2", "--no-langfuse"]
+    args = ["--models", "fake-a", "fake-b", "--no-langfuse"]
     ev.main(make_llm, [*args, "--reports", str(tmp_path)])
     out = capsys.readouterr().out
-    assert out.count("100%") >= 4
-    assert "fake-a" in out and "link_goals/v1" in out and "link_goals/v2" in out
+    assert out.count("100%") >= 2
+    assert "fake-a" in out and "fake-b" in out and "link_goals@" in out
 
-    # 조합 4개 리포트 + 비교 리포트
+    # 모델별 리포트 2개 + 비교 리포트
     reports = sorted(p.name for p in tmp_path.iterdir())
-    assert len(reports) == 5 and reports[-1].endswith("_비교.md")
-    one = next(p for p in tmp_path.iterdir() if "fake-a_link_goals_v2" in p.name)
+    assert len(reports) == 3 and reports[-1].endswith("_비교.md")
+    one = next(p for p in tmp_path.iterdir() if p.name.endswith("_fake-a.md"))
     text = one.read_text(encoding="utf-8")
     assert "**모델**: fake-a" in text and "## 작업별 연결" in text
     assert (
         "| 면접 파이프라인 분석 | AI 면접 프로젝트 | 1.0 | exact | AI 면접 프로젝트 | ✅ |" in text
     )
     compare = (tmp_path / reports[-1]).read_text(encoding="utf-8")
-    assert compare.count("| fake-") == 4
+    assert compare.count("| fake-") == 2
 
 
 def test_unavailable_model_is_skipped(capsys, monkeypatch, tmp_path) -> None:

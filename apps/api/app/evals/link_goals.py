@@ -1,10 +1,10 @@
-"""일지 → 목표 연결을 모델 × 프롬프트 버전 조합으로 비교한다.
+"""일지 → 목표 연결을 모델별로 비교한다.
 
 정답이 있는 예시 일지(app/evals/data/link_goals.jsonl)를 실제 연결 코드(구조 파서 + 규칙 + LLM)로
 돌려 작업마다 맞는 목표를 골랐는지 센다.
 
-    uv run python -m app.evals.link_goals                                   # .env의 모델·버전
-    uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b --prompts v1 v2
+    uv run python -m app.evals.link_goals                        # .env의 LINK_MODEL
+    uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b
     uv run python -m app.evals.link_goals --models qwen3:4b --no-langfuse   # Langfuse 없이
     uv run python -m app.evals.link_goals --models qwen3:4b openrouter:openai/gpt-4o-mini
 
@@ -18,7 +18,10 @@
 - exact: 일지의 모든 작업을 맞힌 일지 비율
 - latency_ms: 일지 하나를 처리한 시간 (규칙만으로 끝나면 LLM 시간 0)
 
-.env에 Langfuse 키가 있으면 예시 일지를 Langfuse 데이터셋(link-goals)으로 올리고, 조합마다
+프롬프트는 app/prompts/link_goals.md 하나를 쓴다. 파일을 고치면 지문(link_goals@sha)이
+바뀌어 리포트와 Langfuse에서 고치기 전후를 구분할 수 있다.
+
+.env에 Langfuse 키가 있으면 예시 일지를 Langfuse 데이터셋(link-goals)으로 올리고, 모델마다
 데이터셋 실험(run)을 하나씩 만든다. Langfuse > Datasets > link-goals에서 run끼리 점수와 각 일지의
 LLM 입력·출력을 나란히 비교할 수 있다.
 """
@@ -215,7 +218,7 @@ def run_langfuse(
     dataset = langfuse().get_dataset(DATASET)
     result = dataset.run_experiment(
         name="link-goals",
-        run_name=f"{model} · {prompt.label} · {prompt.sha}",
+        run_name=f"{model} · {prompt.label}",
         description=prompt.description,
         task=task,
         evaluators=[evaluator],
@@ -227,14 +230,14 @@ def run_langfuse(
 
 def print_table(runs: list[RunSummary]) -> None:
     head = (
-        f"{'모델':<16}{'프롬프트':<18}{'정확도':>8}{'바로확정':>9}"
+        f"{'모델':<16}{'프롬프트':<22}{'정확도':>8}{'바로확정':>9}"
         f"{'전부맞음':>9}{'평균ms':>9}{'오류':>5}"
     )
     print(head)
     print("-" * len(head))
     for r in sorted(runs, key=lambda r: (-r.accuracy, r.latency_ms)):
         print(
-            f"{r.model:<16}{r.prompt:<18}{r.accuracy:>8.0%}{r.confirmed:>9.0%}{r.exact:>9.0%}"
+            f"{r.model:<16}{r.prompt:<22}{r.accuracy:>8.0%}{r.confirmed:>9.0%}{r.exact:>9.0%}"
             f"{r.latency_ms:>9.0f}{r.errors:>5}"
         )
     for r in runs:
@@ -261,7 +264,7 @@ def run_report(r: RunSummary, when: datetime) -> str:
         "",
         f"**생성 일시**: {when:%Y년 %m월 %d일 %H:%M:%S}  ",
         f"**모델**: {r.model}  ",
-        f"**프롬프트**: {r.prompt} ({r.sha})  ",
+        f"**프롬프트**: app/prompts/link_goals.md ({r.prompt})  ",
         f"**정확도**: {r.accuracy:.0%} · **바로 확정**: {r.confirmed:.0%} · "
         f"**전부 맞은 일지**: {r.exact:.0%} · **평균**: {r.latency_ms:,.0f}ms · "
         f"**오류**: {r.errors}",
@@ -320,7 +323,7 @@ def comparison_report(runs: list[RunSummary], when: datetime) -> str:
     ]
     for r in sorted(runs, key=lambda r: (-r.accuracy, r.latency_ms)):
         lines.append(
-            f"| {r.model} | {r.prompt} ({r.sha}) | {r.accuracy:.0%} | {r.confirmed:.0%} "
+            f"| {r.model} | {r.prompt} | {r.accuracy:.0%} | {r.confirmed:.0%} "
             f"| {r.exact:.0%} | {r.latency_ms:,.0f} | {r.errors} |"
         )
     lines += [
@@ -341,7 +344,7 @@ def write_reports(
     stamp = f"{when:%Y%m%d_%H%M%S}"
     paths = []
     for r in runs:
-        path = out_dir / f"{stamp}_{_safe(r.model)}_{_safe(r.prompt)}.md"
+        path = out_dir / f"{stamp}_{_safe(r.model)}.md"
         path.write_text(run_report(r, when), encoding="utf-8")
         paths.append(path)
     if len(runs) > 1:
@@ -352,9 +355,8 @@ def write_reports(
 
 
 def main(make_llm_for: Callable[[str], LLM] | None = None, argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="일지 → 목표 연결 모델·프롬프트 비교")
+    parser = argparse.ArgumentParser(description="일지 → 목표 연결 모델 비교")
     parser.add_argument("--models", nargs="+", default=[settings.link_model or settings.llm_model])
-    parser.add_argument("--prompts", nargs="+", default=[settings.link_goals_prompt])
     parser.add_argument("--cases", type=Path, default=DATA, help="정답 예시 jsonl")
     parser.add_argument("--no-langfuse", action="store_true", help="Langfuse에 올리지 않는다")
     parser.add_argument("--reports", type=Path, default=REPORTS, help="리포트 저장 폴더")
@@ -368,6 +370,7 @@ def main(make_llm_for: Callable[[str], LLM] | None = None, argv: list[str] | Non
     )
     if use_langfuse:
         sync_dataset(cases)
+    prompt = load_prompt("link_goals")
     runs: list[RunSummary] = []
     for model in args.models:
         try:
@@ -375,17 +378,15 @@ def main(make_llm_for: Callable[[str], LLM] | None = None, argv: list[str] | Non
         except LLMError as e:
             print(f"건너뜀: {model} ({e})")
             continue
-        for version in args.prompts:
-            prompt = load_prompt("link_goals", version)
-            print(f"실행: {model} · {prompt.label} ({len(cases)}개 일지)", flush=True)
-            url = None
-            if use_langfuse:
-                rows, url = run_langfuse(cases, llm, model, prompt)
-            else:
-                rows = run_local(cases, llm, prompt)
-            summary = summarize(model, prompt, rows)
-            summary.url = url
-            runs.append(summary)
+        print(f"실행: {model} · {prompt.label} ({len(cases)}개 일지)", flush=True)
+        url = None
+        if use_langfuse:
+            rows, url = run_langfuse(cases, llm, model, prompt)
+        else:
+            rows = run_local(cases, llm, prompt)
+        summary = summarize(model, prompt, rows)
+        summary.url = url
+        runs.append(summary)
     if use_langfuse:
         langfuse().flush()
     print()

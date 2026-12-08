@@ -4,17 +4,16 @@
 
 0. '어려웠던 점 · 해결'의 [문제]·[해결] 쌍은 규칙으로 먼저 읽어 어려움·해결 항목과
    해결 경험(Resolution)으로 남긴다. (app/services/resolutions.py) 이후 단계에서는 그 구간을 가린다.
-1. 정해진 형식(app/services/journal_structure.py): '오늘 한 일' 섹션이 있으면 규칙으로 읽는다.
-   번호 붙은 묶음 제목(1., 2.)이 목표 이름이고 그 아래 줄이 작업이다. 묶음 제목이 목표 이름과
-   같으면 LLM 없이 연결하고, 못 정한 묶음과 묶음 없는 작업만 LLM에 한 번 묻는다.
-   (app/services/goal_mapping.py, 프롬프트 app/prompts/link_goals/<버전>.md)
-2. 형식 없는 일지: LLM이 원문을 인용해 항목·유형·목표를 함께 뽑는다.
-   (프롬프트 app/prompts/link_journal/<버전>.md) 서버가 인용문이 원문에 있는지 검증한다.
+1. 일지 형식(app/services/journal_structure.py)을 규칙으로 읽는다. '오늘 한 일'의 번호 붙은
+   묶음 제목(1., 2.)이 목표 이름이고 그 아래 줄이 작업이다.
+2. 묶음 제목이 목표 이름과 같으면 LLM 없이 연결하고, 못 정한 묶음과 묶음 없는 작업만 LLM에
+   한 번 묻는다. (app/services/goal_mapping.py, 프롬프트 app/prompts/link_goals.md)
 3. 후보 목표(존재 + 사용자가 참여자 + 그날 진행 중)만 받고, 확신도로 확정 / 우체통(PENDING) /
    버림을 정한다.
 
-LLM 호출과 일지마다의 결과는 Langfuse에 모델·프롬프트 버전 태그와 함께 남는다.
-모델·프롬프트 비교: uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b --prompts v1 v2
+'오늘 한 일' 섹션이 없는 일지는 목표에 연결하지 않는다. ([문제]·[해결] 쌍만 저장)
+LLM 호출과 일지마다의 결과는 Langfuse에 모델·프롬프트 지문 태그와 함께 남는다.
+모델 비교: uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b
 
     uv run python -m app.services.linker          # 처리 안 된 일지를 모두 처리
     uv run python -m app.services.linker --all    # 모든 일지를 다시 처리
@@ -22,7 +21,6 @@ LLM 호출과 일지마다의 결과는 Langfuse에 모델·프롬프트 버전 
 
 import argparse
 import logging
-import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -48,7 +46,7 @@ from app.models import (
     Resolution,
     User,
 )
-from app.services.goal_mapping import GoalInfo, Mapping, goals_block, map_goals
+from app.services.goal_mapping import GoalInfo, Mapping, map_goals
 from app.services.journal_structure import Section, Structure, parse_structure
 from app.services.llm import LLM, LLMError, make_llm
 from app.services.prompts import Prompt, load_prompt
@@ -87,14 +85,9 @@ def candidate_goals(session: Session, journal: Journal) -> list[Candidate]:
 # ---------- 프롬프트 ----------
 
 
-def journal_prompt() -> Prompt:
-    """형식 없는 일지용 프롬프트. 버전은 LINK_JOURNAL_PROMPT."""
-    return load_prompt("link_journal", settings.link_journal_prompt)
-
-
 def goals_prompt() -> Prompt:
-    """'오늘 한 일' 묶음·작업 → 목표 프롬프트. 버전은 LINK_GOALS_PROMPT."""
-    return load_prompt("link_goals", settings.link_goals_prompt)
+    """'오늘 한 일' 묶음·작업 → 목표 프롬프트 (app/prompts/link_goals.md)."""
+    return load_prompt("link_goals")
 
 
 def link_llm() -> LLM:
@@ -102,47 +95,11 @@ def link_llm() -> LLM:
     return make_llm(settings.link_model or settings.llm_model)
 
 
-_GOALS_SCHEMA = {
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {
-            "goal_id": {"type": "integer"},
-            "confidence": {"type": "number"},
-        },
-        "required": ["goal_id", "confidence"],
-    },
-}
-SCHEMA = {
-    "type": "object",
-    "properties": {
-        "items": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "quote": {"type": "string"},
-                    "type": {"type": "string", "enum": [t.value for t in ItemType]},
-                    "goals": _GOALS_SCHEMA,
-                },
-                "required": ["quote", "type", "goals"],
-            },
-        }
-    },
-    "required": ["items"],
-}
-
-
 def goal_infos(candidates: list[Candidate]) -> list[GoalInfo]:
     return [
         GoalInfo(c.goal.id, c.goal.title, c.goal.is_shared, c.goal.done_criteria, c.company_title)
         for c in candidates
     ]
-
-
-def build_prompt(raw: str, candidates: list[Candidate], prompt: Prompt | None = None) -> str:
-    prompt = prompt or journal_prompt()
-    return prompt.render(goals=goals_block(goal_infos(candidates)), journal=raw)
 
 
 # ---------- 서버 검증 ----------
@@ -163,67 +120,6 @@ class Draft:
 
 # 서버 검증에서 버린 것. Langfuse trace에 남겨 LLM이 무엇을 틀렸는지 본다.
 Rejected = list[dict[str, Any]]
-
-
-def _valid_goals(
-    raw_goals: Any, allowed: set[int], quote: str, rejected: Rejected
-) -> dict[int, float]:
-    """후보에 없는 목표(존재하지 않거나 권한 없음)와 잘못된 확신도는 버린다."""
-    goals: dict[int, float] = {}
-    for g in raw_goals if isinstance(raw_goals, list) else []:
-        if not isinstance(g, dict):
-            continue
-        gid, conf = g.get("goal_id"), g.get("confidence")
-        if not isinstance(gid, int) or isinstance(gid, bool) or gid not in allowed:
-            rejected.append({"quote": quote, "goal_id": gid, "reason": "후보가 아닌 목표"})
-            continue
-        if not isinstance(conf, int | float) or isinstance(conf, bool):
-            rejected.append({"quote": quote, "goal_id": gid, "reason": f"잘못된 확신도 {conf!r}"})
-            continue
-        goals[gid] = max(goals.get(gid, 0.0), min(max(float(conf), 0.0), 1.0))
-    return goals
-
-
-_TRIM = " \t\r\n.,;·"
-_LIST_MARKER = re.compile(r"^(?:[-*•◦▪]|\d+[.)])\s+")
-
-
-def locate(raw: str, quote: str, taken: list[tuple[int, int]]) -> tuple[int, int] | None:
-    """인용문이 원문 어디에 있는지 찾는다. 없거나 이미 쓴 자리와 겹치면 None."""
-    q = _LIST_MARKER.sub("", quote.strip(_TRIM)).strip(_TRIM)
-    if not q:
-        return None
-    start = raw.find(q)
-    while start >= 0:
-        end = start + len(q)
-        if all(end <= s or start >= e for s, e in taken):
-            return start, end
-        start = raw.find(q, start + 1)
-    return None
-
-
-def validate(
-    raw: str, out: dict[str, Any], candidates: list[Candidate], rejected: Rejected | None = None
-) -> list[Draft]:
-    rejected = [] if rejected is None else rejected
-    allowed = {c.goal.id for c in candidates}
-    drafts: list[Draft] = []
-    taken: list[tuple[int, int]] = []
-    for row in out.get("items") or []:
-        if not isinstance(row, dict) or not isinstance(row.get("quote"), str):
-            continue
-        span = locate(raw, row["quote"], taken)
-        if span is None:
-            rejected.append({"quote": row["quote"], "reason": "원문에 없거나 중복된 인용문"})
-            continue
-        try:
-            item_type = ItemType(row.get("type"))
-        except ValueError:
-            item_type = ItemType.OTHER
-        taken.append(span)
-        goals = _valid_goals(row.get("goals"), allowed, row["quote"], rejected)
-        drafts.append(Draft(raw[span[0] : span[1]], *span, item_type, goals))
-    return sorted(drafts, key=lambda d: d.start)
 
 
 def link_status(confidence: float) -> LinkStatus | None:
@@ -265,8 +161,8 @@ _SECTION_TYPE = {
 class Outcome:
     """Langfuse에 남길 처리 방식과 묶음별 매핑 결과."""
 
-    mode: str = "empty"  # structured(정해진 형식) / free(형식 없음, LLM 추출) / empty
-    prompt: str | None = None  # LLM을 불렀으면 쓴 프롬프트 (예: link_goals/v2)
+    mode: str = "empty"  # structured / no-done-section(오늘 한 일 섹션 없음)
+    prompt: str | None = None  # LLM을 불렀으면 쓴 프롬프트 (예: link_goals@1a2b3c4d)
     mapping: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -324,11 +220,8 @@ def classify(
         drafts = structured_drafts(structure, mapping)
         outcome.mode, outcome.mapping = "structured", _mapping_note(structure, mapping, goals)
         outcome.prompt = prompt.label if mapping.asked else None
-    elif any(ch.isalnum() for ch in rest):  # 쌍 말고도 쓴 내용이 있으면
-        prompt = journal_prompt()
-        out = llm.complete_json(prompt.system, build_prompt(rest, candidates, prompt), SCHEMA)
-        drafts = validate(rest, out, candidates, rejected)
-        outcome.mode, outcome.prompt = "free", prompt.label
+    else:
+        outcome.mode = "no-done-section"  # '오늘 한 일'이 없으면 목표에 연결하지 않는다
     return sorted(drafts + pairs, key=lambda d: d.start)
 
 
@@ -389,14 +282,10 @@ def process_journal(session: Session, journal: Journal, llm: LLM, *, force: bool
     if not consented(session, journal.user_id):
         return False
     # 일지 하나 = Langfuse trace 하나. 아래에 LLM 호출(generation)이 붙는다.
-    # 모델·프롬프트 버전을 태그로 달아 Langfuse에서 버전별로 걸러 비교할 수 있게 한다.
+    # 모델·프롬프트 지문을 태그로 달아 Langfuse에서 걸러 비교할 수 있게 한다.
+    # (프롬프트 파일을 고치면 지문이 바뀐다)
     model = getattr(llm, "model", type(llm).__name__)
-    tags = [
-        "linker",
-        f"model:{model}",
-        f"link_goals:{settings.link_goals_prompt}",
-        f"link_journal:{settings.link_journal_prompt}",
-    ]
+    tags = ["linker", f"model:{model}", f"prompt:{goals_prompt().label}"]
     started = time.perf_counter()
     with (
         langfuse().start_as_current_observation(

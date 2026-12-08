@@ -19,7 +19,9 @@ export type BuildingStage = "lot" | "frame" | "building" | "completed";
 
 /** 내 캐릭터와 나이테 땅. 처음 로그인하면 null → 온보딩으로 고른다 */
 export interface Profile {
-  characterId: string; // lib/customize.ts CHARACTERS
+  /** 사람(얼굴·머리). lib/customize.ts PEOPLE. 예전 계정은 백엔드가 girl1로 채운다 */
+  personId: string;
+  characterId: string; // lib/customize.ts CHARACTERS (모자)
   outfitId: string; // OUTFITS
   landId: string; // LANDS
   villageName: string;
@@ -122,6 +124,7 @@ export interface GoalMember {
   userId: number;
   name: string;
   /** 인부로 서는 캐릭터 (프로필이 없으면 null → 기본 새싹) */
+  personId?: string | null;
   characterId: string | null;
   outfitId: string | null;
   /** 이 사람의 작업일 (공동 목표 층수 = 참여자 작업일 합) */
@@ -331,6 +334,24 @@ export interface CompanyGoalSummary {
   goalCount: number;
   completedCount: number;
   workDaysTotal: number;
+}
+
+/** 전체 목표 목록의 공개 범위. 상세 일지와 완료 기준은 포함하지 않는다. */
+export interface CompanyGoalItem {
+  id: number;
+  companyGoalId: number | null;
+  title: string;
+  ownerNames: string[];
+  /** ownerNames와 같은 순서. 캐릭터 옷 색으로 담당자 아바타를 칠한다 */
+  ownerOutfitIds: (string | null)[];
+  ownerPersonIds: (string | null)[];
+  ownerCharacterIds: (string | null)[];
+  departmentIds: number[];
+  departmentNames: string[];
+  workDays: number;
+  floors: number;
+  stage: BuildingStage;
+  isMine: boolean;
 }
 
 export interface Album {

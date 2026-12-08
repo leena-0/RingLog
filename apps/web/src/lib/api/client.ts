@@ -4,6 +4,7 @@ import type {
   CompanyGoal,
   CompanySettings,
   CompanyGoalSummary,
+  CompanyGoalItem,
   CompanyGoalInput,
   CreateGoalInput,
   Department,
@@ -89,6 +90,7 @@ export interface RingtopiaApi {
 
   // 회사 목표 현황
   companySummary(): Promise<CompanyGoalSummary[]>;
+  companyGoalItems(): Promise<CompanyGoalItem[]>;
 
   // 시연 도구 (mock 전용)
   postDemoJournal(scenarioId: string): Promise<JournalResult>;
@@ -228,6 +230,7 @@ export const liveApi: RingtopiaApi = {
   mailboxReportPdfUrl: (id) => `${BASE}/api/mailbox/reports/${id}/pdf`,
 
   companySummary: () => http<CompanyGoalSummary[]>("/api/company-goals/summary?quarter=current"),
+  companyGoalItems: () => http<CompanyGoalItem[]>("/api/company-goals/items?quarter=current"),
 
   postDemoJournal: async () => {
     throw new ApiError(400, "live 모드에서는 Slack 채널에 직접 일지를 올려요");

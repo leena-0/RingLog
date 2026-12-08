@@ -85,6 +85,8 @@ export interface MockStore {
   postedScenarios: Record<string, number>; // scenarioId → journalId
   journals: import("../api/types").JournalResult[];
   nextId: number;
+  /** 내 계정에서 고친 부서·직무. 없으면 기본값 */
+  accounts?: Record<number, { departmentId: number; jobTitle: string | null }>;
 }
 
 /** 해결 경험. 백엔드 시드(app/seed.py SOLVED)와 같은 문장 (+ mock 전용 디자인 토큰 1개) */
@@ -103,8 +105,8 @@ export const RESOLUTIONS: MockResolution[] = [
 // 이나영은 프로필이 없어 처음 로그인하면 온보딩(캐릭터·땅 고르기)부터 시작한다
 export const USERS: User[] = [
   { id: 1, name: "이나영", slackUserId: "U_NAYOUNG", color: "#FFB5CB", profile: null },
-  { id: 2, name: "이예린", slackUserId: null, color: "#B9E6D3", profile: { characterId: "mushroom", outfitId: "sky", landId: "blossom", villageName: "예린의 마을" } },
-  { id: 3, name: "박서연", slackUserId: null, color: "#CDBFFF", profile: { characterId: "blossom", outfitId: "lavender", landId: "blossom", villageName: "서연의 꽃언덕" } },
+  { id: 2, name: "이예린", slackUserId: null, color: "#B9E6D3", profile: { personId: "girl1", characterId: "mushroom", outfitId: "sky", landId: "blossom", villageName: "예린의 마을" } },
+  { id: 3, name: "박서연", slackUserId: null, color: "#CDBFFF", profile: { personId: "girl1", characterId: "blossom", outfitId: "lavender", landId: "blossom", villageName: "서연의 꽃언덕" } },
 ];
 
 const QUARTERS: Quarter[] = [

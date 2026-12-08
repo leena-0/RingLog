@@ -132,7 +132,12 @@ def users(session: Session) -> list[User]:
 
 
 def journal(session: Session, user: User) -> None:
-    session.add(Journal(user_id=user.id, raw_text="오늘 한 일", work_date=date(2026, 12, 1)))
+    # 형식 없는 일지라 동의했으면 LLM이 항목을 뽑는다.
+    session.add(
+        Journal(
+            user_id=user.id, raw_text="오늘은 가이드 수정 했습니다.", work_date=date(2026, 12, 1)
+        )
+    )
     session.commit()
 
 

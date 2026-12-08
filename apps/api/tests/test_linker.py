@@ -8,6 +8,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import settings
 from app.models import (
     Goal,
     GoalLink,
@@ -17,8 +18,10 @@ from app.models import (
     Journal,
     LinkStatus,
     Quarter,
+    Resolution,
     User,
 )
+from app.services import goal_mapping
 from app.services.linker import (
     SCHEMA,
     candidate_goals,
@@ -27,6 +30,7 @@ from app.services.linker import (
     process_pending,
 )
 from app.services.llm import LLMError
+from app.services.prompts import load_prompt
 from app.services.workdays import work_days_query
 from app.slack.bot import handle_event, make_linker
 from tests.factories import kpi_links, member
@@ -44,6 +48,17 @@ class FakeLLM:
         if isinstance(self.response, Exception):
             raise self.response
         return self.response
+
+
+class ScriptedLLMFromSystem:
+    """시스템 프롬프트를 기록하고 아무 목표도 고르지 않는다."""
+
+    def __init__(self) -> None:
+        self.systems: list[str] = []
+
+    def complete_json(self, system: str, user: str, schema: dict) -> dict:
+        self.systems.append(system)
+        return {"matches": []}
 
 
 @pytest.fixture
@@ -97,15 +112,33 @@ def links(j: Journal) -> list[tuple[str, int, LinkStatus]]:
     return [(i.text, link.goal_id, link.status) for i in j.items for link in i.links]
 
 
+# 섹션 제목이 없는 일지 → LLM이 항목을 뽑는다.
+FREE = (
+    "오늘은 결제 오류 고객 안내 문구를 가이드에 추가, 팀 주간 회의 참석, "
+    "결제 화면 사용법 문서화 했습니다. 리뷰가 빨리 와서 바로 반영함. "
+    "내일은 재시도 로직 스테이징 배포 할 예정."
+)
+
+# 정해진 형식 → 규칙으로 읽고, 묶음 제목이 목표 이름이 아닌 것만 LLM에 묻는다.
 RAW = """\
 - 오늘 한 일
-  1. 결제 오류 고객 안내 문구를 가이드에 추가
-  2. 팀 주간 회의 참석
-  3. 결제 화면 사용법 문서화
+  1. 온보딩 가이드 리뉴얼
+     - 3장 초안 작성
+     - 결제 오류 고객 안내 문구를 가이드에 추가
+  2. 결제
+     - 재시도 횟수 설정값으로 분리
+  3. 팀 주간 회의 참석
 - 잘된 점
   1. 리뷰가 빨리 와서 바로 반영함
+- 어려웠던 점 · 해결
+  1. [문제] PG 테스트 서버 타임아웃
+     [해결] 타임아웃을 10초로 늘림
 - 내일 계획
   1. 재시도 로직 스테이징 배포"""
+
+
+def matches(*rows: tuple[str, int, float]) -> dict:
+    return {"matches": [{"id": i, "goal_id": g, "confidence": c} for i, g, c in rows]}
 
 
 def item(quote: str, type_: str, *goals: tuple[int, Any]) -> dict:
@@ -122,7 +155,7 @@ def test_candidates_are_my_current_goals(session: Session, world: dict) -> None:
     assert ids == {world["guide"].id, world["payment"].id}
 
 
-def test_links_and_validation(session: Session, world: dict) -> None:
+def test_free_form_links_and_validation(session: Session, world: dict) -> None:
     guide, payment, others = world["guide"].id, world["payment"].id, world["others"].id
     llm = FakeLLM(
         {
@@ -134,7 +167,7 @@ def test_links_and_validation(session: Session, world: dict) -> None:
                 item("팀 주간 회의 참석", "done", (others, 0.99), (999, 0.99), (guide, 0.3)),
                 # 애매함 → 우체통
                 item("결제 화면 사용법 문서화", "done", (guide, 0.6), (payment, 0.55)),
-                # 기타 항목은 추천이 와도 연결하지 않는다.
+                # 수행 항목이 아니면 추천이 와도 연결하지 않는다. (목표에는 한 일만)
                 item("리뷰가 빨리 와서 바로 반영함", "other", (guide, 0.9)),
                 item("재시도 로직 스테이징 배포", "plan", (payment, 0.95)),
                 item("결제 모듈 리팩터링", "done", (payment, 0.9)),  # 원문에 없음
@@ -142,12 +175,13 @@ def test_links_and_validation(session: Session, world: dict) -> None:
             ]
         }
     )  # fmt: skip
-    j = journal(session, world["me"], RAW)
+    j = journal(session, world["me"], FREE)
     assert process_journal(session, j, llm)
 
     user_prompt, schema = llm.calls[0]
     assert schema is SCHEMA
     assert "고객 문의 자동 분류" not in user_prompt  # 후보만 LLM에 보낸다.
+    assert FREE in user_prompt
     assert [(i.text, i.item_type) for i in j.items] == [
         ("결제 오류 고객 안내 문구를 가이드에 추가", ItemType.DONE),
         ("팀 주간 회의 참석", ItemType.DONE),
@@ -160,13 +194,71 @@ def test_links_and_validation(session: Session, world: dict) -> None:
         ("결제 오류 고객 안내 문구를 가이드에 추가", payment, LinkStatus.CONFIRMED),
         ("결제 화면 사용법 문서화", guide, LinkStatus.PENDING),
         ("결제 화면 사용법 문서화", payment, LinkStatus.PENDING),
-        ("재시도 로직 스테이징 배포", payment, LinkStatus.CONFIRMED),
     ]
     for i in j.items:
         assert j.raw_text[i.start_offset : i.end_offset] == i.text
     assert j.processed_at is not None
     assert not process_journal(session, j, llm)  # 이미 처리함
     assert len(llm.calls) == 1
+
+
+def test_structured_journal(session: Session, world: dict) -> None:
+    guide, payment = world["guide"].id, world["payment"].id
+    llm = FakeLLM(matches(("g2", payment, 0.85), ("t1", 0, 0.9)))
+    j = journal(session, world["me"], RAW)
+    assert process_journal(session, j, llm)
+
+    # 묶음 제목이 목표 이름과 같은 1번은 묻지 않고, '결제'와 묶음 없는 작업만 묻는다.
+    ((user_prompt, schema),) = llm.calls
+    assert schema is goal_mapping.SCHEMA
+    assert "id=g2 | 묶음 제목: 결제 | 하위 작업: 재시도 횟수 설정값으로 분리" in user_prompt
+    assert "id=t1 | 작업: 팀 주간 회의 참석" in user_prompt
+    assert "id=g1" not in user_prompt and "고객 문의 자동 분류" not in user_prompt
+    assert [(i.text, i.item_type) for i in j.items] == [
+        ("3장 초안 작성", ItemType.DONE),
+        ("결제 오류 고객 안내 문구를 가이드에 추가", ItemType.DONE),
+        ("재시도 횟수 설정값으로 분리", ItemType.DONE),
+        ("팀 주간 회의 참석", ItemType.DONE),
+        ("리뷰가 빨리 와서 바로 반영함", ItemType.OTHER),
+        ("PG 테스트 서버 타임아웃", ItemType.BLOCKER),
+        ("타임아웃을 10초로 늘림", ItemType.RESOLUTION),
+        ("재시도 로직 스테이징 배포", ItemType.PLAN),
+    ]  # 묶음 제목(온보딩 가이드 리뉴얼, 결제)은 항목이 아니다.
+    assert links(j) == [
+        ("3장 초안 작성", guide, LinkStatus.CONFIRMED),
+        ("결제 오류 고객 안내 문구를 가이드에 추가", guide, LinkStatus.CONFIRMED),
+        ("재시도 횟수 설정값으로 분리", payment, LinkStatus.CONFIRMED),
+    ]  # 계획·어려움·소감은 연결하지 않는다.
+    for i in j.items:
+        assert j.raw_text[i.start_offset : i.end_offset] == i.text
+    assert session.scalar(select(Resolution.id)) is not None
+
+
+def test_structured_journal_uses_prompt_file(session: Session, world: dict, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "link_goals_prompt", "v1")
+    llm = ScriptedLLMFromSystem()
+    process_journal(session, journal(session, world["me"], RAW), llm)
+    assert llm.systems == [load_prompt("link_goals", "v1").system]
+
+
+def test_exact_titles_skip_llm(session: Session, world: dict) -> None:
+    raw = (
+        "- 오늘 한 일\n  1. 결제 모듈 안정화\n     - 환불 API 멱등성 키 추가\n- 내일 계획\n  - 배포"
+    )
+    j = journal(session, world["me"], raw)
+    assert process_journal(session, j, FakeLLM(LLMError("부르면 안 됨")))
+    assert links(j) == [("환불 API 멱등성 키 추가", world["payment"].id, LinkStatus.CONFIRMED)]
+
+
+def test_ambiguous_group_goes_to_mailbox(session: Session, world: dict) -> None:
+    raw = "- 오늘 한 일\n  1. 문서 작업\n     - FAQ 초안\n     - 목차 정리"
+    llm = FakeLLM(matches(("g1", world["guide"].id, 0.6)))
+    j = journal(session, world["me"], raw)
+    process_journal(session, j, llm)
+    assert links(j) == [
+        ("FAQ 초안", world["guide"].id, LinkStatus.PENDING),
+        ("목차 정리", world["guide"].id, LinkStatus.PENDING),
+    ]
 
 
 def test_quotes_must_match_raw_text(session: Session, world: dict) -> None:
@@ -223,15 +315,7 @@ def test_reprocess_replaces_items(session: Session, world: dict) -> None:
 
 def test_work_days_exclude_plan_and_pending(session: Session, world: dict) -> None:
     guide, payment = world["guide"].id, world["payment"].id
-    llm = FakeLLM(
-        {
-            "items": [
-                item("결제 오류 고객 안내 문구를 가이드에 추가", "done", (guide, 0.9)),
-                item("결제 화면 사용법 문서화", "done", (payment, 0.6)),  # PENDING
-                item("재시도 로직 스테이징 배포", "plan", (payment, 0.9)),  # 계획
-            ]
-        }
-    )
+    llm = FakeLLM(matches(("g2", payment, 0.6), ("t1", 0, 0.9)))  # '결제' 묶음은 우체통
     process_journal(session, journal(session, world["me"], RAW), llm)
     rows = session.execute(work_days_query()).all()
     assert rows == [(guide, world["me"].id, DAY)]

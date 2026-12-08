@@ -63,31 +63,23 @@ class TestParse:
         assert parse_pairs("- 개선할 점(어려웠던 점)\n  1. 서버가 느림") == []
 
 
-def test_linker_saves_pairs_and_hides_them_from_llm(session: Session) -> None:
+def test_linker_saves_pairs(session: Session) -> None:
     user = member("나")
     session.add(user)
     session.flush()
     journal = Journal(user_id=user.id, raw_text=HR_JOURNAL, work_date=date(2026, 12, 4))
     session.add(journal)
     session.commit()
-    llm = ScriptedLLM(
-        lambda *_: {
-            "items": [
-                {"quote": "면접 파이프라인 분석", "type": "done", "goals": []},
-                # LLM이 가려진 구간을 지어내도 원문 위치를 못 찾아 버려진다
-                {
-                    "quote": "면접 영상 업로드가 30초 넘으면 타임아웃",
-                    "type": "blocker",
-                    "goals": [],
-                },
-            ]
-        }
-    )
+
+    def no_llm(*_):
+        raise AssertionError("목표 후보가 없으면 LLM을 부르지 않는다")
+
+    llm = ScriptedLLM(no_llm)
     assert process_journal(session, journal, llm)
-    assert "청크" not in llm.calls[0][1]  # LLM 프롬프트에 쌍이 없다
 
     kinds = [(i.item_type, i.text) for i in journal.items]
     assert (ItemType.DONE, "면접 파이프라인 분석") in kinds
+    assert (ItemType.PLAN, "AI 면접 프로젝트 배포 설계") in kinds
     assert [t for k, t in kinds if k == ItemType.BLOCKER] == [
         "면접 영상 업로드가 30초 넘으면 타임아웃",
         "GA 이벤트가 앱/웹에서 중복 집계",
@@ -121,3 +113,36 @@ def test_seed_journals_match_parser(session: Session) -> None:
         for p, item in zip(solved, items, strict=True):
             r = by_solution[item.id]
             assert (r.problem_item.start_offset, r.shared) == (p.problem.start, p.shared)
+
+
+def test_free_form_journal_hides_pairs_from_llm(session: Session) -> None:
+    user = member("나")
+    session.add(user)
+    session.flush()
+    raw = (
+        "오늘은 면접 파이프라인 분석 했습니다.\n"
+        "[문제] 면접 영상 업로드가 30초 넘으면 타임아웃 [해결] 업로드를 5MB 청크로 나눔"
+    )
+    journal = Journal(user_id=user.id, raw_text=raw, work_date=date(2026, 12, 4))
+    session.add(journal)
+    session.commit()
+    llm = ScriptedLLM(
+        lambda *_: {
+            "items": [
+                {"quote": "면접 파이프라인 분석", "type": "done", "goals": []},
+                # LLM이 가려진 구간을 지어내도 원문 위치를 못 찾아 버려진다
+                {
+                    "quote": "면접 영상 업로드가 30초 넘으면 타임아웃",
+                    "type": "blocker",
+                    "goals": [],
+                },
+            ]
+        }
+    )
+    assert process_journal(session, journal, llm)
+    assert "청크" not in llm.calls[0][1]  # LLM 프롬프트에 쌍이 없다
+    assert [(i.item_type, i.text) for i in journal.items] == [
+        (ItemType.DONE, "면접 파이프라인 분석"),
+        (ItemType.BLOCKER, "면접 영상 업로드가 30초 넘으면 타임아웃"),
+        (ItemType.RESOLUTION, "업로드를 5MB 청크로 나눔"),
+    ]

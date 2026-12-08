@@ -21,8 +21,8 @@ from sqlalchemy.orm import Session
 from app.core.db import SessionLocal
 from app.models import Journal
 from app.services.embeddings import Embedder, EmbedError, OllamaEmbedder, index_missing
-from app.services.linker import process_journal
-from app.services.llm import LLM, LLMError, OllamaLLM
+from app.services.linker import link_llm, process_journal
+from app.services.llm import LLM, LLMError
 from app.slack import workspaces
 from app.slack.home import publish_home
 from app.slack.ingest import (
@@ -153,7 +153,7 @@ def create_app(
         authorize=authorize or authorize_from_db(session_factory),
         process_before_response=process_before_response,
     )
-    link = link if link is not None else make_linker(OllamaLLM(), OllamaEmbedder())
+    link = link if link is not None else make_linker(link_llm(), OllamaEmbedder())
 
     @app.event("message")
     def on_message(event: dict[str, Any], client: WebClient, context, body) -> None:

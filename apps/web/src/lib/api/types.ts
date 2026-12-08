@@ -95,14 +95,27 @@ export interface Quarter {
   isCurrent: boolean;
 }
 
+/** 상위 목표(회사 목표). 관리자가 분기마다 정하고, 사원은 하나를 골라 자기 목표(하위 목표)를 만든다 */
 export interface CompanyGoal {
   id: number;
   quarterId: number;
   title: string;
   /** 연결된 KPI 설명. 정성 목표면 null */
   kpi: string | null;
-  /** 레몬베이스에서 가져온 목표인지 */
+  /** 레몬베이스에서 가져온 목표인지. 관리자가 RingLog에서 정하면 manual */
   source: "lemonbase" | "manual";
+}
+
+/** 관리자 화면의 상위 목표. 걸린 하위 목표 수만 보이고 누구 것인지는 없다 */
+export interface AdminCompanyGoal extends CompanyGoal {
+  goalCount: number;
+}
+
+/** 상위 목표 추가·고치기 (관리자) */
+export interface CompanyGoalInput {
+  title: string;
+  /** KPI·측정 기준 설명. 비우면 정성 목표 */
+  kpi: string | null;
 }
 
 export interface GoalMember {

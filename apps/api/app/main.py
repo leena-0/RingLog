@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.routers import (
     auth,
+    company_goals,
     departments,
     goals,
     health,
@@ -39,6 +40,7 @@ app.include_router(village.router)
 app.include_router(mailbox.router)
 app.include_router(reports.router)
 app.include_router(workspaces.router)
+app.include_router(company_goals.router)
 app.include_router(slack_events.router)
 
 app.include_router(visits.router)

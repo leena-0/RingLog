@@ -1,20 +1,29 @@
 "use client";
 
+import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
-import { ErrorBox, Loading } from "@/components/ui/States";
+import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
-import { useCompanySummary, useVillage } from "@/lib/hooks/queries";
+import { useCompanySummary, useMe, useVillage } from "@/lib/hooks/queries";
 
 export default function CompanyPage() {
   const { data, isPending, error } = useCompanySummary();
   const village = useVillage();
+  const admin = useMe().data?.role === "admin";
   if (isPending) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
 
   return (
     <main>
-      <TopBar title="회사 목표 현황" sub={<>{village.data?.quarter.label} · 숫자만 모아 보여요. 개인 일지는 보이지 않아요</>} />
+      <TopBar
+        title="회사 목표 현황"
+        sub={<>{village.data?.quarter.label} · 상위 목표마다 숫자만 모아 보여요. 개인 일지는 보이지 않아요</>}
+        right={admin && <Link href="/admin/goals" className="candy candy-white" style={{ minHeight: 40, padding: "0 16px", fontSize: 14 }}>상위 목표 관리</Link>}
+      />
+      {data.length === 0 && (
+        <Empty>{admin ? "이번 분기 상위 목표를 먼저 정해 주세요" : "관리자가 아직 이번 분기 상위 목표를 정하지 않았어요"}</Empty>
+      )}
       <ul className="px-5 lg:px-0 flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-4">
         {data.map((s) => {
           const pct = s.goalCount ? Math.round((s.completedCount / s.goalCount) * 100) : 0;

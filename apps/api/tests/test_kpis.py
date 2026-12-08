@@ -166,13 +166,13 @@ class TestRole:
         assert views["DAU"].hypothesis == "가설"
 
 
-# ---------- 목표는 KPI를 1개 이상 연결 ----------
+# ---------- KPI 연결은 선택, 연결하면 같은 분기 ----------
 
 
-class TestGoalNeedsKpi:
-    def test_new_goal_without_kpi(self, session: Session, world: dict) -> None:
-        with pytest.raises(GoalValidationError, match="연결된 KPI가 없습니다"):
-            make_goal(session, world)
+class TestGoalKpiRule:
+    def test_new_goal_without_kpi_is_qualitative(self, session: Session, world: dict) -> None:
+        goal = make_goal(session, world)
+        assert goal.kind == GoalKind.QUALITATIVE
 
     def test_kpi_from_other_quarter(self, session: Session, world: dict) -> None:
         with pytest.raises(GoalValidationError, match="분기가 다릅니다"):
@@ -181,15 +181,21 @@ class TestGoalNeedsKpi:
     def test_removing_last_kpi(self, session: Session, world: dict) -> None:
         goal = make_goal(session, world, (world["dau"], CONTRIB), (world["fail"], CONTRIB))
         goal.kpi_links.pop()
-        session.commit()  # 하나 남아 있으면 괜찮다
+        session.commit()
         goal.kpi_links.clear()
-        with pytest.raises(GoalValidationError):
-            session.commit()
+        session.commit()  # KPI가 없어져도 정성 목표로 남는다
+        assert goal.kind == GoalKind.QUALITATIVE
 
     def test_deleting_last_link_directly(self, session: Session, world: dict) -> None:
         goal = make_goal(session, world, (world["dau"], CONTRIB))
         session.delete(session.get(GoalKpi, (goal.id, world["dau"].id)))
-        with pytest.raises(GoalValidationError):
+        session.commit()
+
+    def test_adding_kpi_from_other_quarter_later(self, session: Session, world: dict) -> None:
+        goal = make_goal(session, world)
+        other = make_kpi(session, world["q3"], "지난 분기 KPI")
+        goal.kpi_links.append(GoalKpi(kpi_id=other.id, role=CONTRIB))
+        with pytest.raises(GoalValidationError, match="분기가 다릅니다"):
             session.commit()
 
     def test_deleting_goal_is_fine(self, session: Session, world: dict) -> None:

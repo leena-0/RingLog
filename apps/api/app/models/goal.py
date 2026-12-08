@@ -23,7 +23,10 @@ if TYPE_CHECKING:
 
 
 class CompanyGoal(Base):
-    """회사 목표. 개인/공동 목표는 이 중 하나를 골라 등록한다."""
+    """회사 목표(상위 목표). 관리자가 분기마다 정한다.
+
+    사원은 이 중 하나를 골라 자기 목표(하위 목표)를 만든다.
+    """
 
     __tablename__ = "company_goals"
 
@@ -36,9 +39,10 @@ class CompanyGoal(Base):
 class Goal(Base):
     """개인 또는 공동 목표. 목표 하나가 건물 하나이고, 건물 이름 = 목표 이름.
 
-    모든 목표는 같은 분기의 KPI를 1개 이상 연결해야 한다. (check_goal_kpis)
-    측정 대상 KPI가 있으면 정량 목표(KPI 측정값으로 진척), 모두 기여 대상이면 정성 목표
-    (업무일지·산출물·완료 기준으로 진척)다.
+    관리자가 정한 회사 목표(상위 목표) 하나를 골라 사원이 직접 만든다. (하위 목표)
+    KPI 연결은 선택이다. 연결하면 같은 분기 KPI여야 한다. (check_goal_kpis)
+    측정 대상 KPI가 있으면 정량 목표(KPI 측정값으로 진척), KPI가 없거나 모두 기여 대상이면
+    정성 목표(업무일지·산출물·완료 기준으로 진척)다.
     """
 
     __tablename__ = "goals"
@@ -152,10 +156,8 @@ class GoalValidationError(ValueError):
 
 
 def check_goal_kpis(session: Session, goal: Goal) -> None:
-    """목표에 같은 분기의 KPI가 1개 이상 연결되어 있는지 확인한다."""
+    """연결한 KPI가 모두 목표와 같은 분기인지 확인한다. KPI가 하나도 없어도 된다. (정성 목표)"""
     links = [link for link in goal.kpi_links if link not in session.deleted]
-    if not links:
-        raise GoalValidationError(f"목표 '{goal.title}'에 연결된 KPI가 없습니다.")
     for link in links:
         kpi = link.kpi or session.get(Kpi, link.kpi_id)
         if kpi is None:
@@ -166,7 +168,7 @@ def check_goal_kpis(session: Session, goal: Goal) -> None:
 
 @event.listens_for(Session, "before_flush")
 def _require_goal_kpis(session: Session, _flush_context, _instances) -> None:
-    """KPI 연결 없이 목표를 만들거나, 마지막 KPI 연결을 지우면 flush가 실패한다.
+    """다른 분기의 KPI를 연결하면 flush가 실패한다.
 
     이미 저장된 목표는 KPI 연결이나 분기가 바뀔 때만 검사한다.
     """

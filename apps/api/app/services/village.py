@@ -42,6 +42,33 @@ def current_quarter(
     )
 
 
+def calendar_quarter(on: date) -> tuple[int, int, date, date]:
+    """(연도, 분기, 시작일, 종료일). 1~3월이 1분기."""
+    n = (on.month - 1) // 3 + 1
+    start = date(on.year, 3 * n - 2, 1)
+    end = date(on.year + 1, 1, 1) if n == 4 else date(on.year, 3 * n + 1, 1)
+    return on.year, n, start, date.fromordinal(end.toordinal() - 1)
+
+
+def ensure_quarter(session: Session, company_id: int, on: date | None = None) -> Quarter:
+    """그 회사의 현재 분기. 분기가 하나도 없는 회사(새로 설치한 워크스페이스)면 달력 분기를 만든다.
+
+    관리자가 상위 목표를 정하기 전에 분기부터 따로 만들 필요가 없게 한다. flush만 하고
+    commit은 부른 쪽이 한다.
+    """
+    q = current_quarter(session, company_id, on)
+    if q is not None:
+        return q
+    year, n, start, end = calendar_quarter(on or today())
+    same = company_quarters(company_id).where(Quarter.year == year, Quarter.quarter == n)
+    if (q := session.scalar(same)) is not None:
+        return q
+    q = Quarter(company_id=company_id, year=year, quarter=n, start_date=start, end_date=end)
+    session.add(q)
+    session.flush()
+    return q
+
+
 def stage_of(work_days: int, completed: bool) -> str:
     if completed:
         return "completed"

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import type { CreateGoalInput } from "../api/types";
+import type { CompanyGoalInput, CreateGoalInput } from "../api/types";
 
 /** 서버 상태는 전부 여기서 TanStack Query로 가져온다. 키를 한곳에 모아 갱신을 쉽게 한다. */
 export const keys = {
@@ -17,6 +17,7 @@ export const keys = {
   helpCard: (id: number) => ["helpCard", id] as const,
   weekly: ["weekly"] as const,
   company: ["companySummary"] as const,
+  adminCompanyGoals: ["adminCompanyGoals"] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
@@ -30,6 +31,24 @@ export const useHelpCards = () => useQuery({ queryKey: keys.helpCards, queryFn: 
 export const useHelpCard = (id: number) => useQuery({ queryKey: keys.helpCard(id), queryFn: () => api.helpCard(id) });
 export const useWeeklyReport = () => useQuery({ queryKey: keys.weekly, queryFn: api.weeklyReport });
 export const useCompanySummary = () => useQuery({ queryKey: keys.company, queryFn: api.companySummary });
+export const useAdminCompanyGoals = () => useQuery({ queryKey: keys.adminCompanyGoals, queryFn: api.adminCompanyGoals });
+
+/** 상위 목표 관리 (관리자). 바뀌면 목표 등록 화면의 목록과 회사 목표 현황도 새로 받는다 */
+export function useCompanyGoalActions() {
+  const qc = useQueryClient();
+  const onSuccess = () =>
+    Promise.all(
+      [keys.adminCompanyGoals, keys.companyGoals, keys.company].map((queryKey) => qc.invalidateQueries({ queryKey })),
+    );
+  return {
+    create: useMutation({ mutationFn: (input: CompanyGoalInput) => api.createCompanyGoal(input), onSuccess }),
+    update: useMutation({
+      mutationFn: ({ id, input }: { id: number; input: CompanyGoalInput }) => api.updateCompanyGoal(id, input),
+      onSuccess,
+    }),
+    remove: useMutation({ mutationFn: (id: number) => api.deleteCompanyGoal(id), onSuccess }),
+  };
+}
 
 /** 일지·목표가 바뀌면 마을과 관련 화면을 모두 새로 받는다 */
 function useInvalidateAll() {

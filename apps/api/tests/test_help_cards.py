@@ -146,10 +146,17 @@ def test_goal_must_be_mine(client: TestClient, session: Session, users: dict) ->
     assert res.status_code == 400
 
 
-def test_search_down_returns_503(client: TestClient, users: dict, embedder: FakeEmbedder) -> None:
+def test_search_down_still_reaches_guide(
+    client: TestClient, users: dict, embedder: FakeEmbedder
+) -> None:
+    """검색 서버가 꺼져도 카드가 막히지 않는다: 해결 경험 없이 고르기 → '맞는 게 없음' → 가이드."""
     me = h(users["나"])
     cid = client.post("/api/help-cards", json={"title": "막힌 일"}, headers=me).json()["id"]
     client.post(f"/api/help-cards/{cid}/messages", json={"text": "타임아웃"}, headers=me)
     embedder.fail = True
-    assert client.post(f"/api/help-cards/{cid}/solutions", headers=me).status_code == 503
-    assert client.get(f"/api/help-cards/{cid}", headers=me).json()["status"] == "chatting"
+    res = client.post(f"/api/help-cards/{cid}/solutions", headers=me)
+    assert res.status_code == 200
+    assert (res.json()["status"], res.json()["solutions"]) == ("choosing", [])
+    assert "검색을 쓸 수 없어" in res.json()["steps"][-1]["detail"]
+    res = client.post(f"/api/help-cards/{cid}/choose", json={"solution_id": None}, headers=me)
+    assert res.status_code == 200 and res.json()["status"] == "reported"

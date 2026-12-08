@@ -125,6 +125,11 @@ export default function GoalDetailPage() {
                         {l.parentText && <span className="text-ink-soft">{l.parentText} › </span>}
                         {l.text}
                         <span className="ml-1.5 text-[11px] text-ink-soft">확신 {percent(l.confidence)}</span>
+                        {l.slackPermalink && (
+                          <a href={l.slackPermalink} target="_blank" rel="noreferrer" className="ml-1.5 text-[11px] underline text-ink-soft">
+                            Slack 원문
+                          </a>
+                        )}
                       </li>
                     ))}
                   </ul>

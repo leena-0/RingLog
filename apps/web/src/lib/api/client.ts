@@ -12,6 +12,7 @@ import type {
   HelpCard,
   HelpCardDetail,
   JournalResult,
+  MailboxReport,
   Me,
   PendingLink,
   User,
@@ -41,6 +42,8 @@ export interface RingLogApi {
 
   // 가입 정보·프로필
   departments(): Promise<Department[]>;
+  createDepartment(name: string): Promise<Department>; // 관리자. 가입 전에도 된다 (새 회사의 첫 부서)
+  renameDepartment(id: number, name: string): Promise<Department>; // 관리자
   saveSignup(details: SignupDetails): Promise<Me>; // 부서(필수)·직무·AI 분석 동의
   saveProfile(profile: Profile): Promise<Me>; // 캐릭터·땅·마을 이름
 
@@ -68,6 +71,10 @@ export interface RingLogApi {
   resolveLink(linkId: number, goalId: number | null): Promise<void>; // null = 목표 밖 업무
   weeklyReport(): Promise<WeeklyReport>;
   evidencePdfUrl(quarterId: number): string;
+  /** PDF를 받아 파일로 저장한다. 실패하면 ApiError (화면에서 문장을 보여 준다) */
+  downloadPdf(url: string, filename: string): Promise<void>;
+  mailboxReports(): Promise<MailboxReport[]>;
+  mailboxReportPdfUrl(id: number): string;
 
   // 도움: 막힌 일 도우미
   helpCards(): Promise<HelpCard[]>;
@@ -104,6 +111,7 @@ async function errorOf(res: Response): Promise<ApiError> {
   }
 }
 
+/** API 주소. 빈 문자열이면 웹과 같은 주소(리버스 프록시)로 부른다. 값이 없으면 로컬 개발 주소 */
 const BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 /** snake_case JSON → camelCase */
@@ -145,6 +153,24 @@ async function http<T>(path: string, init?: RequestInit & { json?: unknown }): P
   return toCamel<T>(await res.json());
 }
 
+/**
+ * PDF 받기. 새 탭 링크로 열면 실패했을 때 JSON 오류가 그대로 보이고, AI 문장 생성으로 오래 걸리면
+ * 아무 표시도 없다. fetch로 받아 화면이 '만드는 중'과 오류 문장을 보여 줄 수 있게 한다.
+ */
+export async function downloadPdf(url: string, filename: string): Promise<void> {
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw await errorOf(res);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? filename;
+  const href = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
 export const liveApi: RingLogApi = {
   visit: (id) => http(`/api/visits/${id}`),
   guestbook: (id) => http(`/api/visits/${id}/guestbook`),
@@ -158,6 +184,8 @@ export const liveApi: RingLogApi = {
   logout: () => http<void>("/auth/logout", { method: "POST" }),
 
   departments: () => http<Department[]>("/departments"),
+  createDepartment: (name) => http<Department>("/departments", { method: "POST", json: { name } }),
+  renameDepartment: (id, name) => http<Department>(`/departments/${id}`, { method: "PATCH", json: { name } }),
   saveSignup: (details) => http<Me>("/api/me/signup", { method: "PUT", json: details }),
   saveProfile: (profile) => http<Me>("/api/me/profile", { method: "PUT", json: profile }),
 
@@ -191,6 +219,9 @@ export const liveApi: RingLogApi = {
   deleteHelpCard: (id) => http<void>(`/api/help-cards/${id}`, { method: "DELETE" }),
   weeklyReport: () => http<WeeklyReport>("/api/reports/weekly?week=last"),
   evidencePdfUrl: (quarterId) => `${BASE}/api/reports/evidence.pdf?quarter_id=${quarterId}`,
+  downloadPdf: (url, filename) => downloadPdf(url, filename),
+  mailboxReports: () => http<MailboxReport[]>("/api/mailbox/reports"),
+  mailboxReportPdfUrl: (id) => `${BASE}/api/mailbox/reports/${id}/pdf`,
 
   companySummary: () => http<CompanyGoalSummary[]>("/api/company-goals/summary?quarter=current"),
 

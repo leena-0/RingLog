@@ -33,7 +33,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | PUT | `/api/me/signup` | `Me` | body: `department_id`(필수), `job_title`(선택), `consent`(true여야 함) |
 | PUT | `/api/me/profile` | `Me` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
 | GET | `/departments` | `Department[]` 가입 화면의 부서 목록 (내 회사 부서만) |
-| POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. admin만 (아니면 403) |
+| POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. body: `name`(필수), `code`(선택, 비우면 서버가 만듦). admin만 (아니면 403). 가입 전 관리자도 된다 (새 회사의 첫 부서) |
 | GET | `/api/admin/company` | `CompanySettings` (`id, name, slack_team_id, slack_team_domain, bot_installed, journal_channel_id, install_url`). admin만 |
 | PUT | `/api/admin/company` | body: `journal_channel_id`(C로 시작, 비우면 null). `CompanySettings`. admin만. 봇을 그 채널에 초대해야 일지를 받습니다 |
 | GET | `/api/admin/company-goals` | `AdminCompanyGoal[]` (`CompanyGoal` + `goal_count`). 이번 분기 상위 목표와 그것을 고른 하위 목표 수(누구 것인지는 없음). admin만. 분기가 하나도 없는 새 회사면 달력 분기를 만든다 |
@@ -73,7 +73,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 
 | 메서드 | 경로 | 응답 | 비고 |
 | --- | --- | --- | --- |
-| GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. 일지 항목 하나에 한 줄, 후보 목표는 확률 높은 순. 우체통 숫자도 항목 수 |
+| GET | `/api/mailbox/pending-links` | `PendingLink[]` | 본인의 `goal_links.status = pending`. `slack_permalink`은 Slack 원문 링크(워크스페이스 주소를 모르면 null). 일지 항목 하나에 한 줄, 후보 목표는 확률 높은 순. 우체통 숫자도 항목 수 |
 | POST | `/api/goal-links/{id}/resolve` | 204 | body: `goal_id` (null = 목표 밖 업무). 고른 목표는 confirmed(`source: user`), 같은 항목의 나머지 후보는 rejected. 후보에 없던 내 목표도 고를 수 있음 |
 | GET | `/api/reports/weekly?week=last` | `WeeklyReport` | 지난주 월~일. `week`는 `last` 또는 그 주의 아무 날짜(`YYYY-MM-DD`). 숫자만 계산하고 LLM은 쓰지 않음 |
 | GET | `/api/reports/weekly.pdf?week=last` | PDF | 개인 주간 리포트. AI 문장 생성으로 수십 초 걸릴 수 있음 (Ollama가 꺼져 있어도 숫자·근거만으로 생성) |
@@ -100,7 +100,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | POST | `/api/help-cards` | `HelpCardDetail` (201) | body: `title, goal_id?`. 인사와 첫 질문이 같이 생김. 목표는 내가 참여한 것만 (400) |
 | GET | `/api/help-cards/{id}` | `HelpCardDetail` | **분기**: `status = reported`면 리포트 화면, 아니면 대화 화면 |
 | POST | `/api/help-cards/{id}/messages` | `HelpCardDetail` | body: `text`. AI가 항목을 정리하고 다음 질문. 대화가 끝난 카드는 409 |
-| POST | `/api/help-cards/{id}/solutions` | `HelpCardDetail` | 동료 해결 경험(익명) 최대 3개. `ready`면 언제든. 검색 서버가 꺼져 있으면 503 |
+| POST | `/api/help-cards/{id}/solutions` | `HelpCardDetail` | 동료 해결 경험(익명) 최대 3개. `ready`면 언제든. 검색 서버가 꺼져 있으면 해결 경험 없이 `choosing`으로 넘긴다 ('맞는 게 없음' → 내 상황만으로 가이드) |
 | POST | `/api/help-cards/{id}/choose` | `HelpCardDetail` | body: `solution_id` (null = 맞는 게 없음). 꽃 + 리포트. 두 번 고르면 409 |
 | DELETE | `/api/help-cards/{id}` | 204 | 그 카드로 핀 꽃도 같이 사라짐 |
 | GET | `/api/flowers` | `Flower[]` | 내 정원의 꽃 (내 해결 경험이 도움이 된 일, 내 [문제]·[해결]). 누가 골랐는지는 없음 |
@@ -143,8 +143,8 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 ## 마을 방문과 방명록
 
 - `GET /api/visits/{user_id}`: 같은 회사의 마을 방문. 로그인 사용자와 주인이 함께 참여한 현재 분기 건물만 반환한다. 목표 상세·참여자별 작업·정원·우체통·지난 분기 기록은 반환하지 않는다.
-- `GET /api/visits/{user_id}/guestbook`: 최신 방명록 100개. `id`, `author_name`, `text`, `created_at`.
-- `POST /api/visits/{user_id}/guestbook`: `{ "text": "인사" }`, 공백 제거 후 1~500자. 작성자는 인증된 사용자로 정하며 성공 시 204.
+- `GET /api/visits/{user_id}/guestbook`: 최신 방명록 100개. `id`, `author_name`, `text`, `created_at`(UTC, `+00:00` 포함).
+- `POST /api/visits/{user_id}/guestbook`: `{ "text": "인사" }`, 공백 제거 후 1~500자. 작성자는 인증된 사용자로 정하며 성공 시 204. 내 마을 방명록에는 쓸 수 없다 (400).
 - 회사가 다르거나 없는 사용자에게 접근하면 404. 인증하지 않으면 401.
 - DB 변경: `apps/api`에서 `.venv/bin/alembic upgrade head`로 방명록 테이블을 만든다.
 - mock 모드의 방명록은 같은 브라우저에 저장되며 다른 기기와 동기화되지 않는다.

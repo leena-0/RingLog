@@ -3,6 +3,8 @@ from pathlib import Path
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_SESSION_SECRET = "dev-only-change-me"
+
 # apps/api. 어느 폴더에서 실행해도 .env와 SQLite 파일을 여기서 찾는다.
 API_DIR = Path(__file__).resolve().parents[2]
 
@@ -23,7 +25,7 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Seoul"  # 작업일 날짜를 정하는 기준 시간대
 
     # 로그인 세션 쿠키. 운영에서는 꼭 바꾼다.
-    session_secret: SecretStr = SecretStr("dev-only-change-me")
+    session_secret: SecretStr = SecretStr(DEFAULT_SESSION_SECRET)
     session_cookie: str = "ringlog_session"
     session_days: int = 14
     # 시연용 로그인: 사용자를 골라 바로 로그인한다. 로컬 시연에서만 켠다. (운영에서는 끈다)
@@ -105,6 +107,40 @@ class Settings(BaseSettings):
     def web_base_url(self) -> str:
         """로그인 후 돌아갈 웹 주소. 메일 링크도 이 주소로 만든다."""
         return (self.ringlog_web_url or self.cors_origins[0]).rstrip("/")
+
+
+LOCAL_ENVIRONMENTS = {"local", "test"}
+
+
+def production_problems(s: Settings) -> list[str]:
+    """운영(ENVIRONMENT가 local·test가 아님)에서 켜 두면 안 되는 설정. 비어 있으면 괜찮다."""
+    if s.environment in LOCAL_ENVIRONMENTS:
+        return []
+    problems = []
+    secret = s.session_secret.get_secret_value()
+    if secret == DEFAULT_SESSION_SECRET or len(secret) < 32:
+        problems.append("SESSION_SECRET을 32자 이상 임의 값으로 바꿔 주세요")
+    if not s.token_encryption_key.get_secret_value():
+        problems.append(
+            "TOKEN_ENCRYPTION_KEY를 정해 주세요. 비우면 SESSION_SECRET에서 만들어서, "
+            "SESSION_SECRET을 바꾸는 순간 설치한 봇 토큰을 못 읽어요"
+        )
+    if s.dev_login:
+        problems.append(
+            "DEV_LOGIN=true는 아무나 다른 사람으로 로그인하게 해요. false로 바꿔 주세요"
+        )
+    if s.allow_user_id_header:
+        problems.append("ALLOW_USER_ID_HEADER=true는 아무나 다른 사람으로 로그인하게 해요")
+    for name, url in (
+        ("API_BASE_URL", s.api_base_url),
+        ("RINGLOG_WEB_URL", s.web_base_url),
+        ("CORS_ORIGINS", ",".join(s.cors_origins)),
+    ):
+        if "localhost" in url or "127.0.0.1" in url:
+            problems.append(f"{name}가 로컬 주소예요 ({url}). 배포한 https 주소로 정해 주세요")
+        elif not url.startswith("https://"):
+            problems.append(f"{name}는 https 주소여야 로그인 쿠키(Secure)가 동작해요 ({url})")
+    return problems
 
 
 def _csv(value: str) -> set[str]:

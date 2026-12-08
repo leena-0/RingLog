@@ -4,6 +4,8 @@ import { api } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useVillage, useWeeklyReport } from "@/lib/hooks/queries";
 import { Card } from "../ui/Card";
+import { Pill } from "../ui/Pill";
+import { PdfButton } from "./PdfButton";
 import { ErrorBox, Loading } from "../ui/States";
 
 export function WeeklyReportCard() {
@@ -52,6 +54,20 @@ export function WeeklyReportCard() {
         </ul>
         <h3 className="font-[family-name:var(--font-display)] text-[16px] mt-3">기록이 없던 목표</h3>
         <p className="text-[14px]">{r.idleGoals.length ? r.idleGoals.join(", ") : "없음"}</p>
+        {r.blockers && r.blockers.length > 0 && (
+          <>
+            <h3 className="font-[family-name:var(--font-display)] text-[16px] mt-3">막힌 점과 해결</h3>
+            <ul className="mt-1 flex flex-col gap-1.5 text-[14px]">
+              {r.blockers.map((b, i) => (
+                <li key={i} className="leading-snug">
+                  <Pill tone={b.status === "resolved" ? "mint" : "pink"}>{b.status === "resolved" ? "해결" : "진행 중"}</Pill>{" "}
+                  {shortDate(b.date)} · {b.problem}
+                  {b.solution && <span className="block text-ink-soft pl-1">→ {b.solution}</span>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <h3 className="font-[family-name:var(--font-display)] text-[16px] mt-3">목표 밖 업무</h3>
         <ul className="text-[14px]">
           {r.outOfGoal.length === 0 && <li className="text-ink-soft">없음</li>}
@@ -70,9 +86,9 @@ export function WeeklyReportCard() {
           분기 말에 목표별로 &lsquo;목표와 내 역할 · 수행한 일 · 결과 · 대표 일지 3건&rsquo;을 정리해 보내드려요. 일지에 없는 성과 수치는 만들지 않고 비워 둬요.
         </p>
         {village.data && (
-          <a className="candy candy-white w-full mt-3" href={api.evidencePdfUrl(village.data.quarter.id)} target="_blank" rel="noreferrer">
-            {village.data.quarter.label} 근거 PDF 미리보기
-          </a>
+          <PdfButton url={api.evidencePdfUrl(village.data.quarter.id)} filename={`ringlog-${village.data.quarter.label}.pdf`}>
+            {village.data.quarter.label} 근거 PDF 받기
+          </PdfButton>
         )}
       </Card>
     </div>

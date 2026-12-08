@@ -1,13 +1,14 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { DepartmentManager } from "@/components/admin/DepartmentManager";
 import { AuthShell, Field, FormError, fieldClass, messageOf } from "@/components/auth/AuthShell";
 import { Loading } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import type { Me } from "@/lib/api/types";
-import { keys, useMe } from "@/lib/hooks/queries";
+import { keys, useDepartments, useMe } from "@/lib/hooks/queries";
 
 /**
  * 가입 정보 화면. 가입은 Slack으로만 하고, Slack 로그인 직후 여기서 부서·직무·AI 분석 동의를 받는다.
@@ -29,7 +30,7 @@ export default function SignupPage() {
 function SignupDetails({ me }: { me: Me }) {
   const router = useRouter();
   const qc = useQueryClient();
-  const departments = useQuery({ queryKey: ["departments"], queryFn: api.departments });
+  const departments = useDepartments();
   const [departmentId, setDepartmentId] = useState<number | null>(me.departmentId);
   const [jobTitle, setJobTitle] = useState(me.jobTitle ?? "");
   const [consent, setConsent] = useState(false);
@@ -85,7 +86,18 @@ function SignupDetails({ me }: { me: Me }) {
             ))}
           </select>
         </Field>
-        {departments.data?.length === 0 && <p className="text-[13px] text-ink-soft">아직 등록된 부서가 없어요. 관리자에게 부서 등록을 부탁해 주세요.</p>}
+        {me.role === "admin" ? (
+          <div className="rounded-2xl border-2 border-dashed border-line p-3">
+            <p className="mb-2 text-[13px] text-ink-soft">
+              {departments.data?.length === 0
+                ? "관리자예요. 아직 부서가 없으니 부서부터 추가해 주세요. 추가한 부서는 동료들도 가입할 때 골라요."
+                : "관리자는 여기서 부서를 더 추가할 수 있어요."}
+            </p>
+            <DepartmentManager compact />
+          </div>
+        ) : (
+          departments.data?.length === 0 && <p className="text-[13px] text-ink-soft">아직 등록된 부서가 없어요. 관리자에게 부서 등록을 부탁해 주세요.</p>
+        )}
         <Field label="직무 (선택)" hint="예: 인사 운영, 백엔드 개발">
           <input maxLength={100} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} className={fieldClass} />
         </Field>

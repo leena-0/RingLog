@@ -27,6 +27,11 @@ RingLog/
 │       │   ├── services/      
 │       │   └── models/       
 │       └── tests/
+├── deploy/                # 운영 배포 (compose, Caddy, .env.example, README)
 ├── docs/
-└── docker-compose.yml
+└── docker-compose.yml     # 로컬에서 이미지로 띄워 보기
 ```
+
+## 배포
+
+`main`에 머지하면 CD가 이미지를 GHCR에 올리고, 설정해 두었다면 서버까지 배포합니다. 서버 준비, Slack 앱 설정, 첫 관리자 설정, 백업과 되돌리기는 [deploy/README.md](deploy/README.md)에 있습니다.

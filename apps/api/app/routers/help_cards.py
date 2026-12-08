@@ -5,6 +5,7 @@
 - 그 밖: AI와 대화 (이어 하기). choosing이면 해결 경험 3개 고르기
 """
 
+import logging
 from datetime import date, datetime
 from functools import cache
 from typing import Annotated, Any, Literal
@@ -17,9 +18,12 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.models import Flower, Goal, GoalMember, HelpCard, HelpCardStatus, User
+from app.reports.periods import local_date_from_db
 from app.services import help_agent
 from app.services.embeddings import Embedder, EmbedError, OllamaEmbedder
 from app.services.llm import LLM, OllamaLLM
+
+logger = logging.getLogger("ringlog.help")
 
 router = APIRouter(prefix="/api", tags=["help"])
 
@@ -121,8 +125,8 @@ def _summary(db: Session, card: HelpCard) -> dict[str, Any]:
         "status": card.status,
         "progress": _progress(card),
         "chosen_title": chosen,
-        "created_at": card.created_at.date(),
-        "updated_at": (card.updated_at or card.created_at).date(),
+        "created_at": local_date_from_db(card.created_at),
+        "updated_at": local_date_from_db(card.updated_at or card.created_at),
     }
 
 
@@ -249,7 +253,10 @@ def send_message(
 def find_solutions(
     card_id: int, db: DB, me: CurrentUser, llm: Agent, embedder: Search
 ) -> HelpCardDetail:
-    """동료 해결 경험(익명) 최대 3개를 찾는다. 대화 중 언제든 부를 수 있다."""
+    """동료 해결 경험(익명) 최대 3개를 찾는다. 대화 중 언제든 부를 수 있다.
+
+    검색 서버가 꺼져 있으면 해결 경험 없이 고르기 단계로 넘긴다. ('맞는 게 없음' → 가이드)
+    """
     card = _card(db, card_id, me)
     if card.status == HelpCardStatus.REPORTED:
         raise HTTPException(status_code=409, detail="이미 리포트가 있어요")
@@ -257,9 +264,11 @@ def find_solutions(
         raise HTTPException(status_code=409, detail="상황을 한 번은 알려 주세요")
     try:
         help_agent.find_solutions(db, llm, embedder, card)
-    except EmbedError as e:
+    except EmbedError:
+        logger.warning("해결 경험 검색 실패 card=%s", card.id, exc_info=True)
         db.rollback()
-        raise HTTPException(status_code=503, detail="해결 경험 검색을 잠시 쓸 수 없어요") from e
+        card = _card(db, card_id, me)
+        help_agent.skip_search(card)
     db.commit()
     return detail(db, card)
 

@@ -144,6 +144,15 @@ def base_url(company: Company | None) -> str | None:
     return None
 
 
+def base_url_for_user(db: Session, user_id: int) -> str | None:
+    """Slack 원문 링크용 주소: 그 사람 회사(워크스페이스) 주소. 모르면 .env 주소나 None."""
+    from app.models import User
+
+    user = db.get(User, user_id)
+    company = db.get(Company, user.company_id) if user and user.company_id else None
+    return base_url(company) or settings.slack_workspace_url or None
+
+
 def journal_workspaces(db: Session) -> list[tuple[int | None, str, str]]:
     """일지를 받는 워크스페이스들: (회사 id, 봇 토큰, 일지 채널). 과거 메시지 가져오기에 쓴다."""
     out: list[tuple[int | None, str, str]] = []

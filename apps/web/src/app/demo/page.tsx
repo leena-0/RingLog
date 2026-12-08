@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/Card";
@@ -32,7 +32,13 @@ function resultPill(it: ParsedItem) {
  * 시연 도구. mock 모드에서는 시나리오 일지를 '올린 것처럼' 처리해 결과를 보여준다.
  * live 모드에서는 같은 원문을 Slack 일지 채널에 직접 올리면 된다.
  */
+/** 시연 도구는 mock 모드 전용이다. 운영(live)에서는 시드 사용자 이름이 드러나지 않게 없는 화면으로 둔다 */
 export default function DemoPage() {
+  if (API_MODE === "live") notFound();
+  return <Demo />;
+}
+
+function Demo() {
   const router = useRouter();
   const qc = useQueryClient();
   const [results, setResults] = useState<Record<string, JournalResult>>({});

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { DepartmentManager } from "@/components/admin/DepartmentManager";
 import { FormError, messageOf } from "@/components/auth/AuthShell";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
@@ -54,6 +55,11 @@ function AdminGoals() {
             ))}
           </ul>
         )}
+        <Card className="mt-4">
+          <h2 className="font-[family-name:var(--font-display)] text-[18px]">부서</h2>
+          <p className="mb-3 text-[13px] text-ink-soft">동료들이 가입할 때 고르는 부서예요</p>
+          <DepartmentManager />
+        </Card>
       </div>
     </main>
   );

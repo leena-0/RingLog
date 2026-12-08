@@ -1,0 +1,23 @@
+# 웹과 API를 같은 주소(https://$DOMAIN)로 내보낸다. 인증서는 Caddy가 Let's Encrypt로 자동 발급·갱신한다.
+# 같은 주소라 로그인 쿠키(SameSite=Lax, Secure)가 그대로 동작하고 CORS도 필요 없다.
+{$DOMAIN} {
+	encode zstd gzip
+
+	# API: FastAPI 라우트 (/api, Slack 로그인 /auth, Slack 이벤트·봇 설치 /slack, 부서 /departments)
+	@api path /api/* /auth/* /slack/* /departments /departments/* /health
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	# 나머지는 Next.js 웹
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

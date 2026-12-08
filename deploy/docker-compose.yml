@@ -1,0 +1,81 @@
+# RingLog 운영 배포. 서버 한 대에서 docker compose로 띄운다. 자세한 순서는 deploy/README.md
+#
+#   cp .env.example .env    # 값 채우기
+#   docker compose up -d     # .env의 COMPOSE_PROFILES=llm이면 Ollama도 같이 뜬다
+#
+# 이미지는 main에 머지하면 CD가 GHCR에 올린다 (ghcr.io/<owner>/ringlog-web, -api).
+
+x-api: &api
+  image: ${IMAGE_PREFIX:-ghcr.io/leena-0/ringlog}-api:${TAG:-latest}
+  env_file: .env
+  environment:
+    DATABASE_URL: sqlite:////data/ringlog.db
+  volumes:
+    - ringlog-data:/data
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN을 .env에 정해 주세요}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - api
+    restart: unless-stopped
+
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/leena-0/ringlog}-web:${TAG:-latest}
+    restart: unless-stopped
+
+  # API. 시작할 때 DB 마이그레이션을 먼저 돌린다 (docker-entrypoint.sh)
+  api:
+    <<: *api
+
+  # 리포트 정기 작업: 매주 월요일 주간 리포트, 분기·반기 종료 다음 날 평가 근거 → 우체통 + Slack DM.
+  # 1분마다 확인하며 계속 돈다. 마이그레이션은 api가 하므로 건너뛴다.
+  scheduler:
+    <<: *api
+    command: ["python", "-m", "app.reports.scheduler"]
+    environment:
+      DATABASE_URL: sqlite:////data/ringlog.db
+      SKIP_MIGRATIONS: "1"
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # 일지 분류·막힌 일 도우미·리포트 문장 LLM. COMPOSE_PROFILES=llm일 때만 띄운다.
+  # CPU만으로도 돌지만 느리다 (qwen3:8b는 메모리 8GB 이상 권장). GPU 서버면 deploy 섹션을 추가한다.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["llm"]
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+  # 처음 한 번 모델을 받는다. 받은 모델은 볼륨에 남아 다음부터는 바로 끝난다.
+  ollama-pull:
+    image: ollama/ollama:latest
+    profiles: ["llm"]
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["sh", "-c", "sleep 5 && ollama pull ${LLM_MODEL:-qwen3:8b} && ollama pull ${EMBED_MODEL:-bge-m3}"]
+    depends_on:
+      - ollama
+    restart: "no"
+
+volumes:
+  ringlog-data: # SQLite DB. 백업 대상 (deploy/README.md)
+  caddy-data:
+  caddy-config:
+  ollama-models:

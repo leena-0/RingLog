@@ -208,7 +208,23 @@ export interface PendingLink {
   date: ISODate;
   text: string;
   parentText: string | null;
+  /** Slack 원문 링크. 워크스페이스 주소를 모르면 null */
+  slackPermalink: string | null;
   candidates: LinkCandidate[];
+}
+
+/** 정기 작업이 우체통에 넣어 둔 리포트 PDF (GET /api/mailbox/reports) */
+export interface MailboxReport {
+  id: number;
+  kind: "weekly" | "quarter" | "half";
+  title: string;
+  periodStart: ISODate;
+  periodEnd: ISODate;
+  pendingLinkCount: number;
+  llmUsed: boolean;
+  createdAt: string;
+  readAt: string | null;
+  slackSentAt: string | null;
 }
 
 /* ---------- 도움: 막힌 일 도우미 (AI 에이전트) ---------- */
@@ -302,7 +318,7 @@ export interface WeeklyReport {
   highlights: MyLink[];
   idleGoals: string[];
   outOfGoal: { date: ISODate; text: string }[];
-  /** live API만 내려준다 (mock에는 없음) */
+  /** 막힌 점과 해결. mock에는 없을 수 있다 */
   blockers?: WeeklyReportBlocker[];
   pendingCount: number;
   helpGiven: number;

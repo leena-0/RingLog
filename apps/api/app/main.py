@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
+from app.core.config import LOCAL_ENVIRONMENTS, production_problems, settings
 from app.routers import (
     auth,
     company_goals,
@@ -19,7 +19,18 @@ from app.routers import (
     workspaces,
 )
 
-app = FastAPI(title=settings.app_name)
+if problems := production_problems(settings):
+    # 운영에서 위험한 설정으로 뜨지 않게 아예 멈춘다. (로그에 무엇을 고칠지 남는다)
+    raise RuntimeError("운영 설정을 고쳐 주세요:\n- " + "\n- ".join(problems))
+
+# Swagger(/docs)는 로컬에서만. 운영에서 API 목록을 밖에 드러내지 않는다.
+local = settings.environment in LOCAL_ENVIRONMENTS
+app = FastAPI(
+    title=settings.app_name,
+    docs_url="/docs" if local else None,
+    redoc_url="/redoc" if local else None,
+    openapi_url="/openapi.json" if local else None,
+)
 
 app.add_middleware(
     CORSMiddleware,

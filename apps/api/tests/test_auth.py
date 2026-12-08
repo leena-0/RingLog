@@ -287,6 +287,29 @@ class TestAdminRole:
             "연구개발"
         ]
 
+    def test_first_admin_creates_department_before_signup(
+        self, client: TestClient, session: Session, company: Company
+    ) -> None:
+        """새 회사: 부서가 없어 가입을 못 마친 첫 관리자도 부서를 만들고 가입할 수 있다."""
+        admin = User(name="첫 관리자", email="boss@heroes.com", role=UserRole.ADMIN,
+                     company_id=company.id)  # fmt: skip
+        newbie = User(name="가입 전 사원", email="new@heroes.com", company_id=company.id)
+        session.add_all([admin, newbie])
+        session.commit()
+        h = lambda u: {"X-User-Id": str(u.id)}  # noqa: E731
+        # 화면은 이름만 보낸다. 코드는 서버가 만든다
+        res = client.post("/departments", json={"name": "운영팀"}, headers=h(admin))
+        assert res.status_code == 201 and res.json()["code"].startswith("dept-")
+        assert (
+            client.post("/departments", json={"name": "몰래"}, headers=h(newbie)).status_code == 403
+        )
+        res = client.put(
+            "/api/me/signup",
+            json={"department_id": res.json()["id"], "consent": True},
+            headers=h(admin),
+        )
+        assert res.status_code == 200 and res.json()["signed_up"]
+
 
 # ---------- 이메일 가입·로그인 ----------
 

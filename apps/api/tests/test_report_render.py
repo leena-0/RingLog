@@ -76,6 +76,11 @@ def text_of(html: str) -> str:
 
 
 class TestWeeklyHtml:
+    def test_purpose_notice(self, weekly: ReportFacts) -> None:
+        """리포트는 평가·셀프리뷰를 대신하지 않는 참고 자료라고 알린다."""
+        text = text_of(render_html(weekly, Narrative(error="down")))
+        assert "평가나 셀프리뷰를 대신하지 않으며" in text
+
     def test_unverified_notice(self, weekly: ReportFacts) -> None:
         text = text_of(render_html(weekly, Narrative(llm_ok=True, verified=False)))
         assert "2차 검증을 하지 못해" in text
@@ -146,6 +151,11 @@ class TestWeeklyHtml:
 
 
 class TestEvaluationHtml:
+    def test_purpose_notice(self, evaluation: ReportFacts) -> None:
+        text = text_of(render_html(evaluation, Narrative(error="down")))
+        assert "셀프리뷰를 대신 써 주는 문서가 아니라" in text
+        assert "셀프리뷰를 직접 작성해 주세요" in text
+
     def test_sections(self, evaluation: ReportFacts) -> None:
         text = text_of(render_html(evaluation, Narrative(error="down")))
         assert "평가 근거 패키지" in text and "2026년 4분기" in text

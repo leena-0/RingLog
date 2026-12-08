@@ -44,6 +44,17 @@
 {% if stage %}<div><span class="ai">AI 정리</span>{{ stage }}</div>{% endif %}
 {%- endmacro %}
 
+{# 리포트의 쓰임: 평가·셀프리뷰를 대신하지 않고, 셀프리뷰를 쓸 때 참고하는 자료 #}
+{% macro purpose_notice(kind) -%}
+<div class="purpose">
+{% if kind == "weekly" %}
+이 리포트는 한 주 동안의 업무일지 기록을 모아 정리한 참고 자료입니다. 평가나 셀프리뷰를 대신하지 않으며, 평가 시즌에 셀프리뷰를 쓸 때 근거로 활용할 수 있습니다.
+{% else %}
+이 패키지는 셀프리뷰를 대신 써 주는 문서가 아니라, 셀프리뷰를 쓸 때 참고할 근거 자료입니다. 업무일지에 남긴 기록과 확정된 연결만 담았기 때문에 일지에 적지 않은 일, 협업 과정과 맥락, 본인의 판단과 배운 점은 들어 있지 않습니다. 이 자료를 보며 셀프리뷰를 직접 작성해 주세요.
+{% endif %}
+</div>
+{%- endmacro %}
+
 {% macro llm_notice() -%}
 {% if n.llm_ok and n.verified == false %}
 <div class="notice">AI 문장의 2차 검증을 하지 못해 규칙 검증만 거친 문장입니다. 근거와 대조해 읽어 주세요.</div>

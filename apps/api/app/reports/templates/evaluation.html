@@ -4,6 +4,7 @@
 {% block content %}
 <h1>평가 근거 패키지</h1>
 <div class="meta">{{ f.user_name }}{% if f.department %} · {{ f.department }}{% endif %} · {{ f.period.label }} ({{ f.period.start | ymd }} ~ {{ f.period.end | ymd }}) · 생성 {{ f.generated_at.strftime("%Y.%m.%d %H:%M") }}</div>
+{{ m.purpose_notice("evaluation") }}
 {{ m.llm_notice() }}
 
 <div class="tiles">
@@ -87,7 +88,7 @@
 
 <h2>{{ period_word }} 성과 리뷰 초안</h2>
 {% if n.review %}
-  <p class="dim">AI가 위 근거로 작성한 초안입니다. 검토 후 수정해 쓰세요.</p>
+  <p class="dim">AI가 위 근거로 작성한 초안입니다. 그대로 제출하지 말고, 일지에 없는 맥락과 본인의 판단을 더해 셀프리뷰로 다시 써 주세요.</p>
   {% for c in n.review %}
   <div class="claim"><span class="ai">AI 초안</span>{% if c.label %}<span class="badge">{{ c.label }}</span> {% endif %}{{ c.text }}
     {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}

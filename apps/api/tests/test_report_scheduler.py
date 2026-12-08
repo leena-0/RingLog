@@ -273,3 +273,14 @@ class TestSingleRun:
                 assert (first, second) == (True, False)
         with scheduler.single_run(path) as again:  # 끝나면 다음 실행이 잡을 수 있다
             assert again
+
+
+def test_dm_text_says_evaluation_is_reference() -> None:
+    """평가 근거 DM은 셀프리뷰를 대신하지 않는 참고 자료라고 알린다. 주간 DM은 그대로."""
+    from app.reports.delivery import dm_text
+
+    q = MailboxItem(kind=ReportKind.QUARTER, title="2026년 4분기 평가 근거", pending_link_count=0)
+    assert "셀프리뷰를 대신하는 문서가 아니라" in dm_text(q, "나영")
+    w = MailboxItem(kind=ReportKind.WEEKLY, title="주간 리포트 12/1~12/7", pending_link_count=2)
+    text = dm_text(w, "나영")
+    assert "셀프리뷰" not in text and "확인할 연결이 2건" in text

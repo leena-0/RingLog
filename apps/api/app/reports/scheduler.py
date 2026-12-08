@@ -5,6 +5,7 @@
     uv run python -m app.reports.scheduler --once --no-slack --now 2026-12-07T09:00
 
 운영은 API·봇과 같은 서버, 같은 .env(DATABASE_URL)로 cron에서 --once를 돌린다.
+Windows에서도 돈다(잠금은 msvcrt). PDF를 만들려면 Pango가 필요하다(app/reports/render.py).
 scripts/report-cron.sh와 crontab 예시 참고. 시각 판단은 서버 시간대가 아니라 settings.timezone
 기준이라 cron은 10분마다 돌리면 된다. (월요일 09:00 주간 리포트는 09:10 전에 만들어진다)
 
@@ -27,7 +28,6 @@ scripts/report-cron.sh와 crontab 예시 참고. 시각 판단은 서버 시간�
 """
 
 import argparse
-import fcntl
 import logging
 import sys
 import tempfile
@@ -37,6 +37,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import IO
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 from sqlalchemy import make_url, select, union, update
 from sqlalchemy.exc import IntegrityError
@@ -299,16 +305,38 @@ def lock_path(database_url: str) -> Path:
 @contextmanager
 def single_run(path: Path) -> Iterator[bool]:
     """잠금을 잡으면 True. 다른 실행이 잡고 있으면 기다리지 않고 False."""
-    with open(path, "a") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with open(path, "a+") as f:
+        if not _try_lock(f):
             yield False
             return
         try:
             yield True
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            _unlock(f)
+
+
+def _try_lock(f: IO[str]) -> bool:
+    """기다리지 않고 배타 잠금을 잡는다. Windows는 msvcrt, 그 밖은 fcntl."""
+    if sys.platform == "win32":
+        f.seek(0)
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _unlock(f: IO[str]) -> None:
+    if sys.platform == "win32":
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def main() -> None:

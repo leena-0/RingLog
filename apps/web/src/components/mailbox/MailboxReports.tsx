@@ -23,6 +23,9 @@ export function MailboxReports() {
   return (
     <section>
       <div className="border-b border-[#d9d9ca] pb-3"><p className="detail-kicker">DELIVERED</p><h2 className="detail-section-title mt-1">받은 리포트</h2></div>
+      <p className="mt-3 text-[13px] text-ink-soft">
+        업무일지 기록을 모은 참고 자료예요. 셀프리뷰를 대신하지 않으니, 평가 시즌에 이 자료를 보며 셀프리뷰를 직접 써 주세요.
+      </p>
       <ul className="divide-y divide-[#deded0]">
         {data.map((r) => (
           <li key={r.id} className="grid gap-3 py-5 sm:grid-cols-[1fr_auto] sm:items-center">

@@ -2,6 +2,8 @@
 
 WeasyPrint는 Pango(시스템 라이브러리)가 필요하다. Docker 이미지에는 Pango와 한글 폰트
 (fonts-nanum)를 설치한다. 로컬 macOS는 `brew install pango` 후 쓸 수 있다.
+Windows는 MSYS2에서 `pacman -S mingw-w64-x86_64-pango`를 설치하고
+환경 변수 WEASYPRINT_DLL_DIRECTORIES=C:\msys64\mingw64\bin 을 둔다.
 API 서버가 Pango 없이도 뜨도록 weasyprint는 PDF를 만들 때 불러온다.
 """
 

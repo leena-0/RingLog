@@ -192,6 +192,15 @@ class TestDeliver:
         run(session, deliverer=FakeSlack(fail=1), refresh_home=refreshed.append)
         assert refreshed == []
 
+    def test_only_user(self, session: Session, w: dict) -> None:
+        """--user: 그 사람 리포트만 만들고 보낸다. 동료는 Slack이 연결돼 있어도 받지 않는다."""
+        w["mate"].slack_user_id = "U_MATE"
+        session.commit()
+        slack = FakeSlack()
+        result = run(session, deliverer=slack, only_user=w["me"].id)
+        assert [m.user_id for m in mailbox(session)] == [w["me"].id]
+        assert [s[0] for s in slack.sent] == ["U_ME"] and len(result.sent) == 1
+
     def test_not_sent_twice(self, session: Session, w: dict) -> None:
         slack = FakeSlack()
         run(session, deliverer=slack)
@@ -273,3 +282,14 @@ class TestSingleRun:
                 assert (first, second) == (True, False)
         with scheduler.single_run(path) as again:  # 끝나면 다음 실행이 잡을 수 있다
             assert again
+
+
+def test_dm_text_says_evaluation_is_reference() -> None:
+    """평가 근거 DM은 셀프리뷰를 대신하지 않는 참고 자료라고 알린다. 주간 DM은 그대로."""
+    from app.reports.delivery import dm_text
+
+    q = MailboxItem(kind=ReportKind.QUARTER, title="2026년 4분기 평가 근거", pending_link_count=0)
+    assert "셀프리뷰를 대신하는 문서가 아니라" in dm_text(q, "나영")
+    w = MailboxItem(kind=ReportKind.WEEKLY, title="주간 리포트 12/1~12/7", pending_link_count=2)
+    text = dm_text(w, "나영")
+    assert "셀프리뷰" not in text and "확인할 연결이 2건" in text

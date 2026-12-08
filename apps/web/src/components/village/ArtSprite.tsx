@@ -6,15 +6,15 @@ type Rect = readonly [number, number, number, number];
 
 /** Draw a source rectangle without modifying the generated raster artwork. */
 export function ArtSprite({ sheet = "sprites", cell = 0, rect, x, y, width, height = width, style, className }: {
-  sheet?: "sprites" | "floors" | "characters"; cell?: number; rect?: Rect;
+  sheet?: "sprites" | "floors" | "characters-front"; cell?: number; rect?: Rect;
   x: number; y: number; width: number; height?: number; style?: CSSProperties; className?: string;
 }) {
-  const size = sheet === "floors" ? [2172, 724] : sheet === "characters" ? [1536, 1024] : [1254, 1254];
-  const columns = sheet === "characters" ? 3 : 4;
+  const size = sheet === "floors" ? [2172, 724] : sheet === "characters-front" ? [1536, 1024] : [1254, 1254];
+  const columns = sheet === "characters-front" ? 3 : 4;
   const unit = size[0] / columns;
   const box = rect ?? [(cell % columns) * unit, Math.floor(cell / columns) * unit, unit, unit];
   return <svg x={x} y={y} width={width} height={height} viewBox={box.join(" ")} preserveAspectRatio="none" overflow="hidden" aria-hidden="true" style={style} className={className}>
-    <image href={`${ART}/${sheet}.webp`} width={size[0]} height={size[1]} />
+    <image href={`${ART}/${sheet}.${sheet === "characters-front" ? "png" : "webp"}`} width={size[0]} height={size[1]} />
   </svg>;
 }
 
@@ -31,7 +31,7 @@ const HATS = ["sprout", "acorn", "mushroom", "cloud", "blossom", "berry"];
 export function PaintedCharacter({ kind, outfitId, worker = false, x, y, size = 65, active = false }: { kind?: string | null; outfitId?: string | null; worker?: boolean; x: number; y: number; size?: number; active?: boolean }) {
   const maskId = useId();
   const cell = worker ? 13 : Math.max(0, HATS.indexOf(kind ?? "sprout"));
-  const sheet = worker ? "sprites" : "characters";
+  const sheet = worker ? "sprites" : "characters-front";
   return <g transform={`translate(${x} ${y})`}><g className={active ? "painted-worker" : undefined}>
     <defs><mask id={maskId} maskUnits="userSpaceOnUse" x={-size / 2} y={-size} width={size} height={size}><ArtSprite sheet={sheet} cell={cell} x={-size / 2} y={-size} width={size} style={{ filter: "brightness(0) invert(1)" }} /></mask></defs>
     <ArtSprite sheet={sheet} cell={cell} x={-size / 2} y={-size} width={size} />

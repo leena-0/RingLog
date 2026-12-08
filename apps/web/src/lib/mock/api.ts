@@ -1,4 +1,4 @@
-import type { RingLogApi } from "../api/client";
+import type { RingtopiaApi } from "../api/client";
 import { ApiError } from "../api/client";
 import type {
   AdminCompanyGoal,
@@ -193,7 +193,7 @@ const addDays = (date: ISODate, n: number) =>
 
 const currentQuarter = (s: MockStore) => s.quarters.find((q) => q.isCurrent)!;
 
-export const mockApi: RingLogApi = {
+export const mockApi: RingtopiaApi = {
   async visit(userId) {
     const store = load(); const me = requireUser(store);
     const owner = store.users.find(u => u.id === userId);
@@ -216,6 +216,20 @@ export const mockApi: RingLogApi = {
     const entries = JSON.parse(localStorage.getItem(`ringlog-guestbook-${userId}`) || "[]");
     entries.unshift({id: crypto.randomUUID(), authorName: me.name, text: text.trim(), createdAt: new Date().toISOString()});
     localStorage.setItem(`ringlog-guestbook-${userId}`, JSON.stringify(entries.slice(0, 100)));
+  },
+  async guestbookNotifications() {
+    const store = load(); const me = requireUser(store);
+    const entries = JSON.parse(localStorage.getItem(`ringlog-guestbook-${me.id}`) || "[]") as import("../api/types").GuestbookEntry[];
+    const lastReadId = localStorage.getItem(`ringtopia-guestbook-read-${me.id}`);
+    const readIndex = lastReadId ? entries.findIndex((entry) => entry.id === lastReadId) : -1;
+    const unread = readIndex < 0 ? entries : entries.slice(0, readIndex);
+    return delay({unreadCount: unread.length, latestAuthorName: unread[0]?.authorName ?? null});
+  },
+  async readGuestbookNotifications() {
+    const store = load(); const me = requireUser(store);
+    const entries = JSON.parse(localStorage.getItem(`ringlog-guestbook-${me.id}`) || "[]") as import("../api/types").GuestbookEntry[];
+    if (entries[0]) localStorage.setItem(`ringtopia-guestbook-read-${me.id}`, entries[0].id);
+    return delay(undefined);
   },
   async me() {
     const store = load();

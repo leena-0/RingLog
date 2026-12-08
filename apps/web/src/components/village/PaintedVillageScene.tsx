@@ -8,6 +8,7 @@ import { shortDate } from "@/lib/format";
 import { landFilter, type LandTheme } from "@/lib/customize";
 import { ART, ArtSprite, PaintedCharacter } from "./ArtSprite";
 import { PaintedBuilding, buildingHeight, labelOffset } from "./PaintedBuilding";
+import { VillageNameplate } from "./VillageNameplate";
 
 /** island-rings.webp 원본 크기 1536×1024 (나이테 간격을 고르게 맞추고 뿌리를 합성한 섬) */
 const ISLAND_SRC_HEIGHT = 1024;
@@ -16,6 +17,7 @@ const SCENE_WIDTH = 1320;
 const ISLAND_X = 600 - ISLAND_WIDTH / 2;
 const ISLAND_X_SCALE = ISLAND_WIDTH / 1536;
 const ISLAND_BOTTOM = 931 / ISLAND_SRC_HEIGHT; // 뿌리 끝(불투명 영역 하단)
+const MEADOW_PROPS_Y = 500 / ISLAND_SRC_HEIGHT; // 잔디 안쪽의 소품 밑동 위치
 /** 나이테 3칸의 가운데 높이 (원본 y 609·660·710 ÷ 1024), 안쪽 칸부터 */
 const RING_BANDS = [609 / 1024, 660 / 1024, 710 / 1024];
 
@@ -27,6 +29,7 @@ interface Props {
   onSelectRing?: (id: number) => void;
   onOpenMailbox?: () => void;
   onOpenGuestbook?: () => void;
+  guestbookUnreadCount?: number;
   onEditAvatar?: () => void;
   visiting?: boolean;
   /** 부모 상자(높이가 정해진 곳) 안에 가로·세로 모두 들어가도록 줄인다 */
@@ -34,10 +37,12 @@ interface Props {
 }
 
 const CHARACTER_SIZE = 200;
+const AVATAR_BAND = 563 / ISLAND_SRC_HEIGHT; // 잔디 앞쪽, 나이테 시작 전
+const BUILDING_ROW_GAP = 100;
 /** 건물 사이 간격: 크레인 팔(오른쪽 약 180)이 옆 건물에 닿지 않도록 */
 const BUILDING_GAP = 275;
 
-export function VillageScene({ village, me, villageName, theme, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, onEditAvatar, visiting = false, fit = false }: Props) {
+export function VillageScene({ village, me, villageName, theme, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, guestbookUnreadCount = 0, onEditAvatar, visiting = false, fit = false }: Props) {
   const [tooltip, setTooltip] = useState<{ name: string; x: number; y: number } | null>(null);
   const [openFlower, setOpenFlower] = useState<{ flower: Flower; x: number; y: number } | null>(null);
   const [ringPlays, setRingPlays] = useState<Record<number, number>>({});
@@ -50,26 +55,33 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
   }, [openFlower]);
   const hover = (name: string | null, x: number, y: number) => setTooltip(name ? { name, x, y } : null);
   const rows = Math.max(1, Math.ceil(village.goals.length / 3));
-  const platformHeight = 747 + (rows - 1) * 160;
-  const yScale = platformHeight / ISLAND_SRC_HEIGHT;
-  // 잔디 타원(원본 좌표 중심 757,365 · 반지름 552×211)을 화면 좌표로 옮긴 값
-  const grass = { cx: ISLAND_X + 757 * ISLAND_X_SCALE, cy: 365 * yScale, rx: 552 * ISLAND_X_SCALE, ry: 211 * yScale };
-  // 건물 밑동이 잔디 뒤쪽 호를 따라 놓이도록 안쪽 타원 위에 배치 (platformY 기준 상대 좌표)
-  const backArc = (x: number) => {
-    const u = Math.min(1, Math.abs(x - grass.cx) / (grass.rx * .72));
-    return grass.cy - grass.ry * .7 * Math.sqrt(1 - u * u);
+  // 건물 밑동을 잔디 뒤쪽 호에 놓는다. 비율로 계산하면 섬 높이를 늘려도 같은 자리에 남는다.
+  const backArcRatio = (x: number) => {
+    const grassCenterX = ISLAND_X + 757 * ISLAND_X_SCALE;
+    const grassRadiusX = 552 * ISLAND_X_SCALE;
+    const u = Math.min(1, Math.abs(x - grassCenterX) / (grassRadiusX * .72));
+    return (365 - 211 * .7 * Math.sqrt(1 - u * u)) / ISLAND_SRC_HEIGHT;
   };
-  const slots = village.goals.map((goal, i) => {
+  const slotSpecs = village.goals.map((goal, i) => {
     const row = Math.floor(i / 3);
     const columns = Math.min(3, village.goals.length - row * 3);
     const x = 600 + ((i % 3) - (columns - 1) / 2) * BUILDING_GAP;
-    return { goal, x, base: backArc(x) + row * 150 };
+    return { goal, x, row, arc: backArcRatio(x) };
   });
+  // 캐릭터 크기는 고정하고, 건물 앞줄과 겹칠 때만 잔디 높이를 확보한다.
+  const platformHeight = Math.max(
+    747 + (rows - 1) * 160,
+    ...slotSpecs.map(({ row, arc }) =>
+      (row * BUILDING_ROW_GAP + CHARACTER_SIZE + 12) / (AVATAR_BAND - arc)),
+  );
+  const slots = slotSpecs.map(({ goal, x, row, arc }) => ({ goal, x, base: arc * platformHeight + row * BUILDING_ROW_GAP }));
   const platformY = Math.max(15, ...slots.map(({ goal, base }) => Math.max(buildingHeight(goal), labelOffset(goal)) + 75 - base));
   const positions = slots.map(({ goal, x, base }) => ({ goal, x, y: platformY + base }));
   const groundY = platformY + 300;
   const height = platformY + platformHeight * ISLAND_BOTTOM + 12;
-  const gardenY = groundY + (rows - 1) * 150 + 88;
+  // 섬 그림은 행이 늘 때 세로로 확대된다. 소품도 같은 비율로 움직여야 나이테 밖으로 밀리지 않는다.
+  const gardenY = platformY + platformHeight * MEADOW_PROPS_Y;
+  const avatarY = platformY + platformHeight * AVATAR_BAND;
   const ringCount = village.rings.length;
   const palette = landFilter(theme?.id);
 
@@ -114,14 +126,17 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
       {village.mailboxCount > 0 && <g transform="translate(32 -112)"><circle cx={6} cy={-8} r={14} fill="#fff8e9" /><text x={6} y={-3} textAnchor="middle" fill="#8a544a" fontSize={13}>{village.mailboxCount}</text></g>}
       <text y={17} textAnchor="middle" fontSize={15} fontWeight={600} fill="#725748">우체통</text>
     </g>}
-    {onOpenGuestbook && <GuestbookBoard x={420} y={gardenY - 20} onOpen={onOpenGuestbook} />}
-    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}><PaintedCharacter kind={me.characterId} outfitId={me.outfitId} x={600} y={gardenY - 12} size={CHARACTER_SIZE} active /></g>}
+    {onOpenGuestbook && <GuestbookBoard x={420} y={gardenY - 20} onOpen={onOpenGuestbook} unreadCount={visiting ? 0 : guestbookUnreadCount} />}
+    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}><PaintedCharacter kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>}
     {tooltip && <g transform={`translate(${tooltip.x} ${tooltip.y})`} pointerEvents="none" aria-hidden="true"><g className="map-tooltip">
       <rect x={-Math.max(66, tooltip.name.length * 14 + 22) / 2} y={-36} width={Math.max(66, tooltip.name.length * 14 + 22)} height={28} rx={10} fill="#fffaf0" stroke="#c3ac87" />
       <path d="M-5 -8L0 -2L5 -8" fill="#fffaf0" />
       <text textAnchor="middle" y={-17} fill="#4b5141" fontSize={13} fontWeight={600}>{tooltip.name}</text>
     </g></g>}
   </svg>
+  <div className="village-nameplate-anchor" style={pct(600, platformY + platformHeight * .82)}>
+    <VillageNameplate name={villageName || "내 마을"} />
+  </div>
   {!visiting && positions.map(({ goal, x, y }) => {
     const status = goal.stage === "completed" ? "완공" : goal.stage === "lot" ? "착공 전" : `다음 층까지 ${goal.nextFloorIn}일`;
     return <button key={goal.id} type="button" className="goal-label" style={pct(x, y - labelOffset(goal))}

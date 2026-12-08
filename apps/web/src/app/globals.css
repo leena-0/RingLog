@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* RingLog 디자인 토큰: 파스텔 + 둥근 + 통통한 '캔디' 버튼 */
+/* Ringtopia 디자인 토큰: 파스텔 + 둥근 + 통통한 '캔디' 버튼 */
 @theme {
   --color-ink: #4a3651;
   --color-ink-soft: #75607e;
@@ -233,16 +233,20 @@ body {
 }
 @media (prefers-reduced-motion: reduce) { .guestbook-sign-body { transition: none; } }
 
-/* Village nameplate: a small paper plaque in a timber frame, same colours as the guestbook board. */
-.village-nameplate { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+/* 섬 뿌리에 박힌 작은 황금 현판. 위치와 폭은 마을 장면에 맞춰 움직인다. */
+.village-nameplate-anchor { position: absolute; z-index: 2; width: clamp(70px, 10cqw, 115px); transform: translate(-50%, -50%); pointer-events: none; }
+.village-nameplate { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .village-nameplate-board {
-  display: inline-flex; align-items: baseline; gap: 6px;
-  padding: 3px 14px 4px; border-radius: 10px;
-  background: linear-gradient(180deg, #fff6df, #f1e2bf);
-  border: 1.5px solid #b99266;
-  box-shadow: 0 2px 0 #a07a4e, inset 0 1px 0 #fffaf0;
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 23px; padding: 2px 13px;
+  border: 1.5px solid #d9910a; border-radius: 14px 14px 11px 11px;
+  background: linear-gradient(160deg, #ffe047 0%, #ffc516 54%, #e9a607 100%);
+  box-shadow: 0 2px 0 #a46a13, 0 0 0 3px #b77b22, inset 0 1px 0 #fff18d, inset 0 -2px 0 #d58a00;
 }
-.village-nameplate-name { font-family: var(--font-display); font-size: 15px; line-height: 1.3; font-weight: 600; color: #725748; }
+.village-nameplate-board::before { content: ""; position: absolute; inset: 2px; border: 1px solid #f7d340; border-radius: 11px 11px 8px 8px; pointer-events: none; }
+.village-nameplate-screw { position: absolute; z-index: 1; top: 50%; width: 7px; height: 7px; border: 1px solid #daa006; border-radius: 50%; background: #f4bd0f; box-shadow: inset 0 1px 1px #ffe768, 0 1px 2px #a36a0f; transform: translateY(-50%); }
+.village-nameplate-screw:first-child { left: 3px; }
+.village-nameplate-screw:last-child { right: 3px; }
+.village-nameplate-name { position: relative; z-index: 1; margin: 0; font-family: var(--font-display); font-size: clamp(7px, .7cqw, 9px); line-height: 1.15; font-weight: 600; text-align: center; overflow-wrap: anywhere; color: #725748; }
 .village-nameplate-owner { font-size: 11px; font-weight: 600; color: #9a7b5c; }
 .village-nameplate-sub { font-size: 12px; color: var(--color-ink-soft); }
-@media (min-width: 1024px) { .village-nameplate-name { font-size: 17px; } }

@@ -26,10 +26,12 @@ import type {
  * 화면이 쓰는 API 전체. live(FastAPI)와 mock(브라우저 시드 데이터)이 같은 모양을 구현한다.
  * 화면 코드는 어느 쪽인지 모른다.
  */
-export interface RingLogApi {
+export interface RingtopiaApi {
   visit(userId: number): Promise<import("./types").Visit>;
   guestbook(userId: number): Promise<import("./types").GuestbookEntry[]>;
   signGuestbook(userId: number, text: string): Promise<void>;
+  guestbookNotifications(): Promise<import("./types").GuestbookNotifications>;
+  readGuestbookNotifications(): Promise<void>;
   // 로그인
   me(): Promise<Me | null>;
   listDemoUsers(): Promise<User[]>; // 시연용 로그인 사용자. live는 백엔드 DEV_LOGIN=true일 때만 (아니면 빈 배열)
@@ -171,10 +173,12 @@ export async function downloadPdf(url: string, filename: string): Promise<void> 
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
-export const liveApi: RingLogApi = {
+export const liveApi: RingtopiaApi = {
   visit: (id) => http(`/api/visits/${id}`),
   guestbook: (id) => http(`/api/visits/${id}/guestbook`),
   signGuestbook: (id, text) => http(`/api/visits/${id}/guestbook`, {method: "POST", json: {text}}),
+  guestbookNotifications: () => http("/api/visits/guestbook-notifications"),
+  readGuestbookNotifications: () => http("/api/visits/guestbook-notifications/read", {method: "POST"}),
   me: () => http<Me>("/api/me").catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
   listDemoUsers: () =>
     http<User[]>("/auth/dev-users").catch((e) => (e instanceof ApiError && e.status === 404 ? [] : Promise.reject(e))),

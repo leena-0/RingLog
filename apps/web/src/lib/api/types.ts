@@ -1,5 +1,5 @@
 /**
- * RingLog API 타입.
+ * Ringtopia API 타입.
  * 백엔드(FastAPI) 응답 형식과 1:1로 맞춘다. 필드 이름은 백엔드가 snake_case로 주면
  * client.ts의 toCamel()에서 camelCase로 바꿔 받는다.
  * 계약 전체는 docs/API_CONTRACT.md 참고.
@@ -102,7 +102,7 @@ export interface CompanyGoal {
   title: string;
   /** 연결된 KPI 설명. 정성 목표면 null */
   kpi: string | null;
-  /** 레몬베이스에서 가져온 목표인지. 관리자가 RingLog에서 정하면 manual */
+  /** 레몬베이스에서 가져온 목표인지. 관리자가 Ringtopia에서 정하면 manual */
   source: "lemonbase" | "manual";
 }
 
@@ -367,4 +367,5 @@ export interface JournalResult {
 }
 
 export interface GuestbookEntry { id: string; authorName: string; text: string; createdAt: string; }
+export interface GuestbookNotifications { unreadCount: number; latestAuthorName: string | null; }
 export interface Visit { owner: User; village: Village; }

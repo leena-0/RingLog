@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 /** Warm timber and paper, scaled to sit entirely inside the meadow. */
-export function GuestbookBoard({ x, y, onOpen }: { x: number; y: number; onOpen: () => void }) {
+export function GuestbookBoard({ x, y, onOpen, unreadCount = 0 }: { x: number; y: number; onOpen: () => void; unreadCount?: number }) {
   const id = useId().replace(/:/g, "");
   return (
     <g transform={`translate(${x} ${y})`} role="button" tabIndex={0}
@@ -32,6 +32,10 @@ export function GuestbookBoard({ x, y, onOpen }: { x: number; y: number; onOpen:
         </g>
       </g>
       <text textAnchor="middle" y={27} fontSize={15} fontWeight={600} fill="#725748">방명록</text>
+      {unreadCount > 0 && <g aria-label={`새 방명록 ${unreadCount}개`} transform="translate(62 -116)">
+        <circle r={17} fill="#c85f5f" stroke="#fff8e8" strokeWidth={3} />
+        <text textAnchor="middle" dominantBaseline="central" fill="white" fontSize={13} fontWeight={700}>{unreadCount > 9 ? "9+" : unreadCount}</text>
+      </g>}
     </g>
   );
 }

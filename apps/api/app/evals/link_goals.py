@@ -5,7 +5,12 @@
 
     uv run python -m app.evals.link_goals                                   # .env의 모델·버전
     uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b --prompts v1 v2
-    uv run python -m app.evals.link_goals --models qwen3:4b --no-langfuse   # 화면 표만
+    uv run python -m app.evals.link_goals --models qwen3:4b --no-langfuse   # Langfuse 없이
+    uv run python -m app.evals.link_goals --models qwen3:4b openrouter:openai/gpt-4o-mini
+
+모델은 '제공자:모델'로 쓴다. 제공자를 안 쓰면 로컬 Ollama, openrouter:는 OpenRouter
+(.env의 OPENROUTER_API_KEY 필요). 실행할 때마다 app/evals/reports/에 조합별 리포트와
+비교 리포트(마크다운)를 남긴다.
 
 점수 (작업 단위):
 - accuracy: 정답 목표에 연결(확정 또는 우체통)되거나, 정답이 '목표 없음'일 때 연결되지 않은 비율
@@ -24,6 +29,7 @@ import statistics
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,11 +38,12 @@ from app.core.tracing import langfuse
 from app.services.goal_mapping import GoalInfo, map_goals
 from app.services.journal_structure import parse_structure
 from app.services.linker import pair_drafts
-from app.services.llm import LLM, LLMError, OllamaLLM
+from app.services.llm import LLM, LLMError, make_llm
 from app.services.prompts import Prompt, load_prompt
 
 DATA = Path(__file__).resolve().parent / "data" / "link_goals.jsonl"
 DATASET = "link-goals"
+REPORTS = Path(__file__).resolve().parent / "reports"
 
 
 def load_cases(path: Path = DATA) -> list[dict[str, Any]]:
@@ -56,12 +63,14 @@ def predict(case: dict[str, Any], llm: LLM, prompt: Prompt) -> dict[str, Any]:
     started = time.perf_counter()
     tasks: dict[str, Any] = {}
     error = None
+    asked = 0
     if structure is not None:
         try:
             mapping = map_goals(structure, goals, llm, prompt)
         except LLMError as e:
             error, mapping = str(e), None
         if mapping is not None:
+            asked = mapping.asked
             pairs = [
                 (t, m)
                 for g, m in zip(structure.groups, mapping.groups, strict=True)
@@ -77,6 +86,7 @@ def predict(case: dict[str, Any], llm: LLM, prompt: Prompt) -> dict[str, Any]:
     return {
         "tasks": tasks,
         "latency_ms": round((time.perf_counter() - started) * 1000),
+        "asked": asked,  # LLM에 물은 묶음·작업 수 (0 = 규칙만으로 끝남)
         "error": error,
     }
 
@@ -134,6 +144,8 @@ class RunSummary:
     errors: int
     wrong: list[str]
     url: str | None = None
+    sha: str = ""
+    rows: list[tuple[dict, dict]] | None = None
 
 
 def summarize(model: str, prompt: Prompt, rows: list[tuple[dict, dict]]) -> RunSummary:
@@ -151,6 +163,8 @@ def summarize(model: str, prompt: Prompt, rows: list[tuple[dict, dict]]) -> RunS
             for (case, _), s in zip(rows, scores, strict=True)
             for w in s.wrong
         ],
+        sha=prompt.sha,
+        rows=rows,
     )
 
 
@@ -232,15 +246,122 @@ def print_table(runs: list[RunSummary]) -> None:
                 print(f"  - {w}")
 
 
-def main(make_llm: Callable[[str], LLM] | None = None, argv: list[str] | None = None) -> None:
+def _safe(text: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-._" else "_" for ch in text)
+
+
+def _mark(got: dict[str, Any], want: str | None) -> str:
+    linked = got["goal"] if got["confidence"] >= settings.link_pending_threshold else None
+    return "✅" if linked == want else "❌"
+
+
+def run_report(r: RunSummary, when: datetime) -> str:
+    lines = [
+        "# 일지 → 목표 연결 평가 리포트",
+        "",
+        f"**생성 일시**: {when:%Y년 %m월 %d일 %H:%M:%S}  ",
+        f"**모델**: {r.model}  ",
+        f"**프롬프트**: {r.prompt} ({r.sha})  ",
+        f"**정확도**: {r.accuracy:.0%} · **바로 확정**: {r.confirmed:.0%} · "
+        f"**전부 맞은 일지**: {r.exact:.0%} · **평균**: {r.latency_ms:,.0f}ms · "
+        f"**오류**: {r.errors}",
+    ]
+    if r.url:
+        lines.append(f"**Langfuse**: {r.url}")
+    lines += [
+        "",
+        "---",
+        "",
+        "## 일지별 결과",
+        "",
+        "| 일지 | 정확도 | 바로 확정 | LLM 질문 수 | ms | 비고 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for case, out in r.rows or []:
+        s = score(out, case["expected"])
+        note = out.get("error") or ("모두 맞음" if s.exact else f"{len(s.wrong)}건 틀림")
+        lines.append(
+            f"| {case['id']} | {s.accuracy:.0%} | {s.confirmed:.0%} | {out.get('asked', 0)} "
+            f"| {out['latency_ms']:,} | {note} |"
+        )
+    lines += ["", "## 틀린 작업", ""]
+    lines += [f"- {w}" for w in r.wrong] or ["- 없음"]
+    lines += ["", "## 작업별 연결", ""]
+    for case, out in r.rows or []:
+        lines += [
+            f"### {case['id']}",
+            "",
+            f"> {case.get('note', '')}",
+            "",
+            "| 작업 | 연결 | 확신도 | 방법 | 정답 | |",
+            "|---|---|---|---|---|---|",
+        ]
+        tasks = out.get("tasks", {})
+        for text, want in case["expected"].items():
+            got = tasks.get(text) or {"goal": None, "confidence": 0.0, "method": "못 찾음"}
+            lines.append(
+                f"| {text} | {got['goal'] or '목표 없음'} | {got['confidence']} "
+                f"| {got['method']} | {want or '목표 없음'} | {_mark(got, want)} |"
+            )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def comparison_report(runs: list[RunSummary], when: datetime) -> str:
+    cases = len(runs[0].rows or []) if runs else 0
+    lines = [
+        "# 일지 → 목표 연결 모델 비교",
+        "",
+        f"**생성 일시**: {when:%Y년 %m월 %d일 %H:%M:%S}  ",
+        f"**정답 예시**: {cases}개 일지",
+        "",
+        "| 모델 | 프롬프트 | 정확도 | 바로 확정 | 전부 맞음 | 평균 ms | 오류 |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in sorted(runs, key=lambda r: (-r.accuracy, r.latency_ms)):
+        lines.append(
+            f"| {r.model} | {r.prompt} ({r.sha}) | {r.accuracy:.0%} | {r.confirmed:.0%} "
+            f"| {r.exact:.0%} | {r.latency_ms:,.0f} | {r.errors} |"
+        )
+    lines += [
+        "",
+        "- 정확도: 정답 목표에 연결(확정 또는 우체통)되거나, 정답이 '목표 없음'이면 안 붙은 비율",
+        "- 바로 확정: 우체통 없이 정답으로 확정된 비율",
+        "- 평균 ms: 규칙만으로 끝난 일지는 LLM 시간이 0이라 짧다",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_reports(
+    runs: list[RunSummary], out_dir: Path, when: datetime | None = None
+) -> list[Path]:
+    """조합별 리포트와 (조합이 둘 이상이면) 비교 리포트를 마크다운으로 저장한다."""
+    when = when or datetime.now()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = f"{when:%Y%m%d_%H%M%S}"
+    paths = []
+    for r in runs:
+        path = out_dir / f"{stamp}_{_safe(r.model)}_{_safe(r.prompt)}.md"
+        path.write_text(run_report(r, when), encoding="utf-8")
+        paths.append(path)
+    if len(runs) > 1:
+        path = out_dir / f"{stamp}_비교.md"
+        path.write_text(comparison_report(runs, when), encoding="utf-8")
+        paths.append(path)
+    return paths
+
+
+def main(make_llm_for: Callable[[str], LLM] | None = None, argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="일지 → 목표 연결 모델·프롬프트 비교")
     parser.add_argument("--models", nargs="+", default=[settings.link_model or settings.llm_model])
     parser.add_argument("--prompts", nargs="+", default=[settings.link_goals_prompt])
     parser.add_argument("--cases", type=Path, default=DATA, help="정답 예시 jsonl")
     parser.add_argument("--no-langfuse", action="store_true", help="Langfuse에 올리지 않는다")
+    parser.add_argument("--reports", type=Path, default=REPORTS, help="리포트 저장 폴더")
+    parser.add_argument("--no-report", action="store_true", help="리포트 파일을 남기지 않는다")
     args = parser.parse_args(argv)
 
-    make_llm = make_llm or (lambda model: OllamaLLM(model=model))
+    factory = make_llm_for or make_llm
     cases = load_cases(args.cases)
     use_langfuse = not args.no_langfuse and bool(
         settings.langfuse_public_key and settings.langfuse_secret_key.get_secret_value()
@@ -249,7 +370,11 @@ def main(make_llm: Callable[[str], LLM] | None = None, argv: list[str] | None = 
         sync_dataset(cases)
     runs: list[RunSummary] = []
     for model in args.models:
-        llm = make_llm(model)
+        try:
+            llm = factory(model)
+        except LLMError as e:
+            print(f"건너뜀: {model} ({e})")
+            continue
         for version in args.prompts:
             prompt = load_prompt("link_goals", version)
             print(f"실행: {model} · {prompt.label} ({len(cases)}개 일지)", flush=True)
@@ -265,6 +390,10 @@ def main(make_llm: Callable[[str], LLM] | None = None, argv: list[str] | None = 
         langfuse().flush()
     print()
     print_table(runs)
+    if runs and not args.no_report:
+        print()
+        for path in write_reports(runs, args.reports):
+            print(f"리포트: {path}")
 
 
 if __name__ == "__main__":

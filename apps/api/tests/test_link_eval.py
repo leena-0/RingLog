@@ -76,7 +76,7 @@ def test_score_counts_wrong_low_confidence_and_extra() -> None:
     assert len(s.wrong) == 2
 
 
-def test_cli_runs_locally(capsys, monkeypatch) -> None:
+def test_cli_runs_locally(capsys, monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(ev, "load_cases", lambda path=None: CASES[:2])
     by_id = {c["id"]: c for c in CASES[:2]}
 
@@ -87,7 +87,32 @@ def test_cli_runs_locally(capsys, monkeypatch) -> None:
 
         return ScriptedLLM(respond)
 
-    ev.main(make_llm, ["--models", "fake-a", "fake-b", "--prompts", "v1", "v2", "--no-langfuse"])
+    args = ["--models", "fake-a", "fake-b", "--prompts", "v1", "v2", "--no-langfuse"]
+    ev.main(make_llm, [*args, "--reports", str(tmp_path)])
     out = capsys.readouterr().out
     assert out.count("100%") >= 4
     assert "fake-a" in out and "link_goals/v1" in out and "link_goals/v2" in out
+
+    # 조합 4개 리포트 + 비교 리포트
+    reports = sorted(p.name for p in tmp_path.iterdir())
+    assert len(reports) == 5 and reports[-1].endswith("_비교.md")
+    one = next(p for p in tmp_path.iterdir() if "fake-a_link_goals_v2" in p.name)
+    text = one.read_text(encoding="utf-8")
+    assert "**모델**: fake-a" in text and "## 작업별 연결" in text
+    assert (
+        "| 면접 파이프라인 분석 | AI 면접 프로젝트 | 1.0 | exact | AI 면접 프로젝트 | ✅ |" in text
+    )
+    compare = (tmp_path / reports[-1]).read_text(encoding="utf-8")
+    assert compare.count("| fake-") == 4
+
+
+def test_unavailable_model_is_skipped(capsys, monkeypatch, tmp_path) -> None:
+    from app.services.llm import LLMError
+
+    monkeypatch.setattr(ev, "load_cases", lambda path=None: CASES[:1])
+
+    def make_llm(model: str):
+        raise LLMError("키 없음")
+
+    ev.main(make_llm, ["--models", "openrouter:x", "--no-langfuse", "--no-report"])
+    assert "건너뜀: openrouter:x (키 없음)" in capsys.readouterr().out

@@ -16,6 +16,7 @@ from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.models import Goal, GoalLink, GoalMember, Journal, JournalItem, LinkSource, LinkStatus
 from app.reports.facts import slack_url
+from app.services.linker import remember_alias
 from app.slack import workspaces
 
 router = APIRouter(prefix="/api", tags=["mailbox"])
@@ -63,7 +64,7 @@ def pending_links(db: DB, me: CurrentUser) -> list[PendingLinkOut]:
                 item_id=item.id,
                 date=journal.work_date,
                 text=item.text,
-                parent_text=None,
+                parent_text=item.parent_text,
                 slack_permalink=slack_url(base, journal.slack_channel_id, journal.slack_ts),
                 candidates=[],
             )
@@ -73,11 +74,27 @@ def pending_links(db: DB, me: CurrentUser) -> list[PendingLinkOut]:
     return list(by_item.values())
 
 
+def _resolve(item: JournalItem, goal_id: int | None, now: datetime) -> None:
+    """고른 목표로 확정하고 나머지 대기 후보는 거절한다. goal_id가 없으면 모두 거절(목표 밖)."""
+    chosen = None
+    for other in item.links:
+        if other.goal_id == goal_id:
+            chosen = other
+        elif other.status == LinkStatus.PENDING:
+            other.status, other.source, other.decided_at = LinkStatus.REJECTED, LinkSource.USER, now
+    if goal_id is not None:
+        if chosen is None:
+            chosen = GoalLink(goal_id=goal_id, confidence=1.0)
+            item.links.append(chosen)
+        chosen.status, chosen.source, chosen.decided_at = LinkStatus.CONFIRMED, LinkSource.USER, now
+
+
 @router.post("/goal-links/{link_id}/resolve", status_code=204)
 def resolve_link(link_id: int, body: ResolveIn, db: DB, me: CurrentUser) -> Response:
     """고른 목표로 확정하고 나머지 후보는 거절한다. goal_id가 없으면 목표 밖 업무(모두 거절).
 
-    후보에 없던 내 목표를 골라도 된다. 사람이 정한 연결(source=user)은 다음 분류의 예시가 된다.
+    후보에 없던 내 목표를 골라도 된다. 업무에 상위 프로젝트 이름이 있으면 같은 일지의 같은 상위
+    업무도 같이 정하고, 그 이름을 이 목표의 별칭으로 기억해 다음 일지부터 바로 확정한다.
     """
     link = db.get(GoalLink, link_id)
     item = db.get(JournalItem, link.journal_item_id) if link else None
@@ -86,16 +103,18 @@ def resolve_link(link_id: int, body: ResolveIn, db: DB, me: CurrentUser) -> Resp
     if body.goal_id is not None and db.get(GoalMember, (body.goal_id, me.id)) is None:
         raise HTTPException(status_code=400, detail="내 목표가 아니에요")
     now = datetime.now()
-    chosen = None
-    for other in item.links:
-        if other.goal_id == body.goal_id:
-            chosen = other
-        elif other.status == LinkStatus.PENDING:
-            other.status, other.source, other.decided_at = LinkStatus.REJECTED, LinkSource.USER, now
-    if body.goal_id is not None:
-        if chosen is None:
-            chosen = GoalLink(goal_id=body.goal_id, confidence=1.0)
-            item.links.append(chosen)
-        chosen.status, chosen.source, chosen.decided_at = LinkStatus.CONFIRMED, LinkSource.USER, now
+    _resolve(item, body.goal_id, now)
+    if item.parent_text:
+        # 같은 일지에서 같은 상위 프로젝트 아래 업무는 같은 답으로 정한다.
+        for sibling in item.journal.items:
+            if (
+                sibling.id != item.id
+                and sibling.parent_text == item.parent_text
+                and any(other.status == LinkStatus.PENDING for other in sibling.links)
+            ):
+                _resolve(sibling, body.goal_id, now)
+        if body.goal_id is not None:
+            # 다음 일지부터 이 상위 이름은 이 목표로 바로 확정한다.
+            remember_alias(db, me.id, item.parent_text, body.goal_id)
     db.commit()
     return Response(status_code=204)

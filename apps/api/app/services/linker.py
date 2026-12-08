@@ -8,8 +8,11 @@
 2. LLM이 '오늘 한 일'의 수행 업무와 상위 프로젝트(parent_text)를 뽑는다.
    (done_extraction.py, 프롬프트 app/prompts/link_goals.md) 서버가 업무 문장이 원문의
    '오늘 한 일' 안에 그대로 있는지 검증한다.
-3. 상위 프로젝트 이름이 목표 이름과 같거나 한 목표를 분명히 가리키면 그 목표에 연결한다.
-   (goal_mapping.py) 후보 목표는 존재 + 사용자가 참여자 + 그날 진행 중인 목표다.
+3. 목표 연결 (goal_mapping.py). 후보 목표는 존재 + 사용자가 참여자 + 그날 진행 중인 목표다.
+   - 별칭: 사용자가 우체통에서 고른 '상위 이름 → 목표'와 같으면 확정
+   - 이름: 상위 이름이 목표 이름과 같거나 분명히 가리키면 확정
+   - 추천: 그 밖(줄임말, 다른 이름, 상위 없음)은 비슷한 목표를 우체통 후보로 올린다.
+     사용자가 우체통에서 고르면 별칭으로 저장되어 다음 일지부터 자동으로 확정된다.
 
 '오늘 한 일' 섹션이 없는 일지는 목표에 연결하지 않는다. ([문제]·[해결] 쌍만 저장)
 LLM 호출과 일지마다의 결과는 Langfuse에 모델·프롬프트 지문 태그와 함께 남는다.
@@ -35,6 +38,7 @@ from app.core.tracing import langfuse
 from app.models import (
     CompanyGoal,
     Goal,
+    GoalAlias,
     GoalLink,
     GoalMember,
     ItemType,
@@ -47,7 +51,9 @@ from app.models import (
     User,
 )
 from app.services.done_extraction import Extracted, extract_done
-from app.services.goal_mapping import GoalInfo, match_parent
+from app.services.embeddings import Embedder, OllamaEmbedder
+from app.services.embeddings import normalize as unit
+from app.services.goal_mapping import Embed, GoalInfo, map_items, normalize
 from app.services.journal_structure import Section, Structure, parse_structure
 from app.services.llm import LLM, LLMError, make_llm
 from app.services.prompts import Prompt, load_prompt
@@ -117,6 +123,7 @@ class Draft:
     goals: dict[int, float] = field(default_factory=dict)
     pair: int | None = None  # 같은 [문제]·[해결] 쌍이면 같은 번호
     shared: bool = True  # 해결 경험을 막힌 일 도우미에 써도 되는지 (비공개면 False)
+    parent: str | None = None  # 수행 업무의 상위 프로젝트 이름
 
 
 # 서버 검증에서 버린 것. Langfuse trace에 남겨 LLM이 무엇을 틀렸는지 본다.
@@ -168,24 +175,59 @@ class Outcome:
 
 
 def structured_drafts(
-    structure: Structure, done: list[Extracted], goals: list[GoalInfo]
+    structure: Structure,
+    done: list[Extracted],
+    goals: list[GoalInfo],
+    aliases: dict[str, int] | None = None,
+    embed: Embed | None = None,
 ) -> tuple[list[Draft], list[dict[str, Any]]]:
     """수행 업무(목표 연결)와 다른 섹션의 줄(연결 없음) → 항목. Langfuse용 매핑 기록도 돌려준다."""
     titles = {g.id: g.title for g in goals}
     drafts: list[Draft] = []
     notes: list[dict[str, Any]] = []
-    for e in done:
-        m = match_parent(e.parent, goals)
-        goals_of = {m.goal_id: m.confidence} if m.goal_id is not None else {}
-        drafts.append(Draft(e.text, e.start, e.end, ItemType.DONE, goals_of))
+    matches = map_items(
+        [(e.text, e.parent) for e in done], goals, aliases, embed,
+        settings.link_suggest_min_similarity,
+    )  # fmt: skip
+    for e, found in zip(done, matches, strict=True):
+        goals_of = {m.goal_id: m.confidence for m in found if m.goal_id is not None}
+        drafts.append(Draft(e.text, e.start, e.end, ItemType.DONE, goals_of, parent=e.parent))
         notes.append(
-            {"task": e.text, "parent": e.parent, "goal": titles.get(m.goal_id),
-             "confidence": m.confidence, "method": m.method}
+            {"task": e.text, "parent": e.parent,
+             "goals": [f"{titles.get(m.goal_id)} {m.confidence} {m.method}" for m in found]}
         )  # fmt: skip
     for section, item_type in _SECTION_TYPE.items():
         for line in structure.lines(section):
             drafts.append(Draft(line.text, line.start, line.end, item_type))
     return drafts, notes
+
+
+def user_aliases(session: Session, user_id: int) -> dict[str, int]:
+    """이 사용자가 우체통에서 고른 '상위 이름 → 목표'."""
+    rows = session.execute(
+        select(GoalAlias.key, GoalAlias.goal_id).where(GoalAlias.user_id == user_id)
+    )
+    return {key: goal_id for key, goal_id in rows}
+
+
+def remember_alias(session: Session, user_id: int, parent: str, goal_id: int) -> None:
+    """우체통에서 고른 목표를 그 상위 이름의 별칭으로 저장한다. 같은 이름이면 새 답으로 바꾼다."""
+    key = normalize(parent)
+    if not key:
+        return
+    alias = session.scalar(
+        select(GoalAlias).where(GoalAlias.user_id == user_id, GoalAlias.key == key)
+    )
+    if alias is None:
+        session.add(GoalAlias(user_id=user_id, goal_id=goal_id, key=key, text=parent[:200]))
+    else:
+        alias.goal_id, alias.text = goal_id, parent[:200]
+
+
+def embed_with(embedder: Embedder | None) -> Embed | None:
+    if embedder is None:
+        return None
+    return lambda texts: [unit(v) for v in embedder.embed(texts)]
 
 
 def classify(
@@ -194,6 +236,8 @@ def classify(
     llm: LLM,
     rejected: Rejected | None = None,
     outcome: Outcome | None = None,
+    aliases: dict[str, int] | None = None,
+    embedder: Embedder | None = None,
 ) -> list[Draft]:
     rejected = [] if rejected is None else rejected
     outcome = Outcome() if outcome is None else outcome
@@ -209,7 +253,9 @@ def classify(
             prompt = goals_prompt()
             done = extract_done(rest, llm, prompt, rejected, within=span)
             outcome.prompt = prompt.label
-        drafts, outcome.mapping = structured_drafts(structure, done, goal_infos(candidates))
+        drafts, outcome.mapping = structured_drafts(
+            structure, done, goal_infos(candidates), aliases, embed_with(embedder)
+        )
         outcome.mode = "structured"
     return sorted(drafts + pairs, key=lambda d: d.start)
 
@@ -223,8 +269,9 @@ def save(session: Session, journal: Journal, drafts: list[Draft]) -> None:
     pairs: dict[int, dict[ItemType, tuple[JournalItem, Draft]]] = {}
     for seq, d in enumerate(drafts):
         item = JournalItem(
-            seq=seq, text=d.text, start_offset=d.start, end_offset=d.end, item_type=d.item_type
-        )
+            seq=seq, text=d.text, start_offset=d.start, end_offset=d.end, item_type=d.item_type,
+            parent_text=d.parent[:200] if d.parent else None,
+        )  # fmt: skip
         if d.item_type == ItemType.DONE:  # 목표에는 수행 항목만 연결한다
             for goal_id, conf in d.goals.items():
                 status = link_status(conf)
@@ -261,7 +308,14 @@ def consented(session: Session, user_id: int) -> bool:
     return user is not None and user.consented_at is not None
 
 
-def process_journal(session: Session, journal: Journal, llm: LLM, *, force: bool = False) -> bool:
+def process_journal(
+    session: Session,
+    journal: Journal,
+    llm: LLM,
+    *,
+    force: bool = False,
+    embedder: Embedder | None = None,
+) -> bool:
     """일지 하나를 분류·연결한다. 이미 처리했거나 작성자가 동의 전이면 False. LLM 실패 시 LLMError.
 
     동의 전 일지는 processed_at을 비워 두어, 동의한 뒤 run_user_backlog로 처리된다.
@@ -289,7 +343,8 @@ def process_journal(session: Session, journal: Journal, llm: LLM, *, force: bool
         rejected: Rejected = []
         outcome = Outcome()
         try:
-            drafts = classify(journal, candidates, llm, rejected, outcome)
+            aliases = user_aliases(session, journal.user_id)
+            drafts = classify(journal, candidates, llm, rejected, outcome, aliases, embedder)
         except LLMError as e:
             span.update(level="ERROR", status_message=str(e))
             raise
@@ -324,7 +379,12 @@ def process_journal(session: Session, journal: Journal, llm: LLM, *, force: bool
 
 
 def process_pending(
-    session: Session, llm: LLM, *, force: bool = False, user_id: int | None = None
+    session: Session,
+    llm: LLM,
+    *,
+    force: bool = False,
+    user_id: int | None = None,
+    embedder: Embedder | None = None,
 ) -> tuple[int, int]:
     """처리 안 된 일지를 모두 처리한다. (성공, 실패) 수를 돌려준다. 동의한 사람의 일지만."""
     query = (
@@ -340,7 +400,7 @@ def process_pending(
     ok = failed = 0
     for journal in session.scalars(query).all():
         try:
-            process_journal(session, journal, llm, force=force)
+            process_journal(session, journal, llm, force=force, embedder=embedder)
             ok += 1
         except LLMError as e:
             session.rollback()
@@ -357,7 +417,9 @@ def run_user_backlog(user_id: int) -> None:
     from app.core.db import SessionLocal
 
     with SessionLocal() as session:
-        ok, failed = process_pending(session, link_llm(), user_id=user_id)
+        ok, failed = process_pending(
+            session, link_llm(), user_id=user_id, embedder=OllamaEmbedder()
+        )
     logger.info("동의 후 밀린 일지 처리 user=%s 성공 %s 실패 %s", user_id, ok, failed)
     langfuse().flush()
 
@@ -370,7 +432,7 @@ def main() -> None:
     parser.add_argument("--all", action="store_true", help="처리한 일지도 다시 처리한다")
     args = parser.parse_args()
     with SessionLocal() as session:
-        ok, failed = process_pending(session, link_llm(), force=args.all)
+        ok, failed = process_pending(session, link_llm(), force=args.all, embedder=OllamaEmbedder())
     langfuse().flush()  # 끝나기 전에 남은 추적을 보낸다.
     print(f"처리 {ok}건, 실패 {failed}건")
 

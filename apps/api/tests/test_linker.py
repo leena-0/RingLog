@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import (
     Goal,
+    GoalAlias,
     GoalLink,
     GoalMember,
     GoalStatus,
@@ -21,7 +22,12 @@ from app.models import (
     User,
 )
 from app.services import done_extraction
-from app.services.linker import candidate_goals, process_journal, process_pending
+from app.services.linker import (
+    candidate_goals,
+    process_journal,
+    process_pending,
+    remember_alias,
+)
 from app.services.llm import LLMError
 from app.services.prompts import load_prompt
 from app.services.workdays import work_days_query
@@ -41,6 +47,15 @@ class FakeLLM:
         if isinstance(self.response, Exception):
             raise self.response
         return self.response
+
+
+class WordEmbedder:
+    """'결제'·'가이드'·'회의'가 들어 있으면 그 축이 1인 벡터. 뜻이 다르면 직교한다."""
+
+    model = "word"
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[float(w in t) for w in ("결제", "가이드", "회의")] + [0.01] for t in texts]
 
 
 class ScriptedLLMFromSystem:
@@ -186,6 +201,33 @@ def test_structured_journal(session: Session, world: dict) -> None:
     assert session.scalar(select(Resolution.id)) is not None
 
 
+def test_unmatched_parent_is_suggested_to_mailbox(session: Session, world: dict) -> None:
+    """'결제'처럼 목표 이름으로 못 정한 업무는 비슷한 목표를 우체통 후보로 올린다."""
+    j = journal(session, world["me"], RAW)
+    process_journal(session, j, FakeLLM(RAW_DONE), embedder=WordEmbedder())
+    by_text = {i.text: i for i in j.items}
+    assert [(k.goal_id, k.status) for k in by_text["재시도 횟수 설정값으로 분리"].links] == [
+        (world["payment"].id, LinkStatus.PENDING)
+    ]
+    assert by_text["팀 주간 회의 참석"].links == []  # 비슷한 목표가 없는 일반 업무
+    assert by_text["재시도 횟수 설정값으로 분리"].parent_text == "결제"
+    assert by_text["3장 초안 작성"].parent_text == "온보딩 가이드 리뉴얼"
+    assert by_text["팀 주간 회의 참석"].parent_text is None
+
+
+def test_alias_from_mailbox_confirms_next_time(session: Session, world: dict) -> None:
+    remember_alias(session, world["me"].id, "결제", world["payment"].id)
+    session.commit()
+    j = journal(session, world["me"], RAW)
+    process_journal(session, j, FakeLLM(RAW_DONE))
+    assert ("재시도 횟수 설정값으로 분리", world["payment"].id, LinkStatus.CONFIRMED) in links(j)
+
+    # 같은 이름으로 다시 고르면 새 답으로 바뀐다
+    remember_alias(session, world["me"].id, " 결제! ", world["guide"].id)
+    session.commit()
+    assert session.scalar(select(GoalAlias.goal_id)) == world["guide"].id
+
+
 def test_structured_journal_uses_prompt_file(session: Session, world: dict) -> None:
     llm = ScriptedLLMFromSystem()
     process_journal(session, journal(session, world["me"], RAW), llm)
@@ -290,6 +332,6 @@ def test_trace_records_items_and_rejections(session: Session, world: dict, monke
     assert [r["reason"] for r in rejected] == ["원문에 없거나 중복된 업무"]
     mapping = json.loads(attrs["langfuse.observation.metadata.mapping"])
     assert mapping == [
-        {"task": "가이드 수정", "parent": "온보딩 가이드 리뉴얼", "goal": "온보딩 가이드 리뉴얼",
-         "confidence": 1.0, "method": "exact"}
+        {"task": "가이드 수정", "parent": "온보딩 가이드 리뉴얼",
+         "goals": ["온보딩 가이드 리뉴얼 1.0 exact"]}
     ]  # fmt: skip

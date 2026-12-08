@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     # 확신도가 이 값 이상이면 연결 확정, pending 이상이면 우체통 확인 대상, 그 아래는 버린다.
     link_confirm_threshold: float = 0.8
     link_pending_threshold: float = 0.5
+    # 이름으로 못 정한 업무를 비슷한 목표(임베딩 코사인 유사도)로 우체통에 올리는 최소 유사도
+    link_suggest_min_similarity: float = 0.55
 
     # Langfuse (LLM 호출 추적). 키가 비어 있으면 추적하지 않는다.
     langfuse_public_key: str = ""  # pk-lf-...

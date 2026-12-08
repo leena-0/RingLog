@@ -44,7 +44,7 @@ def fake_llm(cases: list[dict]) -> ScriptedLLM:
     return ScriptedLLM(lambda system, user, schema: perfect_extraction(by_text[user]))
 
 
-# 상위 프로젝트 이름이 목표 이름과 같거나 포함되는 일지. 나머지는 이름 일치로는 못 맞힌다.
+# 상위 프로젝트 이름이 목표 이름과 같거나 포함되는 일지. 나머지는 우체통 추천에 달렸다.
 BY_NAME = {"user-example", "slack-bullets", "flat-no-indent", "no-matching-goal"}
 
 
@@ -54,9 +54,7 @@ def test_perfect_extraction(case: dict) -> None:
     s = ev.score(out, case["expected"])
     assert s.found == 1.0, s.wrong
     if case["id"] in BY_NAME:
-        assert (s.accuracy, s.exact) == (1.0, True), s.wrong
-    else:
-        assert s.accuracy < 1.0  # 줄임말·다른 이름·상위 없는 작업은 연결되지 않는다
+        assert (s.accuracy, s.confirmed, s.exact) == (1.0, 1.0, True), s.wrong
 
 
 def test_score_counts_wrong_low_confidence_and_extra() -> None:
@@ -88,7 +86,7 @@ def test_cli_runs_locally(capsys, monkeypatch, tmp_path) -> None:
     def make_llm(model: str):
         return fake_llm(CASES)
 
-    args = ["--models", "fake-a", "fake-b", "--no-langfuse"]
+    args = ["--models", "fake-a", "fake-b", "--no-langfuse", "--no-embed"]
     ev.main(make_llm, [*args, "--reports", str(tmp_path)])
     out = capsys.readouterr().out
     assert "fake-a" in out and "fake-b" in out and "link_goals@" in out
@@ -116,5 +114,17 @@ def test_unavailable_model_is_skipped(capsys, monkeypatch, tmp_path) -> None:
     def make_llm(model: str):
         raise LLMError("키 없음")
 
-    ev.main(make_llm, ["--models", "없는모델", "--no-langfuse", "--no-report"])
+    ev.main(make_llm, ["--models", "없는모델", "--no-langfuse", "--no-report", "--no-embed"])
     assert "건너뜀: 없는모델 (키 없음)" in capsys.readouterr().out
+
+
+def test_suggestion_in_mailbox_counts_as_linked_but_not_confirmed() -> None:
+    expected = {"a": "목표1", "b": "목표2"}
+    out = {
+        "tasks": {
+            "a": {"goal": "목표2", "candidates": ["목표2", "목표1"], "confidence": 0.6},
+            "b": {"goal": "목표2", "candidates": ["목표2"], "confidence": 0.9},
+        }
+    }
+    s = ev.score(out, expected)
+    assert (s.accuracy, s.confirmed) == (1.0, 0.5)

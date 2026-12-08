@@ -57,6 +57,8 @@ class JournalItem(Base):
     start_offset: Mapped[int]
     end_offset: Mapped[int]
     item_type: Mapped[ItemType | None] = mapped_column(db_enum(ItemType))  # 분류 전에는 None
+    # '오늘 한 일'에서 이 업무가 속한 상위 프로젝트 이름 (예: 1. AI 면접 프로젝트). 없으면 None.
+    parent_text: Mapped[str | None] = mapped_column(String(200))
 
     journal: Mapped[Journal] = relationship(back_populates="items")
     links: Mapped[list["GoalLink"]] = relationship(
@@ -83,3 +85,22 @@ class GoalLink(Base):
     decided_at: Mapped[datetime | None]  # 사용자가 확인/거절한 시각
 
     item: Mapped[JournalItem] = relationship(back_populates="links")
+
+
+class GoalAlias(Base):
+    """사용자가 일지에 쓰는 상위 프로젝트 이름 → 목표.
+
+    우체통에서 사람이 고른 연결로 배운다. 다음 일지부터 같은 이름이면 바로 확정한다.
+    key는 공백·기호를 뺀 소문자 이름(goal_mapping.normalize)이다.
+    """
+
+    __tablename__ = "goal_aliases"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id", ondelete="CASCADE"))
+    key: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(String(200))  # 사람이 쓴 그대로 (화면 표시용)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())

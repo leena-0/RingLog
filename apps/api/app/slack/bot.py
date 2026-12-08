@@ -42,7 +42,7 @@ Linker = Callable[[Session, Journal], None]
 def make_linker(llm: LLM, embedder: Embedder | None = None) -> Linker:
     def link(session: Session, journal: Journal) -> None:
         try:
-            if not process_journal(session, journal, llm):
+            if not process_journal(session, journal, llm, embedder=embedder):
                 return
             logger.info("일지 분류 id=%s 항목 %s개", journal.id, len(journal.items))
         except LLMError as e:

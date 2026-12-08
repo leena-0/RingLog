@@ -41,3 +41,19 @@ def test_report_llm_has_room_for_long_prompts() -> None:
 def test_make_llm_is_local_ollama() -> None:
     llm = make_llm("qwen3:4b")
     assert isinstance(llm, OllamaLLM) and llm.model == "qwen3:4b"
+
+
+def test_retries_without_think_for_models_without_thinking() -> None:
+    llm = OllamaLLM(model="gemma3:4b")
+    sent: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        sent.append(body)
+        if "think" in body:
+            return httpx.Response(400, json={"error": '"gemma3:4b" does not support thinking'})
+        return httpx.Response(200, json={"message": {"content": "{}"}, "done_reason": "stop"})
+
+    llm.client = httpx.Client(transport=httpx.MockTransport(handle), base_url="http://ollama")
+    assert llm.complete_json("s", "u", {"type": "object"}) == {}
+    assert ["think" in b for b in sent] == [True, False]

@@ -57,17 +57,19 @@ class OllamaLLM:
             input=messages,
         ) as gen:
             try:
-                res = self.client.post(
-                    "/api/chat",
-                    json={
-                        "model": self.model,
-                        "stream": False,
-                        "think": False,  # Qwen3 추론 모드를 끄면 훨씬 빠르다.
-                        "format": schema,
-                        "options": options,
-                        "messages": messages,
-                    },
-                )
+                payload = {
+                    "model": self.model,
+                    "stream": False,
+                    "think": False,  # Qwen3 추론 모드를 끄면 훨씬 빠르다.
+                    "format": schema,
+                    "options": options,
+                    "messages": messages,
+                }
+                res = self.client.post("/api/chat", json=payload)
+                if res.status_code == 400 and "think" in res.text:
+                    # 추론 모드가 없는 모델(gemma3, exaone 등)은 think 옵션 없이 다시 보낸다.
+                    payload.pop("think")
+                    res = self.client.post("/api/chat", json=payload)
                 res.raise_for_status()
                 body = res.json()
                 content = body["message"]["content"]

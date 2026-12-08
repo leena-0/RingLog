@@ -2,7 +2,8 @@
 
 정답이 있는 예시 일지(app/evals/data/link_goals.jsonl)를 실제 연결 코드로 돌린다.
 LLM이 '오늘 한 일'의 업무와 상위 프로젝트를 뽑고(app/prompts/link_goals.md), 상위 프로젝트
-이름으로 목표를 정한다.
+이름으로 목표를 정한다. 이름으로 못 정하면 비슷한 목표(bge-m3 임베딩)를 우체통 후보로 올린다.
+(평가에서는 우체통에서 정답을 고른다고 보고, 정답이 후보에 있으면 맞은 것으로 센다.)
 
     uv run python -m app.evals.link_goals                        # .env의 LINK_MODEL
     uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b
@@ -13,7 +14,7 @@ LLM이 '오늘 한 일'의 업무와 상위 프로젝트를 뽑고(app/prompts/l
 
 점수 (작업 단위):
 - found: 정답 업무를 원문 문장 그대로 뽑아낸 비율 (추출 품질)
-- accuracy: 정답 목표에 연결(확정 또는 우체통)되거나, 정답이 '목표 없음'일 때 연결되지 않은 비율
+- accuracy: 정답 목표가 확정되거나 우체통 후보에 들거나, 정답이 '목표 없음'일 때 연결되지 않은 비율
 - confirmed: 정답 목표에 바로 확정된(확신도 ≥ LINK_CONFIRM_THRESHOLD) 비율. 우체통 없이 맞힌 비율
 - exact: 일지의 모든 작업을 맞힌 일지 비율
 - latency_ms: 일지 하나를 처리한 시간
@@ -39,9 +40,10 @@ from typing import Any
 from app.core.config import settings
 from app.core.tracing import langfuse
 from app.services.done_extraction import extract_done
-from app.services.goal_mapping import GoalInfo, match_parent
+from app.services.embeddings import OllamaEmbedder
+from app.services.goal_mapping import Embed, GoalInfo, map_items
 from app.services.journal_structure import parse_structure
-from app.services.linker import pair_drafts
+from app.services.linker import embed_with, pair_drafts
 from app.services.llm import LLM, LLMError, make_llm
 from app.services.prompts import Prompt, load_prompt
 
@@ -54,7 +56,9 @@ def load_cases(path: Path = DATA) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
-def predict(case: dict[str, Any], llm: LLM, prompt: Prompt) -> dict[str, Any]:
+def predict(
+    case: dict[str, Any], llm: LLM, prompt: Prompt, embed: Embed | None = None
+) -> dict[str, Any]:
     """일지 하나를 실제 코드로 처리해 작업 → {goal, parent, confidence, method}를 돌려준다."""
     goals = [
         GoalInfo(g["id"], g["title"], g.get("shared", False), g.get("done_criteria"),
@@ -74,13 +78,18 @@ def predict(case: dict[str, Any], llm: LLM, prompt: Prompt) -> dict[str, Any]:
             done = extract_done(rest, llm, prompt, rejected, within=span)
         except LLMError as e:
             error, done = str(e), []
-        for e in done:
-            m = match_parent(e.parent, goals)
+        found = map_items(
+            [(e.text, e.parent) for e in done], goals, {}, embed,
+            settings.link_suggest_min_similarity,
+        )  # fmt: skip
+        for e, matches in zip(done, found, strict=True):
+            top = max(matches, key=lambda m: m.confidence, default=None)
             tasks[e.text] = {
-                "goal": titles.get(m.goal_id),
+                "goal": titles.get(top.goal_id) if top else None,
+                "candidates": [titles.get(m.goal_id) for m in matches],
                 "parent": e.parent,
-                "confidence": round(m.confidence, 2),
-                "method": m.method,
+                "confidence": round(top.confidence, 2) if top else 0.0,
+                "method": top.method if top else "none",
             }
     return {
         "tasks": tasks,
@@ -99,22 +108,29 @@ class Score:
     wrong: list[str]
 
 
+def _linked(got: dict[str, Any] | None) -> list[str | None]:
+    """연결되는 목표들 (확정 또는 우체통 후보). 없으면 [None]."""
+    if not got or got["confidence"] < settings.link_pending_threshold:
+        return [None]
+    return got.get("candidates") or [got["goal"]]
+
+
 def score(output: dict[str, Any], expected: dict[str, str | None]) -> Score:
     tasks = output.get("tasks", {})
-    linked_at = settings.link_pending_threshold
     confirmed_at = settings.link_confirm_threshold
     right = confirmed = found = 0
     wrong: list[str] = []
     for text, want in expected.items():
         got = tasks.get(text)
         found += got is not None
-        goal = got["goal"] if got and got["confidence"] >= linked_at else None
-        if got is not None and goal == want:
+        goals = _linked(got)
+        if got is not None and want in goals:
             right += 1
             if want is None or got["confidence"] >= confirmed_at:
                 confirmed += 1
         else:
-            wrong.append(f"{text} → {goal if got else '(작업을 못 찾음)'} (정답 {want})")
+            shown = ", ".join(str(g) for g in goals) if got else "(작업을 못 찾음)"
+            wrong.append(f"{text} → {shown} (정답 {want})")
     extra = [t for t in tasks if t not in expected]
     wrong += [f"{t} (정답에 없는 작업)" for t in extra]
     n = len(expected) or 1
@@ -172,8 +188,10 @@ def summarize(model: str, prompt: Prompt, rows: list[tuple[dict, dict]]) -> RunS
     )
 
 
-def run_local(cases: list[dict], llm: LLM, prompt: Prompt) -> list[tuple[dict, dict]]:
-    return [(case, predict(case, llm, prompt)) for case in cases]
+def run_local(
+    cases: list[dict], llm: LLM, prompt: Prompt, embed: Embed | None = None
+) -> list[tuple[dict, dict]]:
+    return [(case, predict(case, llm, prompt, embed)) for case in cases]
 
 
 def sync_dataset(cases: list[dict]) -> None:
@@ -196,7 +214,7 @@ def sync_dataset(cases: list[dict]) -> None:
 
 
 def run_langfuse(
-    cases: list[dict], llm: LLM, model: str, prompt: Prompt
+    cases: list[dict], llm: LLM, model: str, prompt: Prompt, embed: Embed | None = None
 ) -> tuple[list[tuple[dict, dict]], str | None]:
     """조합 하나를 Langfuse 데이터셋 실험(run)으로 돌린다."""
     rows: list[tuple[dict, dict]] = []
@@ -209,7 +227,7 @@ def run_langfuse(
             "goals": item.input["goals"],
             "expected": item.expected_output or {},
         }
-        out = predict(case, llm, prompt)
+        out = predict(case, llm, prompt, embed)
         rows.append((case, out))
         return out
 
@@ -255,8 +273,7 @@ def _safe(text: str) -> str:
 
 
 def _mark(got: dict[str, Any], want: str | None) -> str:
-    linked = got["goal"] if got["confidence"] >= settings.link_pending_threshold else None
-    return "✅" if linked == want else "❌"
+    return "✅" if want in _linked(got) else "❌"
 
 
 def run_report(r: RunSummary, when: datetime) -> str:
@@ -299,7 +316,7 @@ def run_report(r: RunSummary, when: datetime) -> str:
             "",
             f"> {case.get('note', '')}",
             "",
-            "| 작업 | 상위(parent_text) | 연결 | 방법 | 정답 | |",
+            "| 작업 | 상위(parent_text) | 연결(우체통이면 후보들) | 방법 | 정답 | |",
             "|---|---|---|---|---|---|",
         ]
         tasks = out.get("tasks", {})
@@ -307,8 +324,9 @@ def run_report(r: RunSummary, when: datetime) -> str:
             got = tasks.get(text) or {
                 "goal": None, "parent": None, "confidence": 0.0, "method": "추출 못 함"
             }  # fmt: skip
+            linked = ", ".join(str(g) for g in got.get("candidates") or [got["goal"]] if g)
             lines.append(
-                f"| {text} | {got.get('parent') or '-'} | {got['goal'] or '목표 없음'} "
+                f"| {text} | {got.get('parent') or '-'} | {linked or '목표 없음'} "
                 f"| {got['method']} | {want or '목표 없음'} | {_mark(got, want)} |"
             )
         extra = [t for t in tasks if t not in case["expected"]]
@@ -374,6 +392,12 @@ def main(make_llm_for: Callable[[str], LLM] | None = None, argv: list[str] | Non
     parser.add_argument("--cases", type=Path, default=DATA, help="정답 예시 jsonl")
     parser.add_argument("--no-langfuse", action="store_true", help="Langfuse에 올리지 않는다")
     parser.add_argument("--reports", type=Path, default=REPORTS, help="리포트 저장 폴더")
+    parser.add_argument(
+        "--embed-model", default=settings.embed_model, help="우체통 추천용 임베딩 모델 (bge-m3)"
+    )
+    parser.add_argument(
+        "--no-embed", action="store_true", help="임베딩 없이 글자 유사도로 추천한다"
+    )
     parser.add_argument("--no-report", action="store_true", help="리포트 파일을 남기지 않는다")
     args = parser.parse_args(argv)
 
@@ -385,6 +409,7 @@ def main(make_llm_for: Callable[[str], LLM] | None = None, argv: list[str] | Non
     if use_langfuse:
         sync_dataset(cases)
     prompt = load_prompt("link_goals")
+    embed = None if args.no_embed else embed_with(OllamaEmbedder(model=args.embed_model))
     runs: list[RunSummary] = []
     for model in args.models:
         try:
@@ -395,9 +420,9 @@ def main(make_llm_for: Callable[[str], LLM] | None = None, argv: list[str] | Non
         print(f"실행: {model} · {prompt.label} ({len(cases)}개 일지)", flush=True)
         url = None
         if use_langfuse:
-            rows, url = run_langfuse(cases, llm, model, prompt)
+            rows, url = run_langfuse(cases, llm, model, prompt, embed)
         else:
-            rows = run_local(cases, llm, prompt)
+            rows = run_local(cases, llm, prompt, embed)
         summary = summarize(model, prompt, rows)
         summary.url = url
         runs.append(summary)

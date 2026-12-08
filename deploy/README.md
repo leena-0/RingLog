@@ -18,7 +18,7 @@ ollama (선택, COMPOSE_PROFILES=llm): 일지 분류, 막힌 일 도우미, 리�
 - **서버**: Docker Engine과 Compose v2. 80·443 포트가 열려 있어야 한다.
   - Ollama를 같은 서버에서 돌리면 메모리 16GB 이상이 좋다. `qwen3:8b`는 CPU로도 돌지만, 평가 근거 PDF 한 건에 몇 분이 걸린다.
 - **도메인**: `DOMAIN`의 A 레코드를 서버 IP로 지정한다.
-- **이미지**: `main`에 머지하면 CD가 `ghcr.io/leena-0/ringlog-web`, `ringlog-api`로 올린다. 태그는 `latest`와 `sha-<커밋 7자리>` 두 가지다.
+- **이미지**: `main`에 머지하면 CD가 `ghcr.io/leena-0/ringtopia-web`, `ringtopia-api`로 올린다. 태그는 `latest`와 `sha-<커밋 7자리>` 두 가지다.
   - 패키지가 비공개라면 서버에서 한 번 로그인한다: `echo <read:packages 토큰> | docker login ghcr.io -u <GitHub 아이디> --password-stdin`
 
 ## 2. Slack 앱 설정 (api.slack.com/apps)
@@ -35,8 +35,8 @@ ollama (선택, COMPOSE_PROFILES=llm): 일지 분류, 막힌 일 도우미, 리�
 ## 3. 처음 띄우기
 
 ```bash
-git clone https://github.com/leena-0/RingLog.git ~/RingLog
-cd ~/RingLog/deploy
+git clone https://github.com/leena-0/Ringtopia.git ~/Ringtopia
+cd ~/Ringtopia/deploy
 cp .env.example .env
 vi .env            # DOMAIN, SESSION_SECRET, TOKEN_ENCRYPTION_KEY, ADMIN_EMAILS, Slack 값
 docker compose up -d
@@ -75,7 +75,7 @@ docker compose logs -f api   # "Running upgrade ..." 다음 "Uvicorn running"이
 |---|---|---|
 | Variable | `DEPLOY_HOST` | 서버 주소 |
 | Variable | `DEPLOY_USER` | SSH 사용자 (docker 그룹) |
-| Variable | `DEPLOY_PATH` | 서버의 체크아웃 경로 (기본 `~/RingLog`) |
+| Variable | `DEPLOY_PATH` | 서버의 체크아웃 경로 (기본 `~/Ringtopia`) |
 | Secret | `DEPLOY_SSH_KEY` | 그 사용자의 SSH 개인 키 |
 
 배포는 그 커밋의 이미지 태그(`sha-xxxxxxx`)를 그대로 쓴다.

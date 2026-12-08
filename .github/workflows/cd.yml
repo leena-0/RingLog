@@ -51,7 +51,7 @@ jobs:
 
   # 서버에 배포한다. 저장소 Settings > Secrets and variables > Actions에
   # 변수 DEPLOY_HOST(서버 주소)를 정했을 때만 돈다. 순서·서버 준비는 deploy/README.md
-  # - 변수: DEPLOY_HOST, DEPLOY_USER, DEPLOY_PATH(서버의 RingLog 체크아웃, 기본 ~/RingLog)
+  # - 변수: DEPLOY_HOST, DEPLOY_USER, DEPLOY_PATH(서버의 Ringtopia 체크아웃, 기본 ~/Ringtopia)
   # - 시크릿: DEPLOY_SSH_KEY (그 사용자의 SSH 개인 키)
   deploy:
     needs: build-and-push
@@ -72,7 +72,7 @@ jobs:
           envs: TAG
           script: |
             set -e
-            cd "${{ vars.DEPLOY_PATH || '$HOME/RingLog' }}"
+            cd "${{ vars.DEPLOY_PATH || '$HOME/Ringtopia' }}"
             git fetch origin main
             git checkout main
             git pull --ff-only origin main

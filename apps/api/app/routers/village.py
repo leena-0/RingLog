@@ -16,6 +16,7 @@ from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.models import (
     CompanyGoal,
+    Department,
     Flower,
     Goal,
     GoalKpi,
@@ -72,6 +73,7 @@ class QuarterOut(BaseModel):
 class MemberOut(BaseModel):
     user_id: int
     name: str
+    person_id: str | None
     character_id: str | None
     outfit_id: str | None
     work_days: int
@@ -165,6 +167,24 @@ class CompanyGoalSummaryOut(BaseModel):
     goal_count: int
     completed_count: int
     work_days_total: int
+
+
+class CompanyGoalItemOut(BaseModel):
+    """전체 목표 표에 필요한 공개 정보. 일지와 완료 기준은 포함하지 않는다."""
+
+    id: int
+    company_goal_id: int | None
+    title: str
+    owner_names: list[str]
+    owner_outfit_ids: list[str | None]  # owner_names와 같은 순서. 담당자 아바타 색
+    owner_person_ids: list[str | None]  # owner_names와 같은 순서
+    owner_character_ids: list[str | None]  # owner_names와 같은 순서
+    department_ids: list[int]
+    department_names: list[str]
+    work_days: int
+    floors: int
+    stage: Literal["lot", "frame", "building", "completed"]
+    is_mine: bool
 
 
 class GoalIn(BaseModel):
@@ -411,4 +431,52 @@ def company_summary(
                 work_days_total=sum(v.work_days for v in views),
             )
         )
+    return out
+
+
+@router.get("/company-goals/items", response_model=list[CompanyGoalItemOut])
+def company_goal_items(
+    db: DB,
+    me: CurrentUser,
+    quarter: Annotated[Literal["current"], Query()] = "current",
+) -> list[CompanyGoalItemOut]:
+    """같은 회사 이번 분기의 하위 목표 제목·담당자·진행 상태만 공개한다."""
+    q = _quarter(db, me)
+    goals = list(db.scalars(select(Goal).where(Goal.quarter_id == q.id).order_by(Goal.id)))
+    views = goal_views(db, goals)
+    user_ids = {m.user_id for v in views for m in v.members}
+    users = {
+        u.id: u
+        for u in db.scalars(
+            select(User).where(User.id.in_(user_ids), User.company_id == me.company_id)
+        )
+    } if user_ids else {}
+    department_ids = {u.department_id for u in users.values() if u.department_id is not None}
+    departments = {
+        d.id: d.name for d in db.scalars(select(Department).where(
+            Department.id.in_(department_ids), Department.company_id == me.company_id
+        ))
+    } if department_ids else {}
+    out: list[CompanyGoalItemOut] = []
+    for v in views:
+        dept_ids = sorted({
+            users[m.user_id].department_id
+            for m in v.members
+            if m.user_id in users and users[m.user_id].department_id in departments
+        })
+        out.append(CompanyGoalItemOut(
+            id=v.goal.id,
+            company_goal_id=v.goal.company_goal_id,
+            title=v.goal.title,
+            owner_names=[m.name for m in v.members],
+            owner_outfit_ids=[m.outfit_id for m in v.members],
+            owner_person_ids=[m.person_id for m in v.members],
+            owner_character_ids=[m.character_id for m in v.members],
+            department_ids=dept_ids,
+            department_names=sorted(departments[d] for d in dept_ids),
+            work_days=v.work_days,
+            floors=v.work_days // 5,
+            stage=v.as_dict()["stage"],
+            is_mine=any(m.user_id == me.id for m in v.members),
+        ))
     return out

@@ -31,7 +31,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | POST | `/auth/logout` | 세션 삭제 |
 | GET | `/api/me` | `Me` (`User` + `company{id,name}, email, role, department_id, job_title, avatar_url, signed_up, journal_count`) |
 | PUT | `/api/me/signup` | `Me` | body: `department_id`(필수), `job_title`(선택), `consent`(true여야 함) |
-| PUT | `/api/me/profile` | `Me` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
+| PUT | `/api/me/profile` | `Me` | body: `person_id`(사람, 기본 `girl1`), `character_id`(모자), `outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
 | GET | `/departments` | `Department[]` 가입 화면의 부서 목록 (내 회사 부서만) |
 | POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. body: `name`(필수), `code`(선택, 비우면 서버가 만듦). admin만 (아니면 403). 가입 전 관리자도 된다 (새 회사의 첫 부서) |
 | GET | `/api/admin/company` | `CompanySettings` (`id, name, slack_team_id, slack_team_domain, bot_installed, journal_channel_id, install_url`). admin만 |
@@ -46,7 +46,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 - 테스트·로컬 Swagger에서는 백엔드 `ALLOW_USER_ID_HEADER=true`일 때만 `X-User-Id` 헤더로 로그인한 사용자를 정할 수 있습니다
 - 역할: `.env`의 `ADMIN_EMAILS`에 있는 이메일이거나 그 워크스페이스에 봇을 처음 설치한 사람이 로그인하면 `admin`. admin은 자기 회사 설정만 관리하고, 다른 사람의 일지·우체통·리포트는 볼 수 없습니다
 - 봇 토큰은 DB에 암호화해 둡니다 (`TOKEN_ENCRYPTION_KEY`, 비우면 `SESSION_SECRET`에서 만듦). 키를 바꾸면 봇을 다시 설치해야 합니다
-- 프로필은 `users`의 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. `GoalMember`에도 `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다
+- 프로필은 `users`의 `person_id`, `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. 사람과 모자는 따로 고른다. `GoalMember`에도 `person_id`, `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다
 
 ## 마을·목표
 

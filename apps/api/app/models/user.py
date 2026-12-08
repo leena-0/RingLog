@@ -42,6 +42,8 @@ class User(Base):
     session_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
     # 내 캐릭터와 나이테 땅 (프론트 lib/customize.ts의 id). 비어 있으면 온보딩부터.
+    # 사람(얼굴·머리 모양)과 모자(character_id)는 따로 고른다. 비어 있으면 기본 사람(girl1)
+    person_id: Mapped[str | None] = mapped_column(String(30))
     character_id: Mapped[str | None] = mapped_column(String(30))
     outfit_id: Mapped[str | None] = mapped_column(String(30))
     land_id: Mapped[str | None] = mapped_column(String(30))

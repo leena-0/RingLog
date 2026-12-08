@@ -97,6 +97,19 @@ def test_village_and_company_goals(client: TestClient, two: tuple[dict, dict]) -
     assert [s["company_goal"]["title"] for s in summary] == ["남 목표"]
 
 
+def test_all_goal_items_are_company_scoped_and_hide_journals(
+    client: TestClient, two: tuple[dict, dict]
+) -> None:
+    mine, theirs = two
+    rows = client.get("/api/company-goals/items", headers=h(mine["b"])).json()
+    assert [r["title"] for r in rows] == ["우리 건물"]
+    assert rows[0]["owner_names"] == [mine["a"].name]
+    assert rows[0]["is_mine"] is False
+    assert "done_criteria" not in rows[0] and "my_links" not in rows[0]
+    other = client.get("/api/company-goals/items", headers=h(theirs["a"])).json()
+    assert [r["title"] for r in other] == ["남 건물"]
+
+
 def test_album_of_other_company_is_hidden(client: TestClient, two: tuple[dict, dict]) -> None:
     mine, theirs = two
     url = f"/api/quarters/{theirs['q3'].id}/album"

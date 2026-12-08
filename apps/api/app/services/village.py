@@ -83,6 +83,7 @@ def stage_of(work_days: int, completed: bool) -> str:
 class MemberView:
     user_id: int
     name: str
+    person_id: str | None
     character_id: str | None
     outfit_id: str | None
     work_days: int
@@ -173,6 +174,7 @@ def goal_views(session: Session, goals: Iterable[Goal], on: date | None = None) 
             MemberView(
                 user_id=m.user_id,
                 name=m.name,
+                person_id=users[m.user_id].person_id if m.user_id in users else None,
                 character_id=users[m.user_id].character_id if m.user_id in users else None,
                 outfit_id=users[m.user_id].outfit_id if m.user_id in users else None,
                 work_days=m.work_days,

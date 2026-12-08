@@ -36,6 +36,10 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. admin만 (아니면 403) |
 | GET | `/api/admin/company` | `CompanySettings` (`id, name, slack_team_id, slack_team_domain, bot_installed, journal_channel_id, install_url`). admin만 |
 | PUT | `/api/admin/company` | body: `journal_channel_id`(C로 시작, 비우면 null). `CompanySettings`. admin만. 봇을 그 채널에 초대해야 일지를 받습니다 |
+| GET | `/api/admin/company-goals` | `AdminCompanyGoal[]` (`CompanyGoal` + `goal_count`). 이번 분기 상위 목표와 그것을 고른 하위 목표 수(누구 것인지는 없음). admin만. 분기가 하나도 없는 새 회사면 달력 분기를 만든다 |
+| POST | `/api/admin/company-goals` | body: `title`(2~200자), `kpi`(선택, 비우면 정성 목표). `AdminCompanyGoal` (201). 이번 분기에 같은 이름이 있으면 409. admin만 |
+| PATCH | `/api/admin/company-goals/{id}` | body: `title`, `kpi`(보낸 값만 바꿈, `kpi: null`이면 비움). 다른 회사 것은 404. admin만 |
+| DELETE | `/api/admin/company-goals/{id}` | 204. 이 상위 목표를 고른 하위 목표가 있으면 409. admin만 |
 
 - 오류 본문은 `{detail, code}`. `detail`은 그대로 보여 줘도 되는 문장입니다 (`ApiError.message`, `ApiError.code`)
 - 세션 쿠키 `ringlog_session` = `user_id.세션버전.만료시각.서명`(HMAC, `SESSION_SECRET`), HttpOnly, SameSite=Lax, 14일. Slack 로그인과 시연용 로그인이 같은 쿠키를 만듭니다 (`app/core/auth.py`)
@@ -50,9 +54,9 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | --- | --- | --- | --- |
 | GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃(내 해결 경험이 도움이 된 일), 우체통 숫자(확인 필요 연결) |
 | GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. `floor_completed_on: [{floor, date}]`는 층마다 완성된 날(누가 일했는지는 없음). 본인이 참여자가 아니면 404 |
-| POST | `/api/goals` | `Goal` (201) | body: `company_goal_id, title, done_criteria, member_ids` (본인은 자동 포함). 회사 목표는 이번 분기 것만. KPI 고르기 화면이 생기기 전까지는 이번 분기 내 부서·전사 KPI에 '기여 대상'으로 자동 연결 |
+| POST | `/api/goals` | `Goal` (201) | 사원이 만드는 하위 목표. body: `company_goal_id`(관리자가 정한 이번 분기 상위 목표), `title, done_criteria, member_ids` (본인은 자동 포함). 이번 분기 내 부서·전사 KPI가 있으면 '기여 대상'으로 자동 연결하고, 없으면 KPI 없이 정성 목표로 만든다 |
 | POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록. 참여자만 (아니면 404) |
-| GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 지금은 DB의 회사 목표(`source: "manual"`). 레몬베이스 동기화는 나중에 |
+| GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 관리자가 정한 이번 분기 상위 목표(`source: "manual"`). 레몬베이스 동기화는 나중에 |
 | GET | `/api/users` | `User[]` | 공동 목표 참여자 고르기용 (본인 제외) |
 | GET | `/api/quarters/{id}/album` | `Album` | 지난 분기 내 목표와 꽃 |
 

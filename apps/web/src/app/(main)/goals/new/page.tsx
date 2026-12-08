@@ -1,19 +1,21 @@
 "use client";
 
 import clsx from "clsx";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
-import { ErrorBox, Loading } from "@/components/ui/States";
+import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
-import { useColleagues, useCompanyGoals, useCreateGoal } from "@/lib/hooks/queries";
+import { useColleagues, useCompanyGoals, useCreateGoal, useMe } from "@/lib/hooks/queries";
 
 export default function NewGoalPage() {
   const router = useRouter();
   const companies = useCompanyGoals();
   const colleagues = useColleagues();
   const create = useCreateGoal();
+  const admin = useMe().data?.role === "admin";
   const [companyGoalId, setCompanyGoalId] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [criteria, setCriteria] = useState("");
@@ -21,6 +23,24 @@ export default function NewGoalPage() {
 
   if (companies.isPending) return <Loading />;
   if (companies.error) return <ErrorBox error={companies.error} />;
+  if (companies.data.length === 0) {
+    return (
+      <main>
+        <TopBar title="새 목표 등록" back="/goals" />
+        <Empty>
+          {admin ? (
+            <>
+              이번 분기 상위 목표가 아직 없어요.
+              <br />
+              <Link href="/admin/goals" className="underline">상위 목표 정하러 가기</Link>
+            </>
+          ) : (
+            <>관리자가 이번 분기 상위 목표를 정하면 목표를 등록할 수 있어요</>
+          )}
+        </Empty>
+      </main>
+    );
+  }
 
   const ready = companyGoalId !== null && title.trim().length > 1 && criteria.trim().length > 3;
 
@@ -40,7 +60,8 @@ export default function NewGoalPage() {
       <TopBar title="새 목표 등록" back="/goals" sub="등록하면 마을에 부지가 생겨요" />
       <form onSubmit={submit} className="px-5 lg:px-0 lg:max-w-2xl flex flex-col gap-5">
         <fieldset>
-          <legend className="font-[family-name:var(--font-display)] text-[17px] mb-2">1. 회사 목표 고르기</legend>
+          <legend className="font-[family-name:var(--font-display)] text-[17px]">1. 상위 목표 고르기</legend>
+          <p className="text-[13px] text-ink-soft mb-2">관리자가 정한 이번 분기 상위 목표예요. 내 목표가 기여할 것을 하나 골라요</p>
           <div className="flex flex-col gap-2">
             {companies.data?.map((c) => (
               <label
@@ -64,7 +85,7 @@ export default function NewGoalPage() {
         </fieldset>
 
         <label className="flex flex-col gap-1.5">
-          <span className="font-[family-name:var(--font-display)] text-[17px]">2. 내 목표 이름</span>
+          <span className="font-[family-name:var(--font-display)] text-[17px]">2. 내 목표 이름 <span className="text-[14px] text-ink-soft font-[family-name:var(--font-body)]">(하위 목표)</span></span>
           <input className={field} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 온보딩 가이드 리뉴얼" maxLength={40} />
           <span className="text-[13px] text-ink-soft">이 이름이 그대로 건물 이름이 돼요</span>
         </label>

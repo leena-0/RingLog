@@ -1,6 +1,8 @@
 import type { RingLogApi } from "../api/client";
 import { ApiError } from "../api/client";
 import type {
+  AdminCompanyGoal,
+  CompanyGoal,
   Department,
   Goal,
   GoalDetail,
@@ -76,12 +78,41 @@ const MOCK_DEPARTMENTS: Department[] = [
   { id: 3, name: "경영관리", code: "mgmt", parentId: null },
 ];
 
+/** 시연에서 상위 목표 관리 화면을 볼 수 있는 관리자 (이나영) */
+const ADMIN_ID = 1;
+
+function requireAdmin(store: MockStore): User {
+  const me = requireUser(store);
+  if (me.id !== ADMIN_ID) throw new ApiError(403, "관리자만 할 수 있어요");
+  return me;
+}
+
+function adminGoal(store: MockStore, c: CompanyGoal): AdminCompanyGoal {
+  return { ...c, goalCount: store.goals.filter((g) => g.companyGoalId === c.id).length };
+}
+
+/** 관리자가 고칠 수 있는 이번 분기 상위 목표 */
+function myCompanyGoal(store: MockStore, id: number): CompanyGoal {
+  const c = store.companyGoals.find((x) => x.id === id && x.quarterId === currentQuarter(store).id);
+  if (!c) throw new ApiError(404, "상위 목표를 찾을 수 없어요");
+  return c;
+}
+
+function checkCompanyGoal(store: MockStore, title: string, selfId?: number): string {
+  const t = title.split(/\s+/).filter(Boolean).join(" ");
+  if (t.length < 2) throw new ApiError(422, "상위 목표 이름을 두 글자 이상 적어 주세요");
+  const q = currentQuarter(store).id;
+  if (store.companyGoals.some((c) => c.quarterId === q && c.id !== selfId && c.title.toLowerCase() === t.toLowerCase()))
+    throw new ApiError(409, "이번 분기에 같은 이름의 상위 목표가 있어요");
+  return t;
+}
+
 function toMe(store: MockStore, user: User): Me {
   return {
     ...user,
     company: { id: 1, name: "10M_Heroes" },
     email: null,
-    role: "member",
+    role: user.id === ADMIN_ID ? "admin" : "member",
     departmentId: user.id === 3 ? 2 : 3,
     jobTitle: null,
     avatarUrl: null,
@@ -292,6 +323,46 @@ export const mockApi: RingLogApi = {
     g.completedAt = store.today;
     save(store);
     return delay(computeGoal(store, g));
+  },
+
+  async adminCompanyGoals() {
+    const store = load();
+    requireAdmin(store);
+    const q = currentQuarter(store).id;
+    return delay(store.companyGoals.filter((c) => c.quarterId === q).map((c) => adminGoal(store, c)));
+  },
+  async createCompanyGoal(input) {
+    const store = load();
+    requireAdmin(store);
+    const c: CompanyGoal = {
+      id: store.nextId++,
+      quarterId: currentQuarter(store).id,
+      title: checkCompanyGoal(store, input.title),
+      kpi: input.kpi?.trim() || null,
+      source: "manual",
+    };
+    store.companyGoals.push(c);
+    save(store);
+    return delay(adminGoal(store, c));
+  },
+  async updateCompanyGoal(id, input) {
+    const store = load();
+    requireAdmin(store);
+    const c = myCompanyGoal(store, id);
+    c.title = checkCompanyGoal(store, input.title, id);
+    c.kpi = input.kpi?.trim() || null;
+    save(store);
+    return delay(adminGoal(store, c));
+  },
+  async deleteCompanyGoal(id) {
+    const store = load();
+    requireAdmin(store);
+    const c = myCompanyGoal(store, id);
+    if (adminGoal(store, c).goalCount > 0)
+      throw new ApiError(409, "이 상위 목표를 고른 목표가 있어 지울 수 없어요. 이름을 고쳐 주세요");
+    store.companyGoals = store.companyGoals.filter((x) => x.id !== id);
+    save(store);
+    return delay(undefined);
   },
 
   async companyGoals() {

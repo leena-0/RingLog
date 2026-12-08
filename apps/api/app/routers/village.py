@@ -31,7 +31,14 @@ from app.models import (
     Quarter,
     User,
 )
-from app.services.village import company_quarters, current_quarter, goal_views, my_goals, today
+from app.services.village import (
+    company_quarters,
+    current_quarter,
+    ensure_quarter,
+    goal_views,
+    my_goals,
+    today,
+)
 from app.services.workdays import floor_completions
 
 router = APIRouter(prefix="/api", tags=["village"])
@@ -169,8 +176,11 @@ class GoalIn(BaseModel):
 
 
 def _quarter(db: Session, me: User) -> Quarter:
-    """내 회사의 현재 분기."""
+    """내 회사의 현재 분기. 분기가 하나도 없는 새 회사면 달력 분기를 만든다."""
     q = current_quarter(db, me.company_id)
+    if q is None and me.company_id is not None:
+        q = ensure_quarter(db, me.company_id)
+        db.commit()
     if q is None:
         raise HTTPException(status_code=404, detail="분기 정보가 없어요")
     return q
@@ -309,6 +319,7 @@ def _kpis_for(db: Session, quarter: Quarter, me: User) -> list[Kpi]:
     """새 목표에 기여 대상으로 연결할 KPI: 이번 분기 내 부서 KPI와 전사 KPI.
 
     목표 등록 화면에 KPI 고르기가 생기기 전까지 쓰는 기본값이다. 없으면 이번 분기 KPI 전체.
+    이번 분기 KPI가 하나도 없으면 빈 목록이고, 목표는 KPI 없이 정성 목표로 만든다.
     """
     base = select(Kpi).where(Kpi.quarter_id == quarter.id).order_by(Kpi.id)
     mine = db.scalars(
@@ -319,11 +330,12 @@ def _kpis_for(db: Session, quarter: Quarter, me: User) -> list[Kpi]:
 
 @router.post("/goals", response_model=GoalOut, status_code=201)
 def create_goal(body: GoalIn, db: DB, me: CurrentUser) -> GoalOut:
-    """이번 분기 목표 등록. 회사 목표 하나를 고르고, 동료를 넣으면 공동 목표가 된다."""
+    """이번 분기 목표(하위 목표) 등록. 관리자가 정한 상위 목표 하나를 고르고 이름·완료 기준은
+    사원이 직접 정한다. 동료를 넣으면 공동 목표가 된다."""
     q = _quarter(db, me)
     company = db.get(CompanyGoal, body.company_goal_id)
     if company is None or company.quarter_id != q.id:
-        raise HTTPException(status_code=400, detail="이번 분기 회사 목표를 골라 주세요")
+        raise HTTPException(status_code=400, detail="이번 분기 상위 목표를 골라 주세요")
     member_ids = [me.id, *dict.fromkeys(i for i in body.member_ids if i != me.id)]
     found = set(
         db.scalars(select(User.id).where(User.id.in_(member_ids), User.company_id == me.company_id))
@@ -331,8 +343,6 @@ def create_goal(body: GoalIn, db: DB, me: CurrentUser) -> GoalOut:
     if found != set(member_ids):  # 없는 사람, 다른 회사 사람
         raise HTTPException(status_code=400, detail="없는 동료가 있어요")
     kpis = _kpis_for(db, q, me)
-    if not kpis:
-        raise HTTPException(status_code=400, detail="이번 분기 KPI가 없어 목표를 만들 수 없어요")
     goal = Goal(
         quarter_id=q.id,
         company_goal_id=company.id,
@@ -368,7 +378,7 @@ def company_goals(
     me: CurrentUser,
     quarter: Annotated[Literal["current"], Query()] = "current",
 ) -> list[CompanyGoalOut]:
-    """이번 분기 회사 목표. 목표를 등록할 때 하나를 고른다."""
+    """이번 분기 상위 목표(관리자가 정한 회사 목표). 사원이 목표를 등록할 때 하나를 고른다."""
     q = _quarter(db, me)
     rows = db.scalars(
         select(CompanyGoal).where(CompanyGoal.quarter_id == q.id).order_by(CompanyGoal.id)

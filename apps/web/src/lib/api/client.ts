@@ -1,8 +1,10 @@
 import type {
+  AdminCompanyGoal,
   Album,
   CompanyGoal,
   CompanySettings,
   CompanyGoalSummary,
+  CompanyGoalInput,
   CreateGoalInput,
   Department,
   Goal,
@@ -46,12 +48,18 @@ export interface RingLogApi {
   companySettings(): Promise<CompanySettings>;
   saveCompanySettings(input: { journalChannelId: string | null }): Promise<CompanySettings>;
 
+  // 상위 목표 관리 (관리자). 이번 분기 것만
+  adminCompanyGoals(): Promise<AdminCompanyGoal[]>;
+  createCompanyGoal(input: CompanyGoalInput): Promise<AdminCompanyGoal>;
+  updateCompanyGoal(id: number, input: CompanyGoalInput): Promise<AdminCompanyGoal>;
+  deleteCompanyGoal(id: number): Promise<void>; // 하위 목표가 걸려 있으면 409
+
   // 마을·목표
   village(): Promise<Village>;
   goal(goalId: number): Promise<GoalDetail>;
   createGoal(input: CreateGoalInput): Promise<Goal>;
   completeGoal(goalId: number): Promise<Goal>;
-  companyGoals(): Promise<CompanyGoal[]>; // 레몬베이스에서 동기화된 이번 분기 회사 목표
+  companyGoals(): Promise<CompanyGoal[]>; // 관리자가 정한 이번 분기 상위 목표
   colleagues(): Promise<User[]>;
   album(quarterId: number): Promise<Album>;
 
@@ -155,6 +163,12 @@ export const liveApi: RingLogApi = {
 
   companySettings: () => http<CompanySettings>("/api/admin/company"),
   saveCompanySettings: (input) => http<CompanySettings>("/api/admin/company", { method: "PUT", json: input }),
+
+  adminCompanyGoals: () => http<AdminCompanyGoal[]>("/api/admin/company-goals"),
+  createCompanyGoal: (input) => http<AdminCompanyGoal>("/api/admin/company-goals", { method: "POST", json: input }),
+  updateCompanyGoal: (id, input) =>
+    http<AdminCompanyGoal>(`/api/admin/company-goals/${id}`, { method: "PATCH", json: input }),
+  deleteCompanyGoal: (id) => http<void>(`/api/admin/company-goals/${id}`, { method: "DELETE" }),
 
   village: () => http<Village>("/api/village"),
   goal: (id) => http<GoalDetail>(`/api/goals/${id}`),

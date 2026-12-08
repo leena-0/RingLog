@@ -1,0 +1,11 @@
+{
+  "name": "Ringtopia",
+  "short_name": "Ringtopia",
+  "description": "Slack 업무일지가 목표 건물로 자라는 나의 마을",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF8EF",
+  "theme_color": "#D9EFFF",
+  "lang": "ko",
+  "icons": [{ "src": "/ringtopia-icon-cream.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

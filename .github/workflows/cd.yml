@@ -21,6 +21,8 @@ jobs:
       - name: Lowercase image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-${{ matrix.app }}" >> "$GITHUB_ENV"
 
+      - uses: docker/setup-qemu-action@v3
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -40,8 +42,42 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: apps/${{ matrix.app }}
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  # 서버에 배포한다. 저장소 Settings > Secrets and variables > Actions에
+  # 변수 DEPLOY_HOST(서버 주소)를 정했을 때만 돈다. 순서·서버 준비는 deploy/README.md
+  # - 변수: DEPLOY_HOST, DEPLOY_USER, DEPLOY_PATH(서버의 Ringtopia 체크아웃, 기본 ~/Ringtopia)
+  # - 시크릿: DEPLOY_SSH_KEY (그 사용자의 SSH 개인 키)
+  deploy:
+    needs: build-and-push
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      # 이 커밋으로 만든 이미지 태그 (metadata-action의 type=sha,format=short와 같은 모양)
+      - run: echo "TAG=sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ vars.DEPLOY_HOST }}
+          username: ${{ vars.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: TAG
+          script: |
+            set -e
+            cd "${{ vars.DEPLOY_PATH || '$HOME/Ringtopia' }}"
+            git fetch origin main
+            git checkout main
+            git pull --ff-only origin main
+            cd deploy
+            export TAG
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f

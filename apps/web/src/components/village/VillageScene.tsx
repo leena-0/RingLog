@@ -1,0 +1,1 @@
+export { VillageScene } from "./PaintedVillageScene";

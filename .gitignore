@@ -30,3 +30,15 @@ htmlcov/
 # Build
 dist/
 build/
+
+# SQLite (실제 업무일지·이메일이 들어 있을 수 있어 백업본도 올리지 않는다)
+*.db
+*.db.bak
+*.db-shm
+*.db-wal
+
+# 리포트 cron 실행 잠금 파일
+*.report-lock
+
+# 연결 모델 평가 리포트 (실행할 때마다 생김, 기록은 Langfuse에 있음)
+apps/api/app/evals/reports/

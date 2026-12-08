@@ -1,11 +1,11 @@
 """LLM으로 업무일지 '오늘 한 일'의 수행 업무를 뽑는다. (프롬프트 app/prompts/link_goals.md)
 
 LLM은 업무마다 {parent_text, text, type}을 돌려준다. 서버가 검증한다.
-- text는 원문에 그대로 있어야 한다. 없거나(지어냄·바꿔 씀) 이미 쓴 자리와 겹치면 버린다.
+- text는 '오늘 한 일' 원문에 그대로 있어야 한다. 없거나(지어냄·바꿔 씀) 겹치면 버린다.
 - type이 done이 아니면 버린다.
 - parent_text는 원문에 있는 상위 프로젝트 이름이어야 한다. 원문에 없으면 null로 본다.
 
-[문제]·[해결] 쌍은 resolutions.py가 먼저 읽고, LLM에는 그 구간을 공백으로 가린 원문을 보낸다.
+LLM에는 '오늘 한 일' 섹션만 보낸다. 섹션은 journal_structure.py가 규칙으로 나눈다.
 """
 
 import re
@@ -99,6 +99,11 @@ def validate(
     return sorted(found, key=lambda e: e.start)
 
 
+def done_section(raw: str, span: tuple[int, int]) -> tuple[int, int]:
+    """'오늘 한 일' 내용 구간을 줄 단위로 넓힌다. (첫 줄의 번호·들여쓰기까지 LLM에 보이게)"""
+    return raw.rfind("\n", 0, span[0]) + 1, span[1]
+
+
 def extract_done(
     raw: str,
     llm: LLM,
@@ -106,7 +111,16 @@ def extract_done(
     rejected: list[dict[str, Any]] | None = None,
     within: tuple[int, int] | None = None,
 ) -> list[Extracted]:
-    """raw는 [문제]·[해결]을 가린 원문. 오프셋은 원문 그대로다."""
+    """raw는 [문제]·[해결]을 가린 원문, within은 '오늘 한 일' 내용 구간. 오프셋은 원문 그대로다.
+
+    LLM에는 '오늘 한 일' 섹션만 보낸다. 입력이 짧아 빠르고, 잘된 점·어려웠던 점·내일 계획을
+    업무로 착각하거나 섞어 지어낼 여지가 없다.
+    """
     rejected = [] if rejected is None else rejected
-    out = llm.complete_json(prompt.system, prompt.render(journal=raw), SCHEMA)
-    return validate(raw, out, rejected, within)
+    start, end = done_section(raw, within) if within is not None else (0, len(raw))
+    chunk = raw[start:end]
+    out = llm.complete_json(prompt.system, prompt.render(journal=chunk), SCHEMA)
+    return [
+        Extracted(e.text, e.start + start, e.end + start, e.parent)
+        for e in validate(chunk, out, rejected)
+    ]

@@ -1,6 +1,7 @@
 import pytest
 
 from app.evals import link_goals as ev
+from app.services.done_extraction import done_section
 from app.services.journal_structure import parse_structure
 from app.services.linker import pair_drafts
 from app.services.prompts import load_prompt
@@ -43,7 +44,14 @@ def perfect_extraction(case: dict) -> dict:
 
 def fake_llm(cases: list[dict]) -> ScriptedLLM:
     """사용자 프롬프트(가린 원문)를 보고 그 일지의 정답 추출을 돌려준다."""
-    by_text = {pair_drafts(c["journal"])[1]: c for c in cases}
+    prompt = load_prompt("link_goals")
+
+    def sent(case: dict) -> str:
+        rest = pair_drafts(case["journal"])[1]
+        start, end = done_section(rest, parse_structure(rest).done_span())
+        return prompt.render(journal=rest[start:end])
+
+    by_text = {sent(c): c for c in cases}
     return ScriptedLLM(lambda system, user, schema: perfect_extraction(by_text[user]))
 
 

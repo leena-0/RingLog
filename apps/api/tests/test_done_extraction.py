@@ -42,8 +42,11 @@ def test_extracts_and_validates() -> None:
     got = extract_done(rest, llm, prompt, rejected, within=span)
 
     ((system, user),) = llm.calls
-    assert system == prompt.system and user == rest
-    assert "청크" not in user  # [문제]·[해결]은 가린 채 보낸다
+    assert system == prompt.system
+    # '오늘 한 일' 섹션만 보낸다 (첫 줄의 번호부터, 다른 섹션은 없이)
+    lines = ["- 오늘 한 일", "1. AI 면접 프로젝트", "- 면접 파이프라인 분석", "- 서버 인프라 문의"]
+    assert user == "\n".join([*lines, "2. 주간 회의 참석"])
+    assert "청크" not in user and "배포 설계" not in user
     assert [(e.text, e.parent) for e in got] == [
         ("면접 파이프라인 분석", "AI 면접 프로젝트"),
         ("서버 인프라 문의", "AI 면접 프로젝트"),
@@ -54,7 +57,7 @@ def test_extracts_and_validates() -> None:
     assert [r["reason"] for r in rejected] == [
         "원문에 없거나 중복된 업무",
         "원문에 없거나 중복된 업무",
-        "'오늘 한 일' 밖의 내용",
+        "원문에 없거나 중복된 업무",  # '오늘 한 일' 밖의 '배포 설계'는 보내지도 않았다
         "수행 업무가 아님 (plan)",
     ]
 

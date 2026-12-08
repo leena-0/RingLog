@@ -42,3 +42,6 @@ build/
 
 # 연결 모델 평가 리포트 (실행할 때마다 생김, 기록은 Langfuse에 있음)
 apps/api/app/evals/reports/
+# 실험 실행 결과 원본 (대화별 JSON, 실행 로그). 요약·보고서만 저장소에 둔다
+apps/api/experiments/*/results/**/*__*__*__*.json
+apps/api/experiments/*/results/*.log

@@ -1,0 +1,38 @@
+{
+  "qwen3:8b": {
+    "wall_s": 5.84,
+    "load_s": 5.414,
+    "think": false,
+    "think_note": ""
+  },
+  "qwen3:4b": {
+    "wall_s": 2.535,
+    "load_s": 2.322,
+    "think": false,
+    "think_note": ""
+  },
+  "qwen2.5:7b": {
+    "wall_s": 4.187,
+    "load_s": 3.815,
+    "think": false,
+    "think_note": ""
+  },
+  "qwen2.5:3b": {
+    "wall_s": 2.272,
+    "load_s": 2.083,
+    "think": false,
+    "think_note": ""
+  },
+  "qwen3:4b-instruct-2507-q4_K_M": {
+    "wall_s": 2.78,
+    "load_s": 2.564,
+    "think": false,
+    "think_note": ""
+  },
+  "gemma3:4b": {
+    "wall_s": 3.772,
+    "load_s": 3.366,
+    "think": false,
+    "think_note": ""
+  }
+}

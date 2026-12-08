@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.db import get_db
 from app.main import app
 from app.models import Quarter, User
-from app.routers.help_cards import get_embedder, get_llm
+from app.routers.help_cards import get_chat_llm, get_embedder, get_llm
 from app.services.embeddings import index_missing
 from app.services.help_agent import EXTRACT_SYSTEM, GUIDE_SYSTEM
 from app.services.llm import LLMError
@@ -43,13 +43,19 @@ def client(engine: Engine, embedder: FakeEmbedder) -> Iterator[TestClient]:
 
     def respond(system: str, _user: str, _schema: dict):
         if system == EXTRACT_SYSTEM:
-            return {"answers": {"blocker": "PG 결제 승인이 타임아웃 남", "stack": "스프링"}}
+            return {
+                "verdict": "valid",
+                "answers": {"blocker": "PG 결제 승인이 타임아웃 남", "stack": "스프링"},
+                "none": [],
+                "follow_up": "",
+            }
         if system == GUIDE_SYSTEM:
             return {"headline": "타임아웃부터", "steps": ["타임아웃 늘리기"], "check": "재현"}
         return LLMError("요약 없음 → 원문")
 
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_llm] = lambda: ScriptedLLM(respond)
+    app.dependency_overrides[get_chat_llm] = lambda: ScriptedLLM(respond)
     app.dependency_overrides[get_embedder] = lambda: embedder
     yield TestClient(app)
     app.dependency_overrides.clear()
@@ -76,7 +82,7 @@ def test_full_flow(client: TestClient, users: dict) -> None:
     ).json()
     assert card["ready"] is True  # 언제든 '바로 찾아보기' 가능
     done = {t["key"] for t in card["targets"] if t["done"]}
-    assert done == {"blocker", "stack"}
+    assert done == {"blocker"}  # 묻지 않은 항목(stack)은 저장하지 않는다
     assert 20 < card["progress"] < 80
 
     card = client.post(f"/api/help-cards/{cid}/solutions", headers=me).json()
@@ -160,3 +166,16 @@ def test_search_down_still_reaches_guide(
     assert "검색을 쓸 수 없어" in res.json()["steps"][-1]["detail"]
     res = client.post(f"/api/help-cards/{cid}/choose", json={"solution_id": None}, headers=me)
     assert res.status_code == 200 and res.json()["status"] == "reported"
+
+
+def test_blank_message_is_rejected(client: TestClient, users: dict) -> None:
+    """공백만 보낸 메시지는 대화로 치지 않는다 (질문 예산을 쓰지 않음)."""
+    me = h(users["나"])
+    cid = client.post("/api/help-cards", json={"title": "  막힌 일  "}, headers=me).json()["id"]
+    assert (
+        client.post(f"/api/help-cards/{cid}/messages", json={"text": "   "}, headers=me).status_code
+        == 422
+    )
+    card = client.get(f"/api/help-cards/{cid}", headers=me).json()
+    assert card["title"] == "막힌 일" and len(card["messages"]) == 1
+    assert client.post("/api/help-cards", json={"title": " a "}, headers=me).status_code == 422

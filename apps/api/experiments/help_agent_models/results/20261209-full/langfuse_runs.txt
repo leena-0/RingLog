@@ -1,0 +1,12 @@
+current	qwen3:8b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=dff8ddfb75445d6e
+proposed	qwen3:8b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=8894457eb15b5e90
+current	qwen3:4b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=33319506e3ae5154
+proposed	qwen3:4b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=b75988fa2a0fa38e
+current	qwen2.5:7b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=31708e1cb3f30472
+proposed	qwen2.5:7b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=e6919d42e00800ab
+current	qwen2.5:3b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=017bfc6ed8f481fa
+proposed	qwen2.5:3b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=156299a3c09356e8
+current	qwen3:4b-instruct-2507-q4_K_M	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=8d91bb36ae0f15fc
+proposed	qwen3:4b-instruct-2507-q4_K_M	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=57bc7c6208635139
+current	gemma3:4b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=3e17a780b758f4ee
+proposed	gemma3:4b	https://us.cloud.langfuse.com/project/cmx9cx0vz031iad0eq4q9hhc5/experiments/results?baseline=d0175b6f37f1c68a

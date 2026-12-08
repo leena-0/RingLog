@@ -79,6 +79,13 @@ class Settings(BaseSettings):
     # 일지 → 목표 연결 전용 모델. 비우면 llm_model. 연결은 짧은 질문이라 작은 모델(qwen3:4b 등)로
     # 빠르게 돌릴 수 있다. 어떤 모델이 충분히 정확한지는 app.evals.link_goals로 비교한다.
     link_model: str = ""
+    # 막힌 일 도우미 대화(답 판단·항목 정리·다시 묻기) 전용 모델. 비우면 llm_model.
+    # experiments/help_agent_models 비교에서 gemma3:4b가 속도·품질 균형이 가장 좋았다.
+    # 해결 경험 요약·가이드 작성은 비교하지 않아 llm_model 그대로 쓴다.
+    help_model: str = "gemma3:4b"
+    # 대화 한 번의 응답 토큰 한도. 정상 응답은 100~200토큰. 모델이 같은 말을 반복하면
+    # 2048토큰까지 1분 넘게 생성하므로 짧게 끊는다.
+    help_max_tokens: int = 512
     # 막힌 일 도우미: 동료 해결 경험 검색용 임베딩. `ollama pull bge-m3` 후 사용
     embed_model: str = "bge-m3"
     # 막힌 일과 해결 경험의 유사도(코사인)가 이 값 미만이면 보여 주지 않는다. 실제 일지로 조정한다.

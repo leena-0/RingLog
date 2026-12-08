@@ -11,11 +11,12 @@ from functools import cache
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
+from app.core.config import settings
 from app.core.db import get_db
 from app.models import Flower, Goal, GoalMember, HelpCard, HelpCardStatus, User
 from app.reports.periods import local_date_from_db
@@ -32,7 +33,16 @@ DB = Annotated[Session, Depends(get_db)]
 
 @cache
 def get_llm() -> LLM:
+    """해결 경험 요약·검색어 바꾸기·가이드 작성."""
     return OllamaLLM()
+
+
+@cache
+def get_chat_llm() -> LLM:
+    """대화(답 판단·항목 정리·다시 묻기). 빠른 전용 모델."""
+    return OllamaLLM(
+        model=settings.help_model or settings.llm_model, max_tokens=settings.help_max_tokens
+    )
 
 
 @cache
@@ -41,6 +51,7 @@ def get_embedder() -> Embedder:
 
 
 Agent = Annotated[LLM, Depends(get_llm)]
+ChatAgent = Annotated[LLM, Depends(get_chat_llm)]
 Search = Annotated[Embedder, Depends(get_embedder)]
 
 
@@ -173,12 +184,14 @@ def _card(db: Session, card_id: int, me: User) -> HelpCard:
 
 
 class CardIn(BaseModel):
-    title: str = Field(min_length=2, max_length=100)  # 막힌 업무 이름
+    # 막힌 업무 이름. 앞뒤 공백을 지운 뒤 길이를 본다
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
     goal_id: int | None = None
 
 
 class MessageIn(BaseModel):
-    text: str = Field(min_length=1, max_length=2000)
+    # 공백만 보낸 메시지는 받지 않는다 (지운 뒤 길이를 본다)
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
 class ChooseIn(BaseModel):
@@ -238,13 +251,13 @@ def delete_card(card_id: int, db: DB, me: CurrentUser) -> Response:
 
 @router.post("/help-cards/{card_id}/messages", response_model=HelpCardDetail)
 def send_message(
-    card_id: int, body: MessageIn, db: DB, me: CurrentUser, llm: Agent
+    card_id: int, body: MessageIn, db: DB, me: CurrentUser, llm: ChatAgent
 ) -> HelpCardDetail:
     """내 답 → AI가 항목을 정리하고 다음 질문. 다 모이면 ready=true."""
     card = _card(db, card_id, me)
     if card.status not in (HelpCardStatus.DRAFT, HelpCardStatus.CHATTING):
         raise HTTPException(status_code=409, detail="대화가 끝난 카드예요")
-    help_agent.reply(db, llm, card, body.text.strip())
+    help_agent.reply(db, llm, card, body.text)
     db.commit()
     return detail(db, card)
 

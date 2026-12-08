@@ -32,6 +32,10 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+# 실험 데이터(더미데이터 원문)와 한국어 프롬프트는 줄을 나누면 원문과 대조하기 어렵다
+"experiments/**" = ["E501"]
+
 [tool.ruff.lint.isort]
 # 로컬 alembic/ 폴더를 alembic 패키지와 헷갈리지 않도록 지정
 known-first-party = ["app"]

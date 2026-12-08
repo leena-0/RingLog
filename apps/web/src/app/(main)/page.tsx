@@ -37,7 +37,7 @@ export default function VillagePage() {
           transparentSky
           fit
           theme={landOf(profile?.landId)}
-          me={profile ? { userId: me.data?.id, characterId: profile.characterId, outfitId: profile.outfitId } : null}
+          me={profile ? { userId: me.data?.id, personId: profile.personId, characterId: profile.characterId, outfitId: profile.outfitId } : null}
           villageName={profile?.villageName || `${me.data?.name ?? "나"}의 마을`}
           onSelectGoal={(id) => router.push(`/goals/${id}`)}
           onSelectRing={(qid) => router.push(`/album/${qid}`)}

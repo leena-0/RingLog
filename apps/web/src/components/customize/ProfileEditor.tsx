@@ -5,19 +5,25 @@ import clsx from "clsx";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import type { Village } from "@/lib/api/types";
-import { CHARACTERS, LANDS, OUTFITS, landFilter, landOf, type LandTheme } from "@/lib/customize";
-import { useMe, useVillage } from "@/lib/hooks/queries";
-import { CharacterBadge } from "../character/Character";
+import type { Goal, Village } from "@/lib/api/types";
+import { CHARACTERS, DEFAULT_PERSON, HATS_ART_READY, LANDS, OUTFITS, PEOPLE, landFilter, landOf, personAvailable, type LandTheme } from "@/lib/customize";
+import { useMe } from "@/lib/hooks/queries";
+import { PaintedBadge } from "../village/ArtSprite";
 import { Card } from "../ui/Card";
 import { VillageScene } from "../village/VillageScene";
 
 const STEPS = ["캐릭터", "나이테 땅", "마을 이름"] as const;
 
-const EMPTY_VILLAGE: Village = {
+/** 미리보기용 예시 건물: 완공·공사 중·골조 단계를 하나씩 보여 준다 */
+const exampleGoal = (id: number, stage: Goal["stage"], floors: number, craneActive: boolean): Goal => ({
+  id, quarterId: 0, companyGoalId: 0, companyGoalTitle: "", title: "", doneCriteria: "", isShared: false, members: [],
+  workDays: floors * 5, floors, nextFloorIn: 3, lastWorkDate: null, craneActive, stage, completedAt: null,
+});
+
+const EXAMPLE_VILLAGE: Village = {
   quarter: { id: 0, label: "이번 분기", startDate: "", endDate: "", isCurrent: true },
   today: "",
-  goals: [],
+  goals: [exampleGoal(-1, "completed", 3, false), exampleGoal(-2, "building", 2, true), exampleGoal(-3, "frame", 0, true)],
   rings: [],
   flowers: [],
   mailboxCount: 0,
@@ -39,9 +45,9 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
   const router = useRouter();
   const qc = useQueryClient();
   const me = useMe();
-  const village = useVillage(!!me.data);
   const p = me.data?.profile;
   const [step, setStep] = useState(0);
+  const [personId, setPersonId] = useState<string>(p?.personId && personAvailable(p.personId) ? p.personId : DEFAULT_PERSON);
   const [characterId, setCharacterId] = useState<string>(p?.characterId ?? "sprout");
   const [outfitId, setOutfitId] = useState<string>(p?.outfitId ?? "pink");
   const [landId, setLandId] = useState<string>(p?.landId ?? "forest");
@@ -50,7 +56,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
 
   const finish = async () => {
     setSaving(true);
-    await api.saveProfile({ characterId, outfitId, landId, villageName: villageName || `${me.data?.name ?? ""}의 마을` });
+    await api.saveProfile({ personId, characterId, outfitId, landId, villageName: villageName || `${me.data?.name ?? ""}의 마을` });
     await qc.invalidateQueries();
     router.replace("/");
   };
@@ -62,9 +68,9 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
     <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-8 lg:items-start">
       <div className="lg:sticky lg:top-6">
         <div className="rounded-[var(--radius-blob)] overflow-hidden shadow-[var(--shadow-soft)] border-2 border-paper">
-          <VillageScene village={village.data ?? EMPTY_VILLAGE} theme={theme} me={{ characterId, outfitId }} villageName={villageName || undefined} />
+          <VillageScene village={EXAMPLE_VILLAGE} preview onOpenGuestbook={() => undefined} theme={theme} me={{ personId, characterId, outfitId }} villageName={villageName || undefined} />
         </div>
-        <p className="text-center text-[13px] text-ink-soft mt-2">미리보기 · 고르는 대로 바로 바뀌어요</p>
+        <p className="text-center text-[13px] text-ink-soft mt-2">예시 마을 미리보기 · 고르는 대로 바로 바뀌어요</p>
       </div>
 
       <div className="mt-5 lg:mt-0">
@@ -77,7 +83,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                 aria-current={i === step ? "step" : undefined}
                 className={clsx(
                   "w-full min-h-11 rounded-full font-[family-name:var(--font-display)] text-[14px] border-2",
-                  i === step ? "bg-pink border-pink-deep" : i < step ? "bg-mint-soft border-mint" : "bg-paper border-line text-ink-soft",
+                  i === step ? "border-[#8a6a4f] bg-[#8a6a4f] text-[#fffaf0]" : i < step ? "border-[#b9dfc1] bg-[#e4f2e3] text-[#3f5a3a]" : "bg-paper border-line text-ink-soft",
                 )}
               >
                 {i + 1}. {s}
@@ -89,8 +95,34 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
         {step === 0 && (
           <section className="mt-5">
             <h2 className="font-[family-name:var(--font-display)] text-[22px]">나를 닮은 캐릭터를 골라요</h2>
-            <p className="text-[14px] text-ink-soft">마을에서는 안전모를 쓰고 일해요.</p>
-            <div className="mt-3 grid grid-cols-3 gap-2.5">
+            <p className="text-[14px] text-ink-soft">사람, 모자, 옷 색을 골라요. 고른 모자를 안전모 삼아 마을에서 건물을 지어요.</p>
+            <h3 className="font-[family-name:var(--font-display)] text-[17px] mt-4">사람</h3>
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              {PEOPLE.map((person) => {
+                const ready = personAvailable(person.id);
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    aria-pressed={personId === person.id}
+                    disabled={!ready}
+                    onClick={() => setPersonId(person.id)}
+                    className={clsx(
+                      "flex flex-col items-center gap-1 rounded-[18px] border-2 bg-paper py-2 transition-transform active:scale-95 disabled:cursor-not-allowed",
+                      personId === person.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : ready ? "border-line hover:border-[#b9dfc1]" : "border-dashed border-line opacity-60",
+                    )}
+                  >
+                    {ready
+                      ? <PaintedBadge person={person.id} outfitId={outfitId} bare size={84} />
+                      : <span className="grid size-[84px] place-items-center rounded-full bg-[#efe8da] text-[11px] text-ink-soft" aria-hidden="true">준비 중</span>}
+                    <span className="font-[family-name:var(--font-display)] text-[14px]">{person.name}{!ready && <span className="sr-only"> (그림 준비 중)</span>}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {HATS_ART_READY && <>
+            <h3 className="font-[family-name:var(--font-display)] text-[17px] mt-5">모자</h3>
+            <div className="mt-2 grid grid-cols-3 gap-2.5">
               {CHARACTERS.map((c) => (
                 <button
                   key={c.id}
@@ -99,14 +131,15 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   onClick={() => setCharacterId(c.id)}
                   className={clsx(
                     "flex flex-col items-center rounded-[22px] border-2 bg-paper pt-2 pb-2.5 transition-transform active:scale-95",
-                    characterId === c.id ? "border-pink-deep bg-pink-soft" : "border-line",
+                    characterId === c.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[#b9dfc1]",
                   )}
                 >
-                  <CharacterBadge kind={c.id} outfitId={outfitId} size={72} />
+                  <PaintedBadge person={personId} kind={c.id} outfitId={outfitId} size={76} />
                   <span className="font-[family-name:var(--font-display)] text-[15px]">{c.name}</span>
                 </button>
               ))}
             </div>
+            </>}
             <h3 className="font-[family-name:var(--font-display)] text-[17px] mt-5">옷 색</h3>
             <div className="mt-2 flex flex-wrap gap-2.5">
               {OUTFITS.map((o) => (
@@ -116,7 +149,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   aria-label={o.name}
                   aria-pressed={outfitId === o.id}
                   onClick={() => setOutfitId(o.id)}
-                  className={clsx("size-11 rounded-full border-4", outfitId === o.id ? "border-ink" : "border-paper shadow-[var(--shadow-soft)]")}
+                  className={clsx("size-11 rounded-full border-4", outfitId === o.id ? "border-[#8a6a4f]" : "border-paper shadow-[var(--shadow-soft)]")}
                   style={{ background: o.color }}
                 />
               ))}
@@ -135,7 +168,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   type="button"
                   aria-pressed={landId === l.id}
                   onClick={() => setLandId(l.id)}
-                  className={clsx("rounded-[22px] border-2 bg-paper p-2 text-left transition-transform active:scale-95", landId === l.id ? "border-pink-deep bg-pink-soft" : "border-line")}
+                  className={clsx("rounded-[22px] border-2 bg-paper p-2 text-left transition-transform active:scale-95", landId === l.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[#b9dfc1]")}
                 >
                   <LandMini t={l} />
                   <span className="block font-[family-name:var(--font-display)] text-[15px] mt-1.5 px-1">{l.name}</span>
@@ -150,12 +183,12 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
           <section className="mt-5">
             <h2 className="font-[family-name:var(--font-display)] text-[22px]">마을 이름을 지어요</h2>
             <label className="mt-3 flex flex-col gap-1.5">
-              <span className="text-[14px] text-ink-soft">그루터기 앞에 새겨져요 (나만 볼 수 있어요)</span>
+              <span className="text-[14px] text-ink-soft">그루터기 앞에 새겨져요</span>
               <input
                 value={villageName}
                 maxLength={16}
                 onChange={(e) => setVillageName(e.target.value)}
-                className="w-full rounded-2xl border-2 border-line bg-paper px-4 py-3 text-[16px] outline-none focus:border-pink"
+                className="w-full rounded-2xl border-2 border-line bg-paper px-4 py-3 text-[16px] outline-none focus:border-[#8a6a4f]"
               />
             </label>
             <Card className="mt-4 bg-lemon-soft border-lemon text-[14px] leading-relaxed">
@@ -171,12 +204,12 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
             </button>
           )}
           {last || mode === "edit" ? (
-            <button type="button" className="candy flex-[2]" disabled={saving} onClick={finish}>
+            <button type="button" className="candy candy-mint flex-[2]" disabled={saving} onClick={finish}>
               {saving ? "땅 다지는 중…" : mode === "edit" ? "저장하기" : "내 마을로 가기"}
             </button>
           ) : null}
           {!last && (
-            <button type="button" className={clsx("candy flex-[2]", mode === "edit" && "candy-white")} onClick={() => setStep((s) => s + 1)}>
+            <button type="button" className={clsx("candy flex-[2]", mode === "edit" ? "candy-white" : "candy-mint")} onClick={() => setStep((s) => s + 1)}>
               다음
             </button>
           )}

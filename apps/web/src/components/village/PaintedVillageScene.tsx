@@ -23,7 +23,7 @@ const RING_BANDS = [609 / 1024, 660 / 1024, 710 / 1024];
 
 interface Props {
   village: Village; theme?: LandTheme;
-  me?: { userId?: number; characterId: string | null; outfitId: string | null } | null;
+  me?: { userId?: number; personId?: string | null; characterId: string | null; outfitId: string | null } | null;
   villageName?: string; transparentSky?: boolean;
   onSelectGoal?: (id: number) => void;
   onSelectRing?: (id: number) => void;
@@ -32,6 +32,8 @@ interface Props {
   guestbookUnreadCount?: number;
   onEditAvatar?: () => void;
   visiting?: boolean;
+  /** 꾸미기 미리보기: 목표 이름표·툴팁·빈 땅 안내 문구를 숨긴다 */
+  preview?: boolean;
   /** 부모 상자(높이가 정해진 곳) 안에 가로·세로 모두 들어가도록 줄인다 */
   fit?: boolean;
 }
@@ -42,7 +44,7 @@ const BUILDING_ROW_GAP = 100;
 /** 건물 사이 간격: 크레인 팔(오른쪽 약 180)이 옆 건물에 닿지 않도록 */
 const BUILDING_GAP = 275;
 
-export function VillageScene({ village, me, villageName, theme, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, guestbookUnreadCount = 0, onEditAvatar, visiting = false, fit = false }: Props) {
+export function VillageScene({ village, me, villageName, theme, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, guestbookUnreadCount = 0, onEditAvatar, visiting = false, preview = false, fit = false }: Props) {
   const [tooltip, setTooltip] = useState<{ name: string; x: number; y: number } | null>(null);
   const [openFlower, setOpenFlower] = useState<{ flower: Flower; x: number; y: number } | null>(null);
   const [ringPlays, setRingPlays] = useState<Record<number, number>>({});
@@ -53,7 +55,7 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [openFlower]);
-  const hover = (name: string | null, x: number, y: number) => setTooltip(name ? { name, x, y } : null);
+  const hover = (name: string | null, x: number, y: number) => setTooltip(name && !preview ? { name, x, y } : null);
   const rows = Math.max(1, Math.ceil(village.goals.length / 3));
   // 건물 밑동을 잔디 뒤쪽 호에 놓는다. 비율로 계산하면 섬 높이를 늘려도 같은 자리에 남는다.
   const backArcRatio = (x: number) => {
@@ -98,7 +100,7 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
     {/* Meadow, growth rings and roots share one continuous painted surface. */}
     <image href={`${ART}/island-rings.webp`} x={ISLAND_X} y={platformY} width={ISLAND_WIDTH} height={platformHeight} preserveAspectRatio="none" style={{ filter: palette }} aria-hidden="true" />
     {positions.map(({ goal, x, y }) => <PaintedBuilding key={goal.id} goal={goal} x={x} y={y} meId={me?.userId} onSelect={onSelectGoal ? () => onSelectGoal(goal.id) : undefined} onHover={hover} />)}
-    {village.goals.length === 0 && <text x={600} y={groundY} textAnchor="middle" fill="#555d42" fontSize={18}>{visiting ? "함께 세운 건물이 아직 없어요" : "목표를 등록하면 이곳에 첫 건물이 자라요"}</text>}
+    {village.goals.length === 0 && !visiting && !preview && <text x={600} y={groundY} textAnchor="middle" fill="#555d42" fontSize={18}>목표를 등록하면 이곳에 첫 건물이 자라요</text>}
     {!visiting && <g transform={`translate(800 ${gardenY})`}>
       <image href={`${ART}/garden-bed.webp`} x={-115} y={-140} width={230} height={154} aria-hidden="true" />
       {village.flowers.map((flower, i) => {
@@ -127,7 +129,7 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
       <text y={17} textAnchor="middle" fontSize={15} fontWeight={600} fill="#725748">우체통</text>
     </g>}
     {onOpenGuestbook && <GuestbookBoard x={420} y={gardenY - 20} onOpen={onOpenGuestbook} unreadCount={visiting ? 0 : guestbookUnreadCount} />}
-    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}><PaintedCharacter kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>}
+    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}><PaintedCharacter person={me.personId} kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>}
     {tooltip && <g transform={`translate(${tooltip.x} ${tooltip.y})`} pointerEvents="none" aria-hidden="true"><g className="map-tooltip">
       <rect x={-Math.max(66, tooltip.name.length * 14 + 22) / 2} y={-36} width={Math.max(66, tooltip.name.length * 14 + 22)} height={28} rx={10} fill="#fffaf0" stroke="#c3ac87" />
       <path d="M-5 -8L0 -2L5 -8" fill="#fffaf0" />
@@ -137,7 +139,7 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
   <div className="village-nameplate-anchor" style={pct(600, platformY + platformHeight * .82)}>
     <VillageNameplate name={villageName || "내 마을"} />
   </div>
-  {!visiting && positions.map(({ goal, x, y }) => {
+  {!visiting && !preview && positions.map(({ goal, x, y }) => {
     const status = goal.stage === "completed" ? "완공" : goal.stage === "lot" ? "착공 전" : `다음 층까지 ${goal.nextFloorIn}일`;
     return <button key={goal.id} type="button" className="goal-label" style={pct(x, y - labelOffset(goal))}
       onClick={onSelectGoal ? () => onSelectGoal(goal.id) : undefined}

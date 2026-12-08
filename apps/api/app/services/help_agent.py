@@ -4,10 +4,14 @@
 → 그 경험 주인 정원에 꽃 → 고른 경험을 바탕으로 해결 가이드 리포트.
 
 에이전트가 하는 일
-1. 대화 (`reply`): 리포트에 필요한 항목(TARGETS)을 정해 두고, 사용자 답에서 채운 항목을
-   LLM이 뽑는다. 아직 빈 항목을 묶어서 다음 질문을 한다. 같은 항목은 두 번까지만 묻고,
-   필수 항목이 다 차거나 질문 예산(MAX_TURNS)을 다 쓰면 '찾아볼 준비 완료'다.
-   (folioo-ai 인터뷰의 고정 질문·충분성 판정·최대 2회 질문 방식을 참고했다)
+1. 대화 (`reply`): 리포트에 필요한 항목(TARGETS)을 정해 두고 규칙대로 묶어 묻는다.
+   사용자 답은 LLM이 먼저 판단한다(`judge`).
+   - valid: 방금 물어본 항목 중 답한 것만 저장한다. "시도해 본 건 없어요"처럼 해당 없음은 '없음'.
+   - invalid: 잡담·"모르겠어요"·"네."는 저장하지 않고 같은 항목을 다시 묻는다.
+   부분 답이면 빠진 필수 항목만 다시 묻는다. 같은 항목은 두 번까지만 묻고, 필수 항목이 다
+   차거나 질문 예산(MAX_TURNS)을 다 쓰면 '찾아볼 준비 완료'다.
+   (folioo-ai 인터뷰의 고정 질문·충분성 판정·최대 2회 질문 방식을 참고했다.
+   모델·판단 방식은 experiments/help_agent_models 실험으로 골랐다)
 2. 해결 경험 찾기 (`find_solutions`): 정리한 상황으로 동료 해결 경험을 검색한다.
    없으면 LLM이 다른 표현으로 검색어를 바꿔 한 번 더 찾는다. 찾은 경험은 LLM이 이름 없이
    요약하고 왜 비슷한지 쓴다. 서버가 검증한다(없는 경험 id는 버리고, 사람 이름은 가린다).
@@ -15,8 +19,8 @@
    합쳐 해결 가이드를 만든다. 아무것도 안 맞으면 사용자 상황만으로 만든다.
 에이전트가 거친 단계는 card.steps에 남겨 화면에 그대로 보여 준다.
 
-LLM이 실패해도 멈추지 않는다. 항목 뽑기는 '방금 물어본 항목'에 답을 넣고, 요약·가이드는
-원문과 기본 문구로 대신한다.
+LLM이 실패해도 멈추지 않는다. 대화는 아무것도 저장하지 않고 같은 질문을 다시 하고,
+요약·가이드는 원문과 기본 문구로 대신한다.
 """
 
 import re
@@ -43,7 +47,7 @@ from app.models import (
 from app.services.embeddings import Embedder, dot, normalize, unpack
 from app.services.llm import LLM, LLMError
 
-MAX_TURNS = 6  # 질문 예산 (첫 질문 포함)
+MAX_TURNS = 8  # 질문 예산 (첫 질문 포함). 묶음 5번 + 다시 묻기 3번
 MAX_ASK = 2  # 같은 항목을 묻는 최대 횟수
 PER_QUESTION = 3  # 한 번에 묻는 항목 수
 MAX_SOLUTIONS = 3
@@ -125,12 +129,20 @@ TARGETS: tuple[Target, ...] = (
 )
 BY_KEY = {t.key: t for t in TARGETS}
 GROUP_TITLE = {"blocker": "막힌 점", "detail": "상세 정보", "task": "담당 업무"}
+GROUP_OBJECT = {"blocker": "막힌 점을", "detail": "상세 정보를", "task": "담당 업무를"}
+NONE_TEXT = "없음"  # "시도해 본 건 없어요"처럼 해당하는 것이 없다고 답한 항목
 
 
 def missing(card: HelpCard) -> list[Target]:
-    """아직 비어 있고 더 물어볼 수 있는 항목. 필수 먼저, 그다음 TARGETS 순서."""
+    """아직 비어 있고 더 물어볼 수 있는 항목. 필수 먼저, 그다음 TARGETS 순서.
+
+    필수 항목은 두 번까지, 선택 항목은 한 번만 묻는다. (선택 항목까지 되물으면 정상 답에도
+    다시 묻는 일이 잦았다. 엉뚱한 답에 다시 묻는 것은 reply가 따로 한다)
+    """
     left = [
-        t for t in TARGETS if not card.answers.get(t.key) and card.asked.get(t.key, 0) < MAX_ASK
+        t
+        for t in TARGETS
+        if not card.answers.get(t.key) and card.asked.get(t.key, 0) < (MAX_ASK if t.required else 1)
     ]
     return sorted(left, key=lambda t: (not t.required, TARGETS.index(t)))
 
@@ -157,58 +169,153 @@ def next_question(card: HelpCard) -> str:
     again = any(card.asked.get(t.key) for t in pick)
     card.asked = {**card.asked, **{t.key: card.asked.get(t.key, 0) + 1 for t in pick}}
     card.last_asked = [t.key for t in pick]
-    head = "조금만 더 알려 주세요." if again else f"이번에는 {GROUP_TITLE[group]}를 여쭤볼게요."
+    head = "조금만 더 알려 주세요." if again else f"이번에는 {GROUP_OBJECT[group]} 여쭤볼게요."
     return "\n".join([head, *(f"• {t.question}" for t in pick)])
 
 
 # ---------- 1. 대화 ----------
 
 EXTRACT_SYSTEM = """\
-너는 동료의 막힌 업무를 도와주는 사내 AI 도우미다.
-사용자의 답에서 아래 [항목]에 해당하는 내용을 뽑는다.
+너는 동료의 막힌 업무를 정리해 주는 사내 AI 도우미다.
+방금 한 [질문]에 대한 [사용자 답]을 읽고, 먼저 내용을 정리한 뒤 판단한다.
 
-- 사용자가 실제로 말한 내용만 쓴다. 추측하거나 지어내지 않는다. 없으면 그 항목은 넣지 않는다.
-- 사용자의 표현을 살려 1~2문장으로 정리한다. 존댓말 요약체(~함, ~임)를 쓴다.
-- 한 문장이 여러 항목에 해당하면 모두 넣어도 된다.
-- 키는 [항목]에 있는 key만 쓴다.
+1. answers: [방금 물어본 항목] 중 [사용자 답]에서 실제로 말한 내용만 항목별로 1~2문장으로 정리한다.
+   - 질문에 대한 답이 아니면(잡담 등) 넣지 않는다.
+   - 답에 없는 내용은 지어내지 않는다. 막힌 업무 이름이나 [이미 알고 있는 내용]을 옮겨 쓰지 않는다.
+   - 물어본 항목마다 키를 쓰고, 답에 그 내용이 없으면 ""로 둔다.
+   - 한 문장에 두 항목의 내용이 섞여 있으면(예: 막힌 점과 해 본 것) 나눠서 각 항목에 넣는다.
+     같은 문장을 그대로 두 번 쓰지 않는다.
+   - "미기록", "정보 없음" 같은 자리 값을 쓰지 않는다.
+   - 존댓말 요약체(~함, ~임). 숫자와 도구 이름은 사용자 표현 그대로 쓴다.
+2. none: [방금 물어본 항목] 중 사용자가 해당하는 것이 없다고 분명히 말한 항목.
+   (예: "시도해 본 건 없어요" → tried, "따로 조사한 건 없어요" → research)
+   "모르겠어요"는 none이 아니다.
+3. verdict
+   - "valid": answers나 none에 하나라도 들어갔다.
+   - "invalid": 질문과 상관없는 말(잡담 등)이거나 "모르겠어요", "네", "글쎄요"처럼 알맹이가 없다.
+4. follow_up: verdict가 invalid이면, 방금 물어본 항목을 다시 묻는 한국어 질문 1~2문장.
+   사용자의 말을 그대로 옮기지 말고, 친근한 존댓말('~요?')로 쓴다. valid면 "".
 
-예) [항목] blocker: 막힌 점 / stack: 기술·방법론·툴
-답: 결제 승인 요청이 30초 넘게 걸려서 타임아웃 나요. 스프링이랑 토스페이먼츠 써요.
-→ {"answers": {"blocker": "결제 승인 요청이 30초 넘게 걸려 타임아웃 발생함",
-               "stack": "스프링, 토스페이먼츠"}}"""
+예1) [방금 물어본 항목] tried(시도해 본 것), research(조사·학습)
+답: 주말에 등산 다녀왔어요.
+→ {"answers": {"tried": "", "research": ""}, "none": [], "verdict": "invalid",
+   "follow_up": "좋은 주말 보내셨네요! 이 문제를 풀려고 해 본 방법이나 찾아본 자료가 있을까요?"}
+예2) [방금 물어본 항목] motivation(계기·목표), period(진행 기간)
+답: 고객 문의가 늘어서 시작했어요.
+→ {"answers": {"motivation": "고객 문의가 늘어 시작함", "period": ""}, "none": [],
+   "verdict": "valid", "follow_up": ""}
+예3) [방금 물어본 항목] tried(시도해 본 것), research(조사·학습)
+답: 아직 따로 해 본 건 없고, 사내 위키를 찾아봤어요.
+→ {"answers": {"tried": "", "research": "사내 위키를 찾아봄"}, "none": ["tried"],
+   "verdict": "valid", "follow_up": ""}"""
 
-EXTRACT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "answers": {
-            "type": "object",
-            "properties": {t.key: {"type": "string"} for t in TARGETS},
-        }
-    },
-    "required": ["answers"],
-}
+# LLM이 '빈칸' 대신 쓰는 자리 값. 이런 값은 답으로 저장하지 않는다.
+PLACEHOLDERS = {
+    "없음", "미기록", "정보없음", "해당없음", "내용없음", "모름", "알수없음", "미정",
+    "na", "n/a", "-", "잘모름", "모르겠음", "잘모르겠음", "모르겠어요", "잘모르겠어요",
+}  # fmt: skip
 
 
-def extract(llm: LLM, card: HelpCard, text: str, asked: list[Target]) -> dict[str, str]:
-    """사용자 답 → 항목. LLM이 실패하면 방금 물어본 첫 항목에 답 전체를 넣는다."""
-    targets = "\n".join(f"- {t.key}: {t.label} ({t.question})" for t in TARGETS)
-    known = "\n".join(f"- {k}: {v}" for k, v in card.answers.items() if v) or "(없음)"
+def extract_schema(asked: list[Target]) -> dict[str, Any]:
+    """방금 물어본 항목만 받는다.
+
+    묻지 않은 항목을 엉뚱한 내용으로 채워 그 질문을 건너뛰는 것을 막는다.
+    """
+    keys = [t.key for t in asked] or [t.key for t in TARGETS]
+    return {
+        "type": "object",
+        "properties": {
+            # 내용을 먼저 정리하고 판단한다. (판단을 먼저 쓰게 하면 내용을 다 뽑아 놓고도
+            # invalid라고 하는 경우가 있었다)
+            # 물어본 항목마다 키를 꼭 쓰게 한다(답에 없으면 ""). 키를 고르게 하면 '시도해 본 것'처럼
+            # 다른 항목에 묻어 나온 내용을 빠뜨리는 경우가 많았다. 빈 값은 저장하지 않는다.
+            "answers": {
+                "type": "object",
+                "properties": {k: {"type": "string"} for k in keys},
+                "required": keys,
+            },
+            "none": {"type": "array", "items": {"type": "string", "enum": keys}},
+            "verdict": {"type": "string", "enum": ["valid", "invalid"]},
+            "follow_up": {"type": "string"},
+        },
+        "required": ["answers", "none", "verdict", "follow_up"],
+    }
+
+
+@dataclass
+class Judgement:
+    verdict: str  # valid | invalid | error(LLM 실패)
+    answers: dict[str, str]  # 저장할 값 ('없음' 포함). invalid·error면 비어 있다
+    follow_up: str  # LLM이 쓴 다시 묻는 문장 (검증 전)
+
+
+def _squash(s: str) -> str:
+    return re.sub(r"[\s.·,!?~]", "", s).lower()
+
+
+def grounded(value: str, text: str) -> float:
+    """value의 글자 두 개 묶음 중 사용자 답(text)에 있는 비율. 답에 없는 내용을 걸러낸다."""
+    v, t = _squash(value), _squash(text)
+    grams = {v[i : i + 2] for i in range(len(v) - 1)}
+    return sum(g in t for g in grams) / len(grams) if grams else 0.0
+
+
+MIN_GROUNDED = 0.5  # 이보다 적게 겹치면 사용자가 하지 않은 말로 본다
+
+
+def judge(llm: LLM, card: HelpCard, text: str, asked: list[Target]) -> Judgement:
+    """사용자 답 → 판단과 저장할 값. LLM이 실패하면 아무것도 저장하지 않는다(error)."""
+    keys = [t.key for t in asked] or [t.key for t in TARGETS]
+    targets = "\n".join(f"- {t.key}: {t.label} ({t.question})" for t in TARGETS if t.key in keys)
+    known = "\n".join(f"- {BY_KEY[k].label}: {v}" for k, v in card.answers.items() if v) or "(없음)"
+    question = next((m.text for m in reversed(card.messages) if m.role == "assistant"), "")
+    asked_s = ", ".join(f"{k}({BY_KEY[k].label})" for k in keys)
     user = (
         f"[막힌 업무] {card.title}\n[항목]\n{targets}\n[이미 알고 있는 내용]\n{known}\n\n"
-        f"[방금 물어본 항목] {', '.join(t.key for t in asked) or '없음'}\n[사용자 답]\n{text}"
+        f"[질문]\n{question}\n[방금 물어본 항목] {asked_s}\n[사용자 답]\n{text}"
     )
     try:
-        out = llm.complete_json(EXTRACT_SYSTEM, user, EXTRACT_SCHEMA).get("answers") or {}
+        out = llm.complete_json(EXTRACT_SYSTEM, user, extract_schema(asked))
     except LLMError:
-        out = {}
-    found = {
-        k: " ".join(v.split())[:500]
-        for k, v in out.items()
-        if k in BY_KEY and isinstance(v, str) and v.strip()
-    }
-    if not found and asked:
-        found = {asked[0].key: " ".join(text.split())[:500]}
-    return found
+        return Judgement("error", {}, "")
+    raw = out.get("answers") if isinstance(out.get("answers"), dict) else {}
+    title = _squash(card.title)
+    answers: dict[str, str] = {}
+    for k in keys:  # 물어본 순서대로
+        v = raw.get(k)
+        if not isinstance(v, str) or not _squash(v) or _squash(v) in PLACEHOLDERS:
+            continue
+        if _squash(v) == title or grounded(v, text) < MIN_GROUNDED:
+            continue  # 막힌 업무 이름이나 이전 답을 옮겨 쓴 것, 지어낸 것
+        if any(
+            grounded(v, prev) >= 0.85 and grounded(prev, v) >= 0.85 for prev in answers.values()
+        ):
+            continue  # 같은 문장을 두 항목에 나눠 넣은 것 → 앞 항목만
+        answers[k] = " ".join(v.split())[:500]
+    for k in out.get("none") or []:
+        if k in keys and k not in answers:
+            answers[k] = NONE_TEXT
+    verdict = out.get("verdict")
+    if verdict not in ("valid", "invalid"):
+        verdict = "valid" if answers else "invalid"
+    if verdict == "valid" and not answers:
+        verdict = "invalid"  # 판단은 valid인데 남은 게 없으면 다시 묻는다
+    follow = out.get("follow_up") if isinstance(out.get("follow_up"), str) else ""
+    return Judgement(verdict, answers if verdict == "valid" else {}, follow)
+
+
+def reask_question(card: HelpCard, targets: list[Target], follow_up: str, text: str) -> str:
+    """같은 항목을 다시 묻는다. LLM 문장은 자연스러우면 앞에 두고, 질문 목록은 항상 붙인다.
+
+    (LLM 문장만 쓰면 다시 물을 항목을 빠뜨리는 경우가 있어서 목록으로 보장한다)
+    """
+    card.asked = {**card.asked, **{t.key: card.asked.get(t.key, 0) + 1 for t in targets}}
+    card.last_asked = [t.key for t in targets]
+    lead = " ".join(follow_up.split())[:300]
+    echo = len(_squash(text)) >= 8 and _squash(text)[:15] in _squash(lead)
+    if not lead or echo or re.search(r"[\u4e00-\u9fff\u3040-\u30ff]", lead):
+        lead = "조금만 더 알려 주세요."
+    return "\n".join([lead, *(f"• {t.question}" for t in targets)])
 
 
 def greet(card: HelpCard, goal: Goal | None) -> str:
@@ -229,15 +336,32 @@ def start(session: Session, card: HelpCard) -> None:
 
 
 def reply(session: Session, llm: LLM, card: HelpCard, text: str) -> bool:
-    """사용자 메시지 → 항목 채우기 → 다음 질문. 찾아볼 준비가 되면 True."""
+    """사용자 메시지 → 판단 → 저장 → 다시 묻기 또는 다음 질문. 찾아볼 준비가 되면 True."""
     asked_now = [BY_KEY[k] for k in card.last_asked or [] if k in BY_KEY]
     card.messages.append(HelpMessage(role="user", text=text))
-    found = extract(llm, card, text, asked_now)
+    card.status = HelpCardStatus.CHATTING
+    j = judge(llm, card, text, asked_now)
     merged = dict(card.answers)
-    for k, v in found.items():
+    for k, v in j.answers.items():
         merged[k] = v if not merged.get(k) or v in merged[k] else f"{merged[k]} {v}"
     card.answers = merged
-    card.status = HelpCardStatus.CHATTING
+
+    # 다시 물을 항목: 엉뚱한 답·LLM 실패면 방금 물은 항목 전부(선택 항목 포함),
+    # 부분 답이면 빠진 필수 항목만. (선택 항목까지 다시 물으면 정상 답에도 되묻는 일이 잦았다)
+    open_ = [
+        t for t in asked_now if not card.answers.get(t.key) and card.asked.get(t.key, 0) < MAX_ASK
+    ]
+    reask = open_ if j.verdict != "valid" else [t for t in open_ if t.required]
+    turns = sum(1 for m in card.messages if m.role == "assistant")
+    if reask and turns < MAX_TURNS:
+        # LLM 문장은 엉뚱한 답에 다시 물을 때만 쓴다. 부분 답에서는 이미 답한 것을 다시
+        # 묻는 문장이 많아 규칙 질문만 쓴다.
+        follow = j.follow_up if j.verdict == "invalid" else ""
+        ack = _ack(j.answers)
+        card.messages.append(
+            HelpMessage(role="assistant", text=ack + reask_question(card, reask, follow, text))
+        )
+        return False
     if is_ready(card):
         card.messages.append(
             HelpMessage(
@@ -247,9 +371,12 @@ def reply(session: Session, llm: LLM, card: HelpCard, text: str) -> bool:
         )
         return True
     question = next_question(card)
-    ack = f"{', '.join(BY_KEY[k].label for k in found)} 정리했어요. " if found else ""
-    card.messages.append(HelpMessage(role="assistant", text=f"{ack}{question}"))
+    card.messages.append(HelpMessage(role="assistant", text=f"{_ack(j.answers)}{question}"))
     return False
+
+
+def _ack(found: dict[str, str]) -> str:
+    return f"{', '.join(BY_KEY[k].label for k in found)} 정리했어요. " if found else ""
 
 
 # ---------- 2. 해결 경험 찾기 ----------
@@ -264,7 +391,7 @@ class Found:
 def situation(card: HelpCard) -> str:
     """검색어: 막힌 업무 이름 + 막힌 점 + 시도한 것 + 기술 + 담당 업무."""
     parts = [card.title] + [card.answers.get(k, "") for k in ("blocker", "tried", "stack", "task")]
-    return "\n".join(p for p in parts if p)
+    return "\n".join(p for p in parts if p and p != NONE_TEXT)
 
 
 def search(session: Session, embedder: Embedder, me_id: int, queries: list[str]) -> list[Found]:

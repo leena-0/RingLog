@@ -76,6 +76,12 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = "qwen3:8b"
     llm_timeout: float = 120
+    # 일지 → 목표 연결 전용 모델. 비우면 llm_model. 연결은 짧은 질문이라 작은 모델(qwen3:4b 등)로
+    # 빠르게 돌릴 수 있다. 어떤 모델이 충분히 정확한지는 app.evals.link_goals로 비교한다.
+    link_model: str = ""
+    # 프롬프트 버전: app/prompts/<이름>/<버전>.md
+    link_goals_prompt: str = "v2"  # '오늘 한 일' 묶음·작업 → 목표
+    link_journal_prompt: str = "v1"  # 형식 없는 일지에서 항목 추출
     # 막힌 일 도우미: 동료 해결 경험 검색용 임베딩. `ollama pull bge-m3` 후 사용
     embed_model: str = "bge-m3"
     # 막힌 일과 해결 경험의 유사도(코사인)가 이 값 미만이면 보여 주지 않는다. 실제 일지로 조정한다.

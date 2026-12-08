@@ -445,38 +445,53 @@ def company_goal_items(
     goals = list(db.scalars(select(Goal).where(Goal.quarter_id == q.id).order_by(Goal.id)))
     views = goal_views(db, goals)
     user_ids = {m.user_id for v in views for m in v.members}
-    users = {
-        u.id: u
-        for u in db.scalars(
-            select(User).where(User.id.in_(user_ids), User.company_id == me.company_id)
-        )
-    } if user_ids else {}
+    users = (
+        {
+            u.id: u
+            for u in db.scalars(
+                select(User).where(User.id.in_(user_ids), User.company_id == me.company_id)
+            )
+        }
+        if user_ids
+        else {}
+    )
     department_ids = {u.department_id for u in users.values() if u.department_id is not None}
-    departments = {
-        d.id: d.name for d in db.scalars(select(Department).where(
-            Department.id.in_(department_ids), Department.company_id == me.company_id
-        ))
-    } if department_ids else {}
+    departments = (
+        {
+            d.id: d.name
+            for d in db.scalars(
+                select(Department).where(
+                    Department.id.in_(department_ids), Department.company_id == me.company_id
+                )
+            )
+        }
+        if department_ids
+        else {}
+    )
     out: list[CompanyGoalItemOut] = []
     for v in views:
-        dept_ids = sorted({
-            users[m.user_id].department_id
-            for m in v.members
-            if m.user_id in users and users[m.user_id].department_id in departments
-        })
-        out.append(CompanyGoalItemOut(
-            id=v.goal.id,
-            company_goal_id=v.goal.company_goal_id,
-            title=v.goal.title,
-            owner_names=[m.name for m in v.members],
-            owner_outfit_ids=[m.outfit_id for m in v.members],
-            owner_person_ids=[m.person_id for m in v.members],
-            owner_character_ids=[m.character_id for m in v.members],
-            department_ids=dept_ids,
-            department_names=sorted(departments[d] for d in dept_ids),
-            work_days=v.work_days,
-            floors=v.work_days // 5,
-            stage=v.as_dict()["stage"],
-            is_mine=any(m.user_id == me.id for m in v.members),
-        ))
+        dept_ids = sorted(
+            {
+                users[m.user_id].department_id
+                for m in v.members
+                if m.user_id in users and users[m.user_id].department_id in departments
+            }
+        )
+        out.append(
+            CompanyGoalItemOut(
+                id=v.goal.id,
+                company_goal_id=v.goal.company_goal_id,
+                title=v.goal.title,
+                owner_names=[m.name for m in v.members],
+                owner_outfit_ids=[m.outfit_id for m in v.members],
+                owner_person_ids=[m.person_id for m in v.members],
+                owner_character_ids=[m.character_id for m in v.members],
+                department_ids=dept_ids,
+                department_names=sorted(departments[d] for d in dept_ids),
+                work_days=v.work_days,
+                floors=v.work_days // 5,
+                stage=v.as_dict()["stage"],
+                is_mine=any(m.user_id == me.id for m in v.members),
+            )
+        )
     return out

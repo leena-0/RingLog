@@ -29,6 +29,23 @@ def _text(value: str) -> dict[str, str]:
     return {"type": "plain_text", "text": value}
 
 
+def journal_template(goals: list[Goal]) -> str:
+    """내 목표 이름을 묶음 제목으로 넣은 업무일지 양식. 이름이 같으면 LLM 없이 바로 연결된다."""
+    lines = ["- 오늘 한 일"]
+    for n, goal in enumerate(goals, 1):
+        lines += [f"  {n}. {goal.title}", "     - "]
+    lines += [
+        "- 잘된 점",
+        "  1. ",
+        "- 어려웠던 점 · 해결",
+        "  1. [문제] ",
+        "     [해결] ",
+        "- 내일 계획",
+        "  1. ",
+    ]
+    return "\n".join(lines)
+
+
 def home_view(session: Session, user_id: int, name: str) -> dict:
     """Slack Home 탭의 내용. 숫자는 현재 DB의 사용자 데이터만 집계한다."""
     today = local_now().date()
@@ -89,6 +106,25 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
         )
     if len(goals) > 8:
         blocks.append({"type": "context", "elements": [_text(f"외 {len(goals) - 8}개 건물")]})
+    if goals:
+        blocks += [
+            {"type": "divider"},
+            {"type": "header", "text": _text("업무일지 양식")},
+            {
+                "type": "section",
+                "text": {"type": "mrkdwn", "text": f"```{journal_template(goals)}```"},
+            },
+            {
+                "type": "context",
+                "elements": [
+                    _text(
+                        "'오늘 한 일'의 번호 줄에 목표 이름을 그대로 쓰면 바로 연결돼요. "
+                        "줄여 쓰거나 다르게 쓰면 우체통에서 한 번 골라 주세요. "
+                        "다음 일지부터는 그 이름도 자동으로 연결돼요."
+                    )
+                ],
+            },
+        ]
     blocks += [
         {"type": "divider"},
         {"type": "header", "text": _text("우체통")},

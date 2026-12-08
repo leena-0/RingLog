@@ -23,7 +23,7 @@ from app.models.goal import (
     check_goal_kpis,
 )
 from app.models.help import Flower, HelpCard, HelpMessage, HelpSolution
-from app.models.journal import GoalLink, Journal, JournalItem
+from app.models.journal import GoalAlias, GoalLink, Journal, JournalItem
 from app.models.kpi import Kpi, KpiMeasurement
 from app.models.mailbox import MailboxItem
 from app.models.quarter import Quarter
@@ -31,6 +31,7 @@ from app.models.resolution import Resolution, ResolutionEmbedding
 from app.models.user import User
 
 __all__ = [
+    "GoalAlias",
     "Company",
     "CompanyGoal",
     "CriterionStatus",

@@ -3,7 +3,7 @@ import json
 import httpx
 
 from app.reports.narrative import report_llm
-from app.services.llm import OllamaLLM
+from app.services.llm import OllamaLLM, make_llm
 
 
 def fake_ollama(llm: OllamaLLM) -> list[dict]:
@@ -36,3 +36,24 @@ def test_report_llm_has_room_for_long_prompts() -> None:
     """분기 입력이 4천 토큰 가까이 되므로 Ollama 기본 4096보다 크게 잡는다."""
     llm = report_llm()
     assert llm.num_ctx is not None and llm.num_ctx >= 4096 * 2
+
+
+def test_make_llm_is_local_ollama() -> None:
+    llm = make_llm("qwen3:4b")
+    assert isinstance(llm, OllamaLLM) and llm.model == "qwen3:4b"
+
+
+def test_retries_without_think_for_models_without_thinking() -> None:
+    llm = OllamaLLM(model="gemma3:4b")
+    sent: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        sent.append(body)
+        if "think" in body:
+            return httpx.Response(400, json={"error": '"gemma3:4b" does not support thinking'})
+        return httpx.Response(200, json={"message": {"content": "{}"}, "done_reason": "stop"})
+
+    llm.client = httpx.Client(transport=httpx.MockTransport(handle), base_url="http://ollama")
+    assert llm.complete_json("s", "u", {"type": "object"}) == {}
+    assert ["think" in b for b in sent] == [True, False]

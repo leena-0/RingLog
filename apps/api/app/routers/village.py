@@ -326,7 +326,7 @@ def goal_detail(goal_id: int, db: DB, me: CurrentUser) -> GoalDetailOut:
             item_id=item.id,
             date=journal.work_date,
             text=item.text,
-            parent_text=None,  # 일지 항목에는 상위 업무가 따로 저장되지 않는다
+            parent_text=item.parent_text,
             confidence=link.confidence if link.confidence is not None else 1.0,
             status=link.status,
             slack_permalink=slack_url(base, journal.slack_channel_id, journal.slack_ts),

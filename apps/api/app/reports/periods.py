@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,22 @@ from app.models import Quarter
 def local_now() -> datetime:
     """회사 시간대(settings.timezone)의 현재 시각 (naive). DB의 다른 시각 컬럼과 같은 기준이다."""
     return datetime.now(ZoneInfo(settings.timezone)).replace(tzinfo=None)
+
+
+def utc_from_db(value: datetime) -> datetime:
+    """server_default=func.now() 컬럼은 시간대 없는 UTC다. (SQLite CURRENT_TIMESTAMP)
+
+    UTC를 붙여 응답에 `+00:00`이 들어가게 한다. 브라우저가 현지 시각으로 잘못 읽지 않는다.
+    """
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def local_date_from_db(value: datetime) -> date:
+    """func.now()로 저장한 UTC 시각의 회사 시간대 날짜.
+
+    한국 시간 오전 9시 전에 만든 것이 전날로 보이지 않게 한다.
+    """
+    return utc_from_db(value).astimezone(ZoneInfo(settings.timezone)).date()
 
 
 class PeriodKind(StrEnum):

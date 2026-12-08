@@ -18,7 +18,12 @@ export function PendingLinks() {
       {data.map((p) => (
         <li key={p.linkId}>
           <Card className="border-lemon">
-            <p className="text-[13px] text-ink-soft">{shortDate(p.date)} 일지 중 한 항목</p>
+            <p className="text-[13px] text-ink-soft">
+              {shortDate(p.date)} 일지 중 한 항목
+              {p.slackPermalink && (
+                <a href={p.slackPermalink} target="_blank" rel="noreferrer" className="ml-1.5 underline">Slack 원문</a>
+              )}
+            </p>
             <p className="font-[family-name:var(--font-display)] text-[18px] mt-0.5 leading-snug">&ldquo;{p.text}&rdquo;</p>
             <p className="text-[13px] text-ink-soft mt-1">
               {p.candidates.length > 1

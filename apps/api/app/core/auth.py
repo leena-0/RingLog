@@ -8,6 +8,7 @@
 - CurrentUser: 가입(부서·AI 분석 동의)까지 마친 사용자. 거의 모든 API가 이것을 쓴다.
 - CurrentAccount: 로그인만 한 사용자. 내 정보, 가입 정보 입력, 부서 목록처럼 가입 전에 필요한 곳만.
 - AdminUser: 가입을 마친 admin.
+- AdminAccount: 로그인만 한 admin. 가입 화면에서 첫 부서를 만들 때만.
 ALLOW_USER_ID_HEADER=true일 때(테스트, 로컬 Swagger)만 X-User-Id 헤더로도 받는다.
 """
 
@@ -132,3 +133,13 @@ def require_admin(me: CurrentUser) -> User:
 
 
 AdminUser = Annotated[User, Depends(require_admin)]
+
+
+def require_admin_account(me: CurrentAccount) -> User:
+    """가입(부서 고르기) 전에도 되는 관리자 일. 새 회사의 첫 관리자가 부서부터 만들 수 있게 한다."""
+    if not me.is_admin:
+        raise HTTPException(status_code=403, detail="관리자만 할 수 있어요")
+    return me
+
+
+AdminAccount = Annotated[User, Depends(require_admin_account)]

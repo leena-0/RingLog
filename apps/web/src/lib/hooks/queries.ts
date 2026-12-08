@@ -18,6 +18,8 @@ export const keys = {
   weekly: ["weekly"] as const,
   company: ["companySummary"] as const,
   adminCompanyGoals: ["adminCompanyGoals"] as const,
+  mailboxReports: ["mailboxReports"] as const,
+  departments: ["departments"] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
@@ -31,6 +33,19 @@ export const useHelpCards = () => useQuery({ queryKey: keys.helpCards, queryFn: 
 export const useHelpCard = (id: number) => useQuery({ queryKey: keys.helpCard(id), queryFn: () => api.helpCard(id) });
 export const useWeeklyReport = () => useQuery({ queryKey: keys.weekly, queryFn: api.weeklyReport });
 export const useCompanySummary = () => useQuery({ queryKey: keys.company, queryFn: api.companySummary });
+export const useMailboxReports = () => useQuery({ queryKey: keys.mailboxReports, queryFn: api.mailboxReports });
+export const useDepartments = () => useQuery({ queryKey: keys.departments, queryFn: api.departments });
+
+/** 부서 추가·이름 바꾸기 (관리자) */
+export function useDepartmentActions() {
+  const qc = useQueryClient();
+  const onSuccess = () => qc.invalidateQueries({ queryKey: keys.departments });
+  return {
+    create: useMutation({ mutationFn: (name: string) => api.createDepartment(name), onSuccess }),
+    rename: useMutation({ mutationFn: ({ id, name }: { id: number; name: string }) => api.renameDepartment(id, name), onSuccess }),
+  };
+}
+
 export const useAdminCompanyGoals = () => useQuery({ queryKey: keys.adminCompanyGoals, queryFn: api.adminCompanyGoals });
 
 /** 상위 목표 관리 (관리자). 바뀌면 목표 등록 화면의 목록과 회사 목표 현황도 새로 받는다 */

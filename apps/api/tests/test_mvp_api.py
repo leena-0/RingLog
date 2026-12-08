@@ -317,6 +317,21 @@ class TestMailbox:
         assert p["item_id"] == world["pending"].id and p["text"] == "결제 안내 문서 작성"
         assert [c["title"] for c in p["candidates"]] == ["결제 모듈 안정화", "온보딩 가이드"]
 
+    def test_slack_permalink(
+        self,
+        client: TestClient,
+        session: Session,
+        world: dict,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """워크스페이스 주소와 실제 채널·ts가 있으면 Slack 원문 링크를 준다."""
+        monkeypatch.setattr(settings, "slack_workspace_url", "https://team.slack.com")
+        journal = world["pending"].journal
+        journal.slack_channel_id, journal.slack_ts = "C0123ABCD", "1733900000.123456"
+        session.commit()
+        [p] = client.get("/api/mailbox/pending-links", headers=h(world["users"]["이나영"])).json()
+        assert p["slack_permalink"] == "https://team.slack.com/archives/C0123ABCD/p1733900000123456"
+
     def test_resolve_to_goal(self, client: TestClient, session: Session, world: dict) -> None:
         na = world["users"]["이나영"]
         [p] = client.get("/api/mailbox/pending-links", headers=h(na)).json()

@@ -36,3 +36,13 @@ def test_guestbook_persistence_validation_and_scope(client, world, session):
     assert client.get(url, headers=h(ye)).status_code == 404
     assert client.post(url, headers=h(ye), json={"text": "hello"}).status_code == 404
     assert client.get(f"/api/visits/{na.id}", headers=h(ye)).status_code == 404
+
+
+def test_guestbook_time_is_utc_and_own_book_is_closed(client, world):
+    na, ye = [world["users"][n] for n in ["이나영", "이예린"]]
+    url = f"/api/visits/{na.id}/guestbook"
+    client.post(url, headers=h(ye), json={"text": "안녕"})
+    [entry] = client.get(url, headers=h(na)).json()
+    # 시간대가 붙어 있어야 브라우저가 한국 시각으로 바르게 바꾼다
+    assert entry["created_at"].endswith(("Z", "+00:00"))
+    assert client.post(url, headers=h(na), json={"text": "셀프 인사"}).status_code == 400

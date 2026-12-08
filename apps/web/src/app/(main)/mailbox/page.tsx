@@ -2,10 +2,11 @@
 
 import clsx from "clsx";
 import { useState } from "react";
+import { MailboxReports } from "@/components/mailbox/MailboxReports";
 import { PendingLinks } from "@/components/mailbox/PendingLinks";
 import { WeeklyReportCard } from "@/components/mailbox/WeeklyReportCard";
 import { TopBar } from "@/components/ui/TopBar";
-import { usePendingLinks } from "@/lib/hooks/queries";
+import { useMailboxReports, usePendingLinks } from "@/lib/hooks/queries";
 
 const TABS = [
   { id: "confirm", label: "확인 필요" },
@@ -15,7 +16,8 @@ const TABS = [
 export default function MailboxPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("confirm");
   const pending = usePendingLinks();
-  const counts = { confirm: pending.data?.length ?? 0, news: 0 };
+  const reports = useMailboxReports();
+  const counts = { confirm: pending.data?.length ?? 0, news: reports.data?.filter((r) => !r.readAt).length ?? 0 };
 
   return (
     <main>
@@ -37,7 +39,12 @@ export default function MailboxPage() {
       </div>
       <div role="tabpanel" className="px-5 lg:px-0 lg:max-w-2xl">
         {tab === "confirm" && <PendingLinks />}
-        {tab === "news" && <WeeklyReportCard />}
+        {tab === "news" && (
+          <div className="flex flex-col gap-3">
+            <MailboxReports />
+            <WeeklyReportCard />
+          </div>
+        )}
       </div>
     </main>
   );

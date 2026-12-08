@@ -10,6 +10,7 @@
 - GET /api/mailbox/reports/{id}/pdf         저장된 리포트 PDF. 처음 열면 읽음으로 기록
 """
 
+import logging
 from datetime import date, datetime, timedelta
 from typing import Annotated
 
@@ -19,10 +20,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload, undefer
 
 from app.core.auth import CurrentUser
-from app.core.config import settings
 from app.core.db import get_db
 from app.models import (
-    Company,
     Flower,
     GoalLink,
     HelpCard,
@@ -34,7 +33,6 @@ from app.models import (
     MailboxItem,
     Quarter,
     ReportKind,
-    User,
 )
 from app.reports.facts import ReportFacts, collect
 from app.reports.narrative import report_llm
@@ -42,6 +40,8 @@ from app.reports.periods import Period, local_now, parse_evaluation, quarter_per
 from app.reports.service import build_report
 from app.services.llm import LLM
 from app.slack import workspaces
+
+logger = logging.getLogger("ringlog.reports")
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
@@ -68,9 +68,7 @@ def _week(value: str) -> Period:
 
 def _slack_base(db: Session, user_id: int) -> str | None:
     """Slack 원문 링크용 주소: 그 사람 회사(워크스페이스) 주소."""
-    user = db.get(User, user_id)
-    company = db.get(Company, user.company_id) if user and user.company_id else None
-    return workspaces.base_url(company) or settings.slack_workspace_url or None
+    return workspaces.base_url_for_user(db, user_id)
 
 
 def _pdf(content: bytes, filename: str) -> Response:
@@ -87,7 +85,10 @@ def _report_pdf(db: Session, user_id: int, period: Period, llm: LLM | None) -> R
             db, user_id, period, llm=llm, slack_base_url=_slack_base(db, user_id), now=local_now()
         )
     except OSError as e:  # WeasyPrint가 Pango를 찾지 못함
-        raise HTTPException(status_code=503, detail=f"PDF를 만들 수 없어요: {e}") from e
+        logger.exception("리포트 PDF 생성 실패 user=%s", user_id)
+        raise HTTPException(
+            status_code=503, detail="지금은 PDF를 만들 수 없어요. 잠시 후 다시 시도해 주세요"
+        ) from e
     return _pdf(report.pdf, report.filename)
 
 

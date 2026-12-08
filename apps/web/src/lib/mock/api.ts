@@ -250,6 +250,19 @@ export const mockApi: RingLogApi = {
   async departments() {
     return delay(MOCK_DEPARTMENTS);
   },
+  async createDepartment(name) {
+    requireAdmin(load());
+    const d = { id: Math.max(...MOCK_DEPARTMENTS.map((x) => x.id)) + 1, name: name.trim(), code: `dept-${Date.now()}`, parentId: null };
+    MOCK_DEPARTMENTS.push(d);
+    return delay(d);
+  },
+  async renameDepartment(id, name) {
+    requireAdmin(load());
+    const d = MOCK_DEPARTMENTS.find((x) => x.id === id);
+    if (!d) throw new ApiError(404, "부서를 찾을 수 없어요");
+    d.name = name.trim();
+    return delay(d);
+  },
   async saveSignup() {
     const store = load();
     return delay(toMe(store, requireUser(store)));
@@ -402,6 +415,7 @@ export const mockApi: RingLogApi = {
           date: l.date,
           text: l.text,
           parentText: l.parentText,
+          slackPermalink: null,
           candidates: (l.candidates ?? []).map((c) => ({
             goalId: c.goalId,
             confidence: c.confidence,
@@ -451,6 +465,14 @@ export const mockApi: RingLogApi = {
   },
 
   evidencePdfUrl: () => "#",
+  async downloadPdf() {
+    throw new ApiError(400, "시연 모드에서는 PDF를 만들지 않아요");
+  },
+  async mailboxReports() {
+    requireUser(load());
+    return delay([]);
+  },
+  mailboxReportPdfUrl: () => "#",
 
   async companySummary() {
     const store = load();

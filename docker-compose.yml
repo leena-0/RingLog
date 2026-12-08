@@ -1,3 +1,5 @@
+# 로컬에서 이미지로 띄워 보기 (개발은 apps/api·apps/web README의 uv run / npm run dev).
+# 운영 배포는 deploy/docker-compose.yml.
 services:
   api:
     build: ./apps/api
@@ -6,11 +8,21 @@ services:
     env_file:
       - path: ./apps/api/.env
         required: false
+    environment:
+      DATABASE_URL: sqlite:////data/ringlog.db
+    volumes:
+      - ringlog-data:/data
   web:
-    build: ./apps/web
+    build:
+      context: ./apps/web
+      # NEXT_PUBLIC_* 값은 빌드할 때 박힌다. 웹(3000)과 API(8000)가 다른 포트라 API 주소를 넣는다
+      args:
+        NEXT_PUBLIC_API_MODE: live
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
     ports:
       - "3000:3000"
-    environment:
-      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
     depends_on:
       - api
+
+volumes:
+  ringlog-data:

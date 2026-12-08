@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.auth import CurrentUser
 from app.models import User
 from app.models.guestbook import GuestbookEntry
+from app.reports.periods import utc_from_db
 from app.routers.me import UserOut
 from app.routers.village import DB, QuarterOut, VillageOut, _goals_out, _quarter
 from app.services.village import my_goals, today
@@ -84,7 +85,7 @@ def guestbook(user_id: int, db: DB, me: CurrentUser):
         .limit(100)
     ).all()
     return [
-        EntryOut(id=str(e.id), author_name=name, text=e.text, created_at=e.created_at)
+        EntryOut(id=str(e.id), author_name=name, text=e.text, created_at=utc_from_db(e.created_at))
         for e, name in rows
     ]
 
@@ -92,6 +93,8 @@ def guestbook(user_id: int, db: DB, me: CurrentUser):
 @router.post("/{user_id}/guestbook", status_code=204)
 def sign_guestbook(user_id: int, body: EntryIn, db: DB, me: CurrentUser):
     owner_of(db, me, user_id)
+    if user_id == me.id:
+        raise HTTPException(400, "내 마을 방명록에는 글을 남길 수 없어요")
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "인사를 입력해 주세요")

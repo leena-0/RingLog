@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.models import Goal, GoalLink, GoalMember, Journal, JournalItem, LinkSource, LinkStatus
+from app.reports.facts import slack_url
+from app.slack import workspaces
 
 router = APIRouter(prefix="/api", tags=["mailbox"])
 
@@ -33,6 +35,7 @@ class PendingLinkOut(BaseModel):
     date: date
     text: str
     parent_text: str | None
+    slack_permalink: str | None  # Slack 원문. 워크스페이스 주소를 모르면 None
     candidates: list[CandidateOut]  # 확신도 높은 순
 
 
@@ -43,23 +46,25 @@ class ResolveIn(BaseModel):
 @router.get("/mailbox/pending-links", response_model=list[PendingLinkOut])
 def pending_links(db: DB, me: CurrentUser) -> list[PendingLinkOut]:
     rows = db.execute(
-        select(GoalLink, JournalItem, Journal.work_date, Goal.title)
+        select(GoalLink, JournalItem, Journal, Goal.title)
         .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
         .join(Journal, Journal.id == JournalItem.journal_id)
         .join(Goal, Goal.id == GoalLink.goal_id)
         .where(Journal.user_id == me.id, GoalLink.status == LinkStatus.PENDING)
         .order_by(Journal.work_date.desc(), JournalItem.id, GoalLink.confidence.desc())
     ).all()
+    base = workspaces.base_url_for_user(db, me.id)
     by_item: dict[int, PendingLinkOut] = {}
-    for link, item, work_date, title in rows:
+    for link, item, journal, title in rows:
         out = by_item.get(item.id)
         if out is None:
             out = by_item[item.id] = PendingLinkOut(
                 link_id=link.id,
                 item_id=item.id,
-                date=work_date,
+                date=journal.work_date,
                 text=item.text,
                 parent_text=None,
+                slack_permalink=slack_url(base, journal.slack_channel_id, journal.slack_ts),
                 candidates=[],
             )
         out.candidates.append(

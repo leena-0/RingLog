@@ -28,6 +28,12 @@ def make_engine(url: str) -> Engine:
         @event.listens_for(engine, "connect")
         def _enable_fk(dbapi_conn, _record) -> None:
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
+            # API·리포트 스케줄러·동의 직후 일지 분석(백그라운드)이 같은 파일에 쓴다.
+            # WAL은 읽기가 쓰기를 기다리지 않게 하고, busy_timeout은 잠깐 겹친 쓰기를
+            # 'database is locked' 오류 대신 기다리게 한다.
+            dbapi_conn.execute("PRAGMA busy_timeout=10000")
+            if ":memory:" not in url:
+                dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
     return engine
 

@@ -31,6 +31,7 @@ from app.models import (
     Quarter,
     User,
 )
+from app.reports.facts import slack_url
 from app.services.village import (
     company_quarters,
     current_quarter,
@@ -40,6 +41,7 @@ from app.services.village import (
     today,
 )
 from app.services.workdays import floor_completions
+from app.slack import workspaces
 
 router = APIRouter(prefix="/api", tags=["village"])
 
@@ -286,7 +288,7 @@ def goal_detail(goal_id: int, db: DB, me: CurrentUser) -> GoalDetailOut:
     """목표 상세. 공동 목표여도 근거 일지는 본인 것만 (확정된 '수행' 항목)."""
     goal = _my_goal(db, goal_id, me)
     rows = db.execute(
-        select(GoalLink, JournalItem, Journal.work_date)
+        select(GoalLink, JournalItem, Journal)
         .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
         .join(Journal, Journal.id == JournalItem.journal_id)
         .where(
@@ -297,18 +299,19 @@ def goal_detail(goal_id: int, db: DB, me: CurrentUser) -> GoalDetailOut:
         )
         .order_by(Journal.work_date.desc(), JournalItem.seq)
     ).all()
+    base = workspaces.base_url_for_user(db, me.id)
     links = [
         MyLinkOut(
             link_id=link.id,
             item_id=item.id,
-            date=work_date,
+            date=journal.work_date,
             text=item.text,
-            parent_text=None,
+            parent_text=None,  # 일지 항목에는 상위 업무가 따로 저장되지 않는다
             confidence=link.confidence if link.confidence is not None else 1.0,
             status=link.status,
-            slack_permalink=None,
+            slack_permalink=slack_url(base, journal.slack_channel_id, journal.slack_ts),
         )
-        for link, item, work_date in rows
+        for link, item, journal in rows
     ]
     [view] = goal_views(db, [goal])
     floors = [FloorCompletionOut(floor=f, date=d) for f, d in floor_completions(db, goal)]

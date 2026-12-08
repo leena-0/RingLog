@@ -434,6 +434,14 @@ def find_solutions(session: Session, llm: LLM, embedder: Embedder, card: HelpCar
         span.update(output=[{"id": f.resolution.id, "score": f.score} for f in found])
 
 
+def skip_search(card: HelpCard) -> None:
+    """검색 서버(임베딩)를 쓸 수 없을 때. 해결 경험 없이 고르기 단계로 넘겨,
+    '맞는 게 없음'을 골라 내 상황만으로 가이드를 받을 수 있게 한다. (카드가 막히지 않게)"""
+    card.solutions.clear()
+    _step(card, "동료 해결 경험 검색", "지금은 검색을 쓸 수 없어 내 상황만으로 가이드를 만들어요")
+    card.status = HelpCardStatus.CHOOSING
+
+
 # ---------- 3. 고르기와 가이드 ----------
 
 GUIDE_SYSTEM = """\

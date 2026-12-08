@@ -63,23 +63,20 @@ class TestParse:
         assert parse_pairs("- 개선할 점(어려웠던 점)\n  1. 서버가 느림") == []
 
 
-def test_linker_saves_pairs_and_hides_them_from_llm(session: Session) -> None:
+def test_linker_saves_pairs(session: Session) -> None:
     user = member("나")
     session.add(user)
     session.flush()
     journal = Journal(user_id=user.id, raw_text=HR_JOURNAL, work_date=date(2026, 12, 4))
     session.add(journal)
     session.commit()
+
     llm = ScriptedLLM(
         lambda *_: {
             "items": [
-                {"quote": "면접 파이프라인 분석", "type": "done", "goals": []},
+                {"parent_text": "AI 면접 프로젝트", "text": "면접 파이프라인 분석", "type": "done"},
                 # LLM이 가려진 구간을 지어내도 원문 위치를 못 찾아 버려진다
-                {
-                    "quote": "면접 영상 업로드가 30초 넘으면 타임아웃",
-                    "type": "blocker",
-                    "goals": [],
-                },
+                {"parent_text": None, "text": "업로드를 5MB 청크로 나누고", "type": "done"},
             ]
         }
     )
@@ -88,6 +85,7 @@ def test_linker_saves_pairs_and_hides_them_from_llm(session: Session) -> None:
 
     kinds = [(i.item_type, i.text) for i in journal.items]
     assert (ItemType.DONE, "면접 파이프라인 분석") in kinds
+    assert (ItemType.PLAN, "AI 면접 프로젝트 배포 설계") in kinds
     assert [t for k, t in kinds if k == ItemType.BLOCKER] == [
         "면접 영상 업로드가 30초 넘으면 타임아웃",
         "GA 이벤트가 앱/웹에서 중복 집계",
@@ -121,3 +119,26 @@ def test_seed_journals_match_parser(session: Session) -> None:
         for p, item in zip(solved, items, strict=True):
             r = by_solution[item.id]
             assert (r.problem_item.start_offset, r.shared) == (p.problem.start, p.shared)
+
+
+def test_journal_without_done_section_keeps_pairs(session: Session) -> None:
+    """'오늘 한 일'이 없는 일지는 목표에 연결하지 않지만 [문제]·[해결]은 남긴다."""
+    user = member("나")
+    session.add(user)
+    session.flush()
+    raw = (
+        "오늘은 면접 파이프라인 분석 했습니다.\n"
+        "[문제] 면접 영상 업로드가 30초 넘으면 타임아웃 [해결] 업로드를 5MB 청크로 나눔"
+    )
+    journal = Journal(user_id=user.id, raw_text=raw, work_date=date(2026, 12, 4))
+    session.add(journal)
+    session.commit()
+
+    def no_llm(*_):
+        raise AssertionError("LLM을 부르면 안 됨")
+
+    assert process_journal(session, journal, ScriptedLLM(no_llm))
+    assert [(i.item_type, i.text) for i in journal.items] == [
+        (ItemType.BLOCKER, "면접 영상 업로드가 30초 넘으면 타임아웃"),
+        (ItemType.RESOLUTION, "업로드를 5MB 청크로 나눔"),
+    ]

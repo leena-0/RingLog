@@ -39,3 +39,6 @@ build/
 
 # 리포트 cron 실행 잠금 파일
 *.report-lock
+
+# 연결 모델 평가 리포트 (실행할 때마다 생김, 기록은 Langfuse에 있음)
+apps/api/app/evals/reports/

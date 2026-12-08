@@ -146,7 +146,7 @@ def _highlights(db: Session, facts: ReportFacts) -> list[WeeklyLinkOut]:
     if not facts.recognized:
         return []
     rows = db.execute(
-        select(GoalLink, JournalItem.text, Journal.work_date)
+        select(GoalLink, JournalItem.text, Journal.work_date, JournalItem.parent_text)
         .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
         .join(Journal, Journal.id == JournalItem.journal_id)
         .where(
@@ -162,14 +162,14 @@ def _highlights(db: Session, facts: ReportFacts) -> list[WeeklyLinkOut]:
             item_id=link.journal_item_id,
             date=work_date,
             text=text,
-            parent_text=None,
+            parent_text=parent,
             confidence=link.confidence if link.confidence is not None else 1.0,
             status=link.status,
             slack_permalink=(
                 ev.slack_url if (ev := facts.all_items.get(link.journal_item_id)) else None
             ),
         )  # fmt: skip
-        for link, text, work_date in rows
+        for link, text, work_date, parent in rows
     ]
     return out[-3:]
 

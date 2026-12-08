@@ -468,11 +468,13 @@ class TestConsent:
         j = session.scalar(select(Journal).where(Journal.user_id == stranger.id))
         assert process_journal(session, j, llm) is False and j.processed_at is None
         ok, failed = process_pending(session, llm)
-        assert (ok, failed, llm.calls) == (0, 1, 1)  # 동의한 사람 일지만 LLM에 보냄
+        assert (ok, failed) == (1, 0)  # 동의한 사람 일지만 처리한다
+        assert j.processed_at is None
         # 동의하면 남아 있던 일지가 처리 대상이 된다
         stranger.consented_at = local_now()
         session.commit()
-        assert process_pending(session, NoLLM(), user_id=stranger.id) == (0, 1)
+        assert process_pending(session, NoLLM(), user_id=stranger.id) == (1, 0)
+        assert j.processed_at is not None
 
     def test_reports_only_for_consented(self, session: Session) -> None:
         stranger, agreed = User(name="미가입"), make_member("동의함")

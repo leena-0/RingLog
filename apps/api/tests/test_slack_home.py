@@ -51,6 +51,10 @@ def test_home_shows_only_owners_city_and_mailbox(session: Session, monkeypatch) 
     assert not any("온보딩 가이드" in t for t in texts(colleague))
     assert not any("저장된 리포트 1건" in t for t in texts(colleague))
     assert not any(b["type"] == "actions" for b in mine["blocks"])
+    # 내 목표 이름을 묶음 제목으로 넣은 업무일지 양식
+    template = next(t for t in texts(mine) if t.startswith("```"))
+    assert "- 오늘 한 일\n  1. 온보딩 가이드\n     - " in template
+    assert "[문제]" in template and "- 내일 계획" in template
 
 
 def test_opening_home_links_existing_user_and_adds_web_links(engine, monkeypatch) -> None:
@@ -77,3 +81,11 @@ def test_opening_home_links_existing_user_and_adds_web_links(engine, monkeypatch
         "https://ringlog.example/",
         "https://ringlog.example/mailbox",
     ]
+
+
+def test_journal_template_lists_goals_in_order() -> None:
+    from types import SimpleNamespace
+
+    goals = [SimpleNamespace(title="AI 면접 프로젝트"), SimpleNamespace(title="GA Insight")]
+    text = home.journal_template(goals)  # type: ignore[arg-type]
+    assert text.startswith("- 오늘 한 일\n  1. AI 면접 프로젝트\n     - \n  2. GA Insight\n")

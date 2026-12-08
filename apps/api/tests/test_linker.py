@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import (
     Goal,
+    GoalAlias,
     GoalLink,
     GoalMember,
     GoalStatus,
@@ -17,16 +18,18 @@ from app.models import (
     Journal,
     LinkStatus,
     Quarter,
+    Resolution,
     User,
 )
+from app.services import done_extraction
 from app.services.linker import (
-    SCHEMA,
     candidate_goals,
-    locate,
     process_journal,
     process_pending,
+    remember_alias,
 )
 from app.services.llm import LLMError
+from app.services.prompts import load_prompt
 from app.services.workdays import work_days_query
 from app.slack.bot import handle_event, make_linker
 from tests.factories import kpi_links, member
@@ -44,6 +47,26 @@ class FakeLLM:
         if isinstance(self.response, Exception):
             raise self.response
         return self.response
+
+
+class WordEmbedder:
+    """'결제'·'가이드'·'회의'가 들어 있으면 그 축이 1인 벡터. 뜻이 다르면 직교한다."""
+
+    model = "word"
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[float(w in t) for w in ("결제", "가이드", "회의")] + [0.01] for t in texts]
+
+
+class ScriptedLLMFromSystem:
+    """시스템 프롬프트를 기록하고 아무 목표도 고르지 않는다."""
+
+    def __init__(self) -> None:
+        self.systems: list[str] = []
+
+    def complete_json(self, system: str, user: str, schema: dict) -> dict:
+        self.systems.append(system)
+        return {"items": []}
 
 
 @pytest.fixture
@@ -97,23 +120,44 @@ def links(j: Journal) -> list[tuple[str, int, LinkStatus]]:
     return [(i.text, link.goal_id, link.status) for i in j.items for link in i.links]
 
 
+# '오늘 한 일' 섹션이 없는 일지 → 목표에 연결하지 않는다.
+FREE = (
+    "오늘은 결제 오류 고객 안내 문구를 가이드에 추가, 팀 주간 회의 참석, "
+    "결제 화면 사용법 문서화 했습니다. 리뷰가 빨리 와서 바로 반영함. "
+    "내일은 재시도 로직 스테이징 배포 할 예정."
+)
+
+# 정해진 형식 → LLM이 '오늘 한 일'의 업무와 상위 프로젝트를 뽑고, 상위 이름으로 목표를 정한다.
 RAW = """\
 - 오늘 한 일
-  1. 결제 오류 고객 안내 문구를 가이드에 추가
-  2. 팀 주간 회의 참석
-  3. 결제 화면 사용법 문서화
+  1. 온보딩 가이드 리뉴얼
+     - 3장 초안 작성
+     - 결제 오류 고객 안내 문구를 가이드에 추가
+  2. 결제
+     - 재시도 횟수 설정값으로 분리
+  3. 팀 주간 회의 참석
 - 잘된 점
   1. 리뷰가 빨리 와서 바로 반영함
+- 어려웠던 점 · 해결
+  1. [문제] PG 테스트 서버 타임아웃
+     [해결] 타임아웃을 10초로 늘림
 - 내일 계획
   1. 재시도 로직 스테이징 배포"""
 
 
-def item(quote: str, type_: str, *goals: tuple[int, Any]) -> dict:
-    return {
-        "quote": quote,
-        "type": type_,
-        "goals": [{"goal_id": g, "confidence": c} for g, c in goals],
-    }
+def done(*rows: tuple[str | None, str]) -> dict:
+    """LLM 추출 응답: (parent_text, text)"""
+    return {"items": [{"parent_text": p, "text": t, "type": "done"} for p, t in rows]}
+
+
+RAW_DONE = done(
+    ("온보딩 가이드 리뉴얼", "3장 초안 작성"),
+    ("온보딩 가이드 리뉴얼", "결제 오류 고객 안내 문구를 가이드에 추가"),
+    ("결제", "재시도 횟수 설정값으로 분리"),
+    (None, "팀 주간 회의 참석"),
+)
+GROUPED = "- 오늘 한 일\n  1. 온보딩 가이드 리뉴얼\n     - 가이드 수정"
+GROUPED_DONE = done(("온보딩 가이드 리뉴얼", "가이드 수정"))
 
 
 def test_candidates_are_my_current_goals(session: Session, world: dict) -> None:
@@ -122,119 +166,120 @@ def test_candidates_are_my_current_goals(session: Session, world: dict) -> None:
     assert ids == {world["guide"].id, world["payment"].id}
 
 
-def test_links_and_validation(session: Session, world: dict) -> None:
-    guide, payment, others = world["guide"].id, world["payment"].id, world["others"].id
-    llm = FakeLLM(
-        {
-            "items": [
-                # 개인·공동 목표 둘 다 해당 → 둘 다 확정. 목록 기호가 붙어 와도 찾는다.
-                item("1. 결제 오류 고객 안내 문구를 가이드에 추가", "done",
-                     (guide, 0.9), (payment, 0.85)),
-                # 권한 없는 목표, 없는 목표, 낮은 확신도 → 연결 없음
-                item("팀 주간 회의 참석", "done", (others, 0.99), (999, 0.99), (guide, 0.3)),
-                # 애매함 → 우체통
-                item("결제 화면 사용법 문서화", "done", (guide, 0.6), (payment, 0.55)),
-                # 기타 항목은 추천이 와도 연결하지 않는다.
-                item("리뷰가 빨리 와서 바로 반영함", "other", (guide, 0.9)),
-                item("재시도 로직 스테이징 배포", "plan", (payment, 0.95)),
-                item("결제 모듈 리팩터링", "done", (payment, 0.9)),  # 원문에 없음
-                item("x", "unknown"),  # 원문에 없음
-            ]
-        }
-    )  # fmt: skip
+def test_journal_without_done_section_is_not_linked(session: Session, world: dict) -> None:
+    j = journal(session, world["me"], FREE)
+    assert process_journal(session, j, FakeLLM(LLMError("부르면 안 됨")))
+    assert j.items == [] and j.processed_at is not None
+
+
+def test_structured_journal(session: Session, world: dict) -> None:
+    guide = world["guide"].id
+    llm = FakeLLM(RAW_DONE)
     j = journal(session, world["me"], RAW)
     assert process_journal(session, j, llm)
 
-    user_prompt, schema = llm.calls[0]
-    assert schema is SCHEMA
-    assert "고객 문의 자동 분류" not in user_prompt  # 후보만 LLM에 보낸다.
+    ((user_prompt, schema),) = llm.calls
+    assert schema is done_extraction.SCHEMA
+    assert "3장 초안 작성" in user_prompt
+    assert "10초" not in user_prompt  # [문제]·[해결]은 가려서 보낸다
     assert [(i.text, i.item_type) for i in j.items] == [
+        ("3장 초안 작성", ItemType.DONE),
         ("결제 오류 고객 안내 문구를 가이드에 추가", ItemType.DONE),
+        ("재시도 횟수 설정값으로 분리", ItemType.DONE),
         ("팀 주간 회의 참석", ItemType.DONE),
-        ("결제 화면 사용법 문서화", ItemType.DONE),
         ("리뷰가 빨리 와서 바로 반영함", ItemType.OTHER),
+        ("PG 테스트 서버 타임아웃", ItemType.BLOCKER),
+        ("타임아웃을 10초로 늘림", ItemType.RESOLUTION),
         ("재시도 로직 스테이징 배포", ItemType.PLAN),
-    ]
+    ]  # 상위 프로젝트(온보딩 가이드 리뉴얼, 결제)는 항목이 아니다.
     assert links(j) == [
+        ("3장 초안 작성", guide, LinkStatus.CONFIRMED),
         ("결제 오류 고객 안내 문구를 가이드에 추가", guide, LinkStatus.CONFIRMED),
-        ("결제 오류 고객 안내 문구를 가이드에 추가", payment, LinkStatus.CONFIRMED),
-        ("결제 화면 사용법 문서화", guide, LinkStatus.PENDING),
-        ("결제 화면 사용법 문서화", payment, LinkStatus.PENDING),
-        ("재시도 로직 스테이징 배포", payment, LinkStatus.CONFIRMED),
-    ]
+    ]  # '결제'는 목표 이름으로 정할 수 없고, 상위 없는 작업과 계획·어려움·소감은 연결 안 함
     for i in j.items:
         assert j.raw_text[i.start_offset : i.end_offset] == i.text
-    assert j.processed_at is not None
-    assert not process_journal(session, j, llm)  # 이미 처리함
-    assert len(llm.calls) == 1
+    assert session.scalar(select(Resolution.id)) is not None
 
 
-def test_quotes_must_match_raw_text(session: Session, world: dict) -> None:
-    guide = world["guide"].id
-    raw = "오늘은 가이드 2장 수정, 가이드 2장 수정 했습니다. 내일은 3장 리뷰 요청 할 예정입니다."
+def test_unmatched_parent_is_suggested_to_mailbox(session: Session, world: dict) -> None:
+    """'결제'처럼 목표 이름으로 못 정한 업무는 비슷한 목표를 우체통 후보로 올린다."""
+    j = journal(session, world["me"], RAW)
+    process_journal(session, j, FakeLLM(RAW_DONE), embedder=WordEmbedder())
+    by_text = {i.text: i for i in j.items}
+    assert [(k.goal_id, k.status) for k in by_text["재시도 횟수 설정값으로 분리"].links] == [
+        (world["payment"].id, LinkStatus.PENDING)
+    ]
+    assert by_text["팀 주간 회의 참석"].links == []  # 비슷한 목표가 없는 일반 업무
+    assert by_text["재시도 횟수 설정값으로 분리"].parent_text == "결제"
+    assert by_text["3장 초안 작성"].parent_text == "온보딩 가이드 리뉴얼"
+    assert by_text["팀 주간 회의 참석"].parent_text is None
+
+
+def test_alias_from_mailbox_confirms_next_time(session: Session, world: dict) -> None:
+    remember_alias(session, world["me"].id, "결제", world["payment"].id)
+    session.commit()
+    j = journal(session, world["me"], RAW)
+    process_journal(session, j, FakeLLM(RAW_DONE))
+    assert ("재시도 횟수 설정값으로 분리", world["payment"].id, LinkStatus.CONFIRMED) in links(j)
+
+    # 같은 이름으로 다시 고르면 새 답으로 바뀐다
+    remember_alias(session, world["me"].id, " 결제! ", world["guide"].id)
+    session.commit()
+    assert session.scalar(select(GoalAlias.goal_id)) == world["guide"].id
+
+
+def test_structured_journal_uses_prompt_file(session: Session, world: dict) -> None:
+    llm = ScriptedLLMFromSystem()
+    process_journal(session, journal(session, world["me"], RAW), llm)
+    assert llm.systems == [load_prompt("link_goals").system]
+
+
+def test_llm_output_outside_done_section_is_dropped(session: Session, world: dict) -> None:
     llm = FakeLLM(
-        {
-            "items": [
-                item("가이드 2장 수정", "done", (guide, 0.9)),
-                item("가이드 2장 수정", "done"),  # 같은 문장 두 번째
-                item("가이드 2장을 수정함", "done", (guide, 0.9)),  # 원문과 다름
-                item("3장 리뷰 요청.", "plan", (guide, "high")),  # 잘못된 확신도
-                item("", "done"),
-            ]
-        }
+        done(
+            ("결제 모듈 안정화", "환불 API 멱등성 키 추가"),
+            ("결제 모듈 안정화", "배포"),  # 내일 계획에 있는 말
+            ("결제 모듈 안정화", "환불 API를 고침"),  # 원문에 없음
+        )
+    )
+    raw = (
+        "- 오늘 한 일\n  1. 결제 모듈 안정화\n     - 환불 API 멱등성 키 추가\n- 내일 계획\n  - 배포"
     )
     j = journal(session, world["me"], raw)
     process_journal(session, j, llm)
-
-    assert [(i.text, i.start_offset, i.item_type) for i in j.items] == [
-        ("가이드 2장 수정", 4, ItemType.DONE),
-        ("가이드 2장 수정", 15, ItemType.DONE),
-        ("3장 리뷰 요청", raw.index("3장"), ItemType.PLAN),
-    ]
-    assert links(j) == [("가이드 2장 수정", guide, LinkStatus.CONFIRMED)]
+    assert links(j) == [("환불 API 멱등성 키 추가", world["payment"].id, LinkStatus.CONFIRMED)]
+    assert [(i.text, i.item_type) for i in j.items][-1] == ("배포", ItemType.PLAN)
 
 
-def test_locate() -> None:
-    assert locate("a, a", " a. ", []) == (0, 1)
-    assert locate("a, a", "a", [(0, 1)]) == (3, 4)
-    assert locate("a, a", "a", [(0, 1), (3, 4)]) is None
-    assert locate("abc", "x", []) is None
-    assert locate("- 2장 수정", "- 2장 수정", []) == (2, 7)
-    assert locate("1. 2장 수정", "1. 2장 수정", []) == (3, 8)
+def test_empty_done_section_skips_llm(session: Session, world: dict) -> None:
+    j = journal(session, world["me"], "- 오늘 한 일\n- 내일 계획\n  - 배포")
+    assert process_journal(session, j, FakeLLM(LLMError("부르면 안 됨")))
+    assert [(i.text, i.item_type) for i in j.items] == [("배포", ItemType.PLAN)]
 
 
 def test_llm_failure_leaves_journal_pending(session: Session, world: dict) -> None:
-    j = journal(session, world["me"], "오늘은 가이드 수정 했습니다.")
+    j = journal(session, world["me"], GROUPED)
     assert process_pending(session, FakeLLM(LLMError("down"))) == (0, 1)
     assert j.processed_at is None and j.items == []
 
-    llm = FakeLLM({"items": [item("가이드 수정", "done")]})
+    llm = FakeLLM(GROUPED_DONE)
     assert process_pending(session, llm) == (1, 0)
     assert process_pending(session, llm) == (0, 0)
+    assert links(j) == [("가이드 수정", world["guide"].id, LinkStatus.CONFIRMED)]
 
 
 def test_reprocess_replaces_items(session: Session, world: dict) -> None:
-    j = journal(session, world["me"], "오늘은 가이드 수정 했습니다.")
-    llm = FakeLLM({"items": [item("가이드 수정", "done")]})
+    j = journal(session, world["me"], GROUPED)
+    llm = FakeLLM(GROUPED_DONE)
     process_journal(session, j, llm)
     process_journal(session, j, llm, force=True)
     assert [i.seq for i in j.items] == [0]
 
 
-def test_work_days_exclude_plan_and_pending(session: Session, world: dict) -> None:
-    guide, payment = world["guide"].id, world["payment"].id
-    llm = FakeLLM(
-        {
-            "items": [
-                item("결제 오류 고객 안내 문구를 가이드에 추가", "done", (guide, 0.9)),
-                item("결제 화면 사용법 문서화", "done", (payment, 0.6)),  # PENDING
-                item("재시도 로직 스테이징 배포", "plan", (payment, 0.9)),  # 계획
-            ]
-        }
-    )
-    process_journal(session, journal(session, world["me"], RAW), llm)
+def test_work_days_exclude_plan(session: Session, world: dict) -> None:
+    process_journal(session, journal(session, world["me"], RAW), FakeLLM(RAW_DONE))
     rows = session.execute(work_days_query()).all()
-    assert rows == [(guide, world["me"].id, DAY)]
+    assert rows == [(world["guide"].id, world["me"].id, DAY)]
 
 
 class TestSlackHook:
@@ -244,8 +289,8 @@ class TestSlackHook:
         with factory() as s:
             s.get(User, world["me"].id).slack_user_id = "U1"
             s.commit()
-        llm = FakeLLM({"items": [item("가이드 수정", "done")]})
-        event = {"channel": "C1", "user": "U1", "text": "가이드 수정", "ts": "1796374800.0001"}
+        llm = FakeLLM(GROUPED_DONE)
+        event = {"channel": "C1", "user": "U1", "text": GROUPED, "ts": "1796374800.0001"}
         handle_event(event, client=None, session_factory=factory, link=make_linker(llm))
         with factory() as s:
             j = s.scalar(select(Journal))
@@ -257,7 +302,7 @@ class TestSlackHook:
         with factory() as s:
             s.get(User, world["me"].id).slack_user_id = "U1"
             s.commit()
-        event = {"channel": "C1", "user": "U1", "text": "가이드 수정", "ts": "1796374800.0001"}
+        event = {"channel": "C1", "user": "U1", "text": GROUPED, "ts": "1796374800.0001"}
         handle_event(event, None, factory, link=make_linker(FakeLLM(LLMError("down"))))
         with factory() as s:
             j = s.scalar(select(Journal))
@@ -272,11 +317,8 @@ def test_trace_records_items_and_rejections(session: Session, world: dict, monke
         span_exporter=exporter,
     )  # fmt: skip
     monkeypatch.setattr("app.services.linker.langfuse", lambda: lf)
-    guide = world["guide"].id
-    llm = FakeLLM(
-        {"items": [item("가이드 수정", "done", (guide, 0.9), (999, 0.9)), item("없는 말", "done")]}
-    )
-    process_journal(session, journal(session, world["me"], "오늘은 가이드 수정 했습니다."), llm)
+    llm = FakeLLM(done(("온보딩 가이드 리뉴얼", "가이드 수정"), (None, "없는 말")))
+    process_journal(session, journal(session, world["me"], GROUPED), llm)
     lf.flush()
 
     (span,) = [s for s in exporter.get_finished_spans() if s.name == "link-journal"]
@@ -284,7 +326,12 @@ def test_trace_records_items_and_rejections(session: Session, world: dict, monke
     assert attrs["langfuse.observation.level"] == "WARNING"
     output = json.loads(attrs["langfuse.observation.output"])
     assert output == [
-        {"text": "가이드 수정", "type": "done", "links": ["온보딩 가이드 리뉴얼 0.9 confirmed"]}
+        {"text": "가이드 수정", "type": "done", "links": ["온보딩 가이드 리뉴얼 1.0 confirmed"]}
     ]
     rejected = json.loads(attrs["langfuse.observation.metadata.rejected"])
-    assert [r["reason"] for r in rejected] == ["후보가 아닌 목표", "원문에 없거나 중복된 인용문"]
+    assert [r["reason"] for r in rejected] == ["원문에 없거나 중복된 업무"]
+    mapping = json.loads(attrs["langfuse.observation.metadata.mapping"])
+    assert mapping == [
+        {"task": "가이드 수정", "parent": "온보딩 가이드 리뉴얼",
+         "goals": ["온보딩 가이드 리뉴얼 1.0 exact"]}
+    ]  # fmt: skip

@@ -18,6 +18,7 @@ from app.models import (
     CompanyGoal,
     Flower,
     Goal,
+    GoalAlias,
     GoalLink,
     GoalStatus,
     HelpCard,
@@ -349,6 +350,35 @@ class TestMailbox:
         # 확정되면 작업일에 들어간다
         v = client.get("/api/village", headers=h(na)).json()
         assert {g["title"]: g["work_days"] for g in v["goals"]}["온보딩 가이드"] == 1
+
+    def test_resolve_learns_parent_alias_and_siblings(
+        self, client: TestClient, session: Session, world: dict
+    ) -> None:
+        """상위 이름이 있는 업무를 고르면 같은 일지의 같은 상위 업무도 정하고 별칭을 배운다."""
+        na, pending = world["users"]["이나영"], world["pending"]
+        pending.parent_text = "가이드"
+        sibling = JournalItem(
+            seq=1, text="결제 안내 문서 작성", start_offset=0, end_offset=3,
+            item_type=ItemType.DONE, parent_text="가이드",
+        )  # fmt: skip
+        sibling.links.append(
+            GoalLink(goal_id=world["payment"].id, status=LinkStatus.PENDING,
+                     source=LinkSource.AI, confidence=0.6)
+        )  # fmt: skip
+        pending.journal.items.append(sibling)
+        session.commit()
+
+        rows = client.get("/api/mailbox/pending-links", headers=h(na)).json()
+        assert [r["parent_text"] for r in rows] == ["가이드", "가이드"]
+        res = client.post(f"/api/goal-links/{rows[0]['link_id']}/resolve",
+                          json={"goal_id": world["guide"].id}, headers=h(na))  # fmt: skip
+        assert res.status_code == 204
+        assert client.get("/api/mailbox/pending-links", headers=h(na)).json() == []
+        session.expire_all()
+        confirmed = [k.goal_id for k in sibling.links if k.status == LinkStatus.CONFIRMED]
+        assert confirmed == [world["guide"].id]
+        alias = session.scalar(select(GoalAlias).where(GoalAlias.user_id == na.id))
+        assert (alias.key, alias.text, alias.goal_id) == ("가이드", "가이드", world["guide"].id)
 
     def test_resolve_out_of_goal_and_other_goal(
         self, client: TestClient, session: Session, world: dict

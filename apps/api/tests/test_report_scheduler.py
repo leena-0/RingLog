@@ -192,6 +192,15 @@ class TestDeliver:
         run(session, deliverer=FakeSlack(fail=1), refresh_home=refreshed.append)
         assert refreshed == []
 
+    def test_only_user(self, session: Session, w: dict) -> None:
+        """--user: 그 사람 리포트만 만들고 보낸다. 동료는 Slack이 연결돼 있어도 받지 않는다."""
+        w["mate"].slack_user_id = "U_MATE"
+        session.commit()
+        slack = FakeSlack()
+        result = run(session, deliverer=slack, only_user=w["me"].id)
+        assert [m.user_id for m in mailbox(session)] == [w["me"].id]
+        assert [s[0] for s in slack.sent] == ["U_ME"] and len(result.sent) == 1
+
     def test_not_sent_twice(self, session: Session, w: dict) -> None:
         slack = FakeSlack()
         run(session, deliverer=slack)

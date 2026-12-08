@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useCreateHelpCard, useVillage } from "@/lib/hooks/queries";
-import { Card } from "../ui/Card";
+import { Card } from "../../ui/Card";
 
 /** 막힌 업무 이름으로 새 카드를 만든다. 만들면 바로 AI와 대화로 간다. */
 export function NewHelpCard({ onCancel }: { onCancel: () => void }) {

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { HelpCardItem } from "@/components/help/HelpCardItem";
-import { NewHelpCard } from "@/components/help/NewHelpCard";
+import { HelpCardItem } from "@/components/mailbox/help/HelpCardItem";
+import { NewHelpCard } from "@/components/mailbox/help/NewHelpCard";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
 import { useHelpCards } from "@/lib/hooks/queries";

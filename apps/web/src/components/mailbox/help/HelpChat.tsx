@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { HelpCardDetail, HelpTarget } from "@/lib/api/types";
 import { useHelpCardActions } from "@/lib/hooks/queries";
-import { SproutBadge } from "../village/Sprout";
+import { SproutBadge } from "../../village/Sprout";
 import { AgentSteps } from "./AgentSteps";
 import { SolutionPicker } from "./SolutionPicker";
 

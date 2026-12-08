@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { useState } from "react";
 import type { HelpSolution } from "@/lib/api/types";
-import { Pill } from "../ui/Pill";
+import { Pill } from "../../ui/Pill";
 
 /** 동료 해결 경험(익명) 최대 3개 중 하나를 고른다. 고른 경험 주인 정원에 꽃이 핀다. */
 export function SolutionPicker({

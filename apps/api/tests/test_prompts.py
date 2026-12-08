@@ -10,7 +10,7 @@ def test_prompt_folder_has_only_link_goals() -> None:
 def test_link_goals_prompt_loads() -> None:
     p = load_prompt("link_goals")
     assert p.system and p.description
-    assert p.slots == {"goals", "items"}  # 코드가 넣는 자리와 같아야 한다
+    assert p.slots == {"journal"}  # 코드가 넣는 자리와 같아야 한다
     assert p.label == f"link_goals@{p.sha}" and len(p.sha) == 8
 
 

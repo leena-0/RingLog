@@ -25,32 +25,38 @@ def test_case_ids_are_unique() -> None:
     assert len({c["id"] for c in CASES}) == len(CASES)
 
 
-def answer_from_expected(case: dict):
-    """정답대로 답하는 가짜 LLM: 사용자 프롬프트의 id를 보고 정답 목표를 고른다."""
-    ids = {g["title"]: g["id"] for g in case["goals"]}
+def perfect_extraction(case: dict) -> dict:
+    """정답대로 뽑는 가짜 LLM 응답: 묶음의 작업은 묶음 제목을 parent_text로."""
     _, rest = pair_drafts(case["journal"])
     s = parse_structure(rest)
-    answers = {}
-    for i, g in enumerate(s.groups):
-        answers[f"g{i + 1}"] = case["expected"][g.tasks[0].text]
-    for i, t in enumerate(s.loose):
-        answers[f"t{i + 1}"] = case["expected"][t.text]
+    items = [
+        {"parent_text": g.title.text, "text": t.text, "type": "done"}
+        for g in s.groups
+        for t in g.tasks
+    ]
+    items += [{"parent_text": None, "text": t.text, "type": "done"} for t in s.loose]
+    return {"items": items}
 
-    def respond(system: str, user: str, schema: dict) -> dict:
-        rows = []
-        for key, want in answers.items():
-            if f"id={key} " in user:
-                rows.append({"id": key, "goal_id": ids.get(want, 0), "confidence": 0.9})
-        return {"matches": rows}
 
-    return respond
+def fake_llm(cases: list[dict]) -> ScriptedLLM:
+    """사용자 프롬프트(가린 원문)를 보고 그 일지의 정답 추출을 돌려준다."""
+    by_text = {pair_drafts(c["journal"])[1]: c for c in cases}
+    return ScriptedLLM(lambda system, user, schema: perfect_extraction(by_text[user]))
+
+
+# 상위 프로젝트 이름이 목표 이름과 같거나 포함되는 일지. 나머지는 이름 일치로는 못 맞힌다.
+BY_NAME = {"user-example", "slack-bullets", "flat-no-indent", "no-matching-goal"}
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
-def test_perfect_answers_score_full(case: dict) -> None:
-    out = ev.predict(case, ScriptedLLM(answer_from_expected(case)), load_prompt("link_goals"))
+def test_perfect_extraction(case: dict) -> None:
+    out = ev.predict(case, fake_llm(CASES), load_prompt("link_goals"))
     s = ev.score(out, case["expected"])
-    assert (s.accuracy, s.exact) == (1.0, True), s.wrong
+    assert s.found == 1.0, s.wrong
+    if case["id"] in BY_NAME:
+        assert (s.accuracy, s.exact) == (1.0, True), s.wrong
+    else:
+        assert s.accuracy < 1.0  # 줄임말·다른 이름·상위 없는 작업은 연결되지 않는다
 
 
 def test_score_counts_wrong_low_confidence_and_extra() -> None:
@@ -78,19 +84,13 @@ def test_score_counts_wrong_low_confidence_and_extra() -> None:
 
 def test_cli_runs_locally(capsys, monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(ev, "load_cases", lambda path=None: CASES[:2])
-    by_id = {c["id"]: c for c in CASES[:2]}
 
     def make_llm(model: str):
-        def respond(system: str, user: str, schema: dict) -> dict:
-            case = next(c for c in by_id.values() if all(g["title"] in user for g in c["goals"]))
-            return answer_from_expected(case)(system, user, schema)
-
-        return ScriptedLLM(respond)
+        return fake_llm(CASES)
 
     args = ["--models", "fake-a", "fake-b", "--no-langfuse"]
     ev.main(make_llm, [*args, "--reports", str(tmp_path)])
     out = capsys.readouterr().out
-    assert out.count("100%") >= 2
     assert "fake-a" in out and "fake-b" in out and "link_goals@" in out
 
     # 모델별 리포트 2개 + 비교 리포트
@@ -99,9 +99,11 @@ def test_cli_runs_locally(capsys, monkeypatch, tmp_path) -> None:
     one = next(p for p in tmp_path.iterdir() if p.name.endswith("_fake-a.md"))
     text = one.read_text(encoding="utf-8")
     assert "**모델**: fake-a" in text and "## 작업별 연결" in text
-    assert (
-        "| 면접 파이프라인 분석 | AI 면접 프로젝트 | 1.0 | exact | AI 면접 프로젝트 | ✅ |" in text
+    row = (
+        "| 면접 파이프라인 분석 | AI 면접 프로젝트 | AI 면접 프로젝트 | exact "
+        "| AI 면접 프로젝트 | ✅ |"
     )
+    assert row in text
     compare = (tmp_path / reports[-1]).read_text(encoding="utf-8")
     assert compare.count("| fake-") == 2
 
@@ -114,5 +116,5 @@ def test_unavailable_model_is_skipped(capsys, monkeypatch, tmp_path) -> None:
     def make_llm(model: str):
         raise LLMError("키 없음")
 
-    ev.main(make_llm, ["--models", "openrouter:x", "--no-langfuse", "--no-report"])
-    assert "건너뜀: openrouter:x (키 없음)" in capsys.readouterr().out
+    ev.main(make_llm, ["--models", "없는모델", "--no-langfuse", "--no-report"])
+    assert "건너뜀: 없는모델 (키 없음)" in capsys.readouterr().out

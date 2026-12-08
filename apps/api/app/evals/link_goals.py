@@ -1,22 +1,22 @@
 """일지 → 목표 연결을 모델별로 비교한다.
 
-정답이 있는 예시 일지(app/evals/data/link_goals.jsonl)를 실제 연결 코드(구조 파서 + 규칙 + LLM)로
-돌려 작업마다 맞는 목표를 골랐는지 센다.
+정답이 있는 예시 일지(app/evals/data/link_goals.jsonl)를 실제 연결 코드로 돌린다.
+LLM이 '오늘 한 일'의 업무와 상위 프로젝트를 뽑고(app/prompts/link_goals.md), 상위 프로젝트
+이름으로 목표를 정한다.
 
     uv run python -m app.evals.link_goals                        # .env의 LINK_MODEL
     uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b
     uv run python -m app.evals.link_goals --models qwen3:4b --no-langfuse   # Langfuse 없이
-    uv run python -m app.evals.link_goals --models qwen3:4b openrouter:openai/gpt-4o-mini
 
-모델은 '제공자:모델'로 쓴다. 제공자를 안 쓰면 로컬 Ollama, openrouter:는 OpenRouter
-(.env의 OPENROUTER_API_KEY 필요). 실행할 때마다 app/evals/reports/에 조합별 리포트와
-비교 리포트(마크다운)를 남긴다.
+모델은 로컬 Ollama 모델 이름이다 (`ollama list`). 실행할 때마다 app/evals/reports/에
+모델별 리포트와 비교 리포트(마크다운)를 남긴다.
 
 점수 (작업 단위):
+- found: 정답 업무를 원문 문장 그대로 뽑아낸 비율 (추출 품질)
 - accuracy: 정답 목표에 연결(확정 또는 우체통)되거나, 정답이 '목표 없음'일 때 연결되지 않은 비율
 - confirmed: 정답 목표에 바로 확정된(확신도 ≥ LINK_CONFIRM_THRESHOLD) 비율. 우체통 없이 맞힌 비율
 - exact: 일지의 모든 작업을 맞힌 일지 비율
-- latency_ms: 일지 하나를 처리한 시간 (규칙만으로 끝나면 LLM 시간 0)
+- latency_ms: 일지 하나를 처리한 시간
 
 프롬프트는 app/prompts/link_goals.md 하나를 쓴다. 파일을 고치면 지문(link_goals@sha)이
 바뀌어 리포트와 Langfuse에서 고치기 전후를 구분할 수 있다.
@@ -38,7 +38,8 @@ from typing import Any
 
 from app.core.config import settings
 from app.core.tracing import langfuse
-from app.services.goal_mapping import GoalInfo, map_goals
+from app.services.done_extraction import extract_done
+from app.services.goal_mapping import GoalInfo, match_parent
 from app.services.journal_structure import parse_structure
 from app.services.linker import pair_drafts
 from app.services.llm import LLM, LLMError, make_llm
@@ -54,7 +55,7 @@ def load_cases(path: Path = DATA) -> list[dict[str, Any]]:
 
 
 def predict(case: dict[str, Any], llm: LLM, prompt: Prompt) -> dict[str, Any]:
-    """일지 하나를 연결해 작업 → {goal, confidence, method}를 돌려준다."""
+    """일지 하나를 실제 코드로 처리해 작업 → {goal, parent, confidence, method}를 돌려준다."""
     goals = [
         GoalInfo(g["id"], g["title"], g.get("shared", False), g.get("done_criteria"),
                  g.get("company"))
@@ -65,37 +66,33 @@ def predict(case: dict[str, Any], llm: LLM, prompt: Prompt) -> dict[str, Any]:
     structure = parse_structure(rest)
     started = time.perf_counter()
     tasks: dict[str, Any] = {}
+    rejected: list[dict[str, Any]] = []
     error = None
-    asked = 0
-    if structure is not None:
+    span = structure.done_span() if structure is not None else None
+    if span is not None:
         try:
-            mapping = map_goals(structure, goals, llm, prompt)
+            done = extract_done(rest, llm, prompt, rejected, within=span)
         except LLMError as e:
-            error, mapping = str(e), None
-        if mapping is not None:
-            asked = mapping.asked
-            pairs = [
-                (t, m)
-                for g, m in zip(structure.groups, mapping.groups, strict=True)
-                for t in g.tasks
-            ]
-            pairs += list(zip(structure.loose, mapping.loose, strict=True))
-            for task, m in pairs:
-                tasks[task.text] = {
-                    "goal": titles.get(m.goal_id),
-                    "confidence": round(m.confidence, 2),
-                    "method": m.method,
-                }
+            error, done = str(e), []
+        for e in done:
+            m = match_parent(e.parent, goals)
+            tasks[e.text] = {
+                "goal": titles.get(m.goal_id),
+                "parent": e.parent,
+                "confidence": round(m.confidence, 2),
+                "method": m.method,
+            }
     return {
         "tasks": tasks,
         "latency_ms": round((time.perf_counter() - started) * 1000),
-        "asked": asked,  # LLM에 물은 묶음·작업 수 (0 = 규칙만으로 끝남)
+        "rejected": rejected,  # 서버 검증에서 버린 LLM 응답
         "error": error,
     }
 
 
 @dataclass(frozen=True)
 class Score:
+    found: float  # 정답 업무를 문장 그대로 뽑아낸 비율 (추출 품질)
     accuracy: float
     confirmed: float
     exact: bool
@@ -106,10 +103,11 @@ def score(output: dict[str, Any], expected: dict[str, str | None]) -> Score:
     tasks = output.get("tasks", {})
     linked_at = settings.link_pending_threshold
     confirmed_at = settings.link_confirm_threshold
-    right = confirmed = 0
+    right = confirmed = found = 0
     wrong: list[str] = []
     for text, want in expected.items():
         got = tasks.get(text)
+        found += got is not None
         goal = got["goal"] if got and got["confidence"] >= linked_at else None
         if got is not None and goal == want:
             right += 1
@@ -120,7 +118,7 @@ def score(output: dict[str, Any], expected: dict[str, str | None]) -> Score:
     extra = [t for t in tasks if t not in expected]
     wrong += [f"{t} (정답에 없는 작업)" for t in extra]
     n = len(expected) or 1
-    return Score(right / n, confirmed / n, not wrong, wrong)
+    return Score(found / n, right / n, confirmed / n, not wrong, wrong)
 
 
 def _evaluations(output: dict[str, Any], expected: dict[str, str | None]) -> list[Any]:
@@ -129,6 +127,7 @@ def _evaluations(output: dict[str, Any], expected: dict[str, str | None]) -> lis
     s = score(output, expected)
     comment = "\n".join(s.wrong) or "모두 맞음"
     return [
+        Evaluation(name="found", value=s.found),
         Evaluation(name="accuracy", value=s.accuracy, comment=comment),
         Evaluation(name="confirmed", value=s.confirmed),
         Evaluation(name="exact", value=1.0 if s.exact else 0.0),
@@ -140,6 +139,7 @@ def _evaluations(output: dict[str, Any], expected: dict[str, str | None]) -> lis
 class RunSummary:
     model: str
     prompt: str
+    found: float
     accuracy: float
     confirmed: float
     exact: float
@@ -156,6 +156,7 @@ def summarize(model: str, prompt: Prompt, rows: list[tuple[dict, dict]]) -> RunS
     return RunSummary(
         model=model,
         prompt=prompt.label,
+        found=statistics.mean(s.found for s in scores),
         accuracy=statistics.mean(s.accuracy for s in scores),
         confirmed=statistics.mean(s.confirmed for s in scores),
         exact=statistics.mean(1.0 if s.exact else 0.0 for s in scores),
@@ -230,14 +231,14 @@ def run_langfuse(
 
 def print_table(runs: list[RunSummary]) -> None:
     head = (
-        f"{'모델':<16}{'프롬프트':<22}{'정확도':>8}{'바로확정':>9}"
+        f"{'모델':<16}{'프롬프트':<22}{'추출':>6}{'정확도':>8}{'바로확정':>9}"
         f"{'전부맞음':>9}{'평균ms':>9}{'오류':>5}"
     )
     print(head)
     print("-" * len(head))
     for r in sorted(runs, key=lambda r: (-r.accuracy, r.latency_ms)):
         print(
-            f"{r.model:<16}{r.prompt:<22}{r.accuracy:>8.0%}{r.confirmed:>9.0%}{r.exact:>9.0%}"
+            f"{r.model:<16}{r.prompt:<22}{r.found:>6.0%}{r.accuracy:>8.0%}{r.confirmed:>9.0%}{r.exact:>9.0%}"
             f"{r.latency_ms:>9.0f}{r.errors:>5}"
         )
     for r in runs:
@@ -265,7 +266,8 @@ def run_report(r: RunSummary, when: datetime) -> str:
         f"**생성 일시**: {when:%Y년 %m월 %d일 %H:%M:%S}  ",
         f"**모델**: {r.model}  ",
         f"**프롬프트**: app/prompts/link_goals.md ({r.prompt})  ",
-        f"**정확도**: {r.accuracy:.0%} · **바로 확정**: {r.confirmed:.0%} · "
+        f"**추출**: {r.found:.0%} · **정확도**: {r.accuracy:.0%} · "
+        f"**바로 확정**: {r.confirmed:.0%} · "
         f"**전부 맞은 일지**: {r.exact:.0%} · **평균**: {r.latency_ms:,.0f}ms · "
         f"**오류**: {r.errors}",
     ]
@@ -277,14 +279,15 @@ def run_report(r: RunSummary, when: datetime) -> str:
         "",
         "## 일지별 결과",
         "",
-        "| 일지 | 정확도 | 바로 확정 | LLM 질문 수 | ms | 비고 |",
-        "|---|---|---|---|---|---|",
+        "| 일지 | 추출 | 정확도 | 바로 확정 | 버린 응답 | ms | 비고 |",
+        "|---|---|---|---|---|---|---|",
     ]
     for case, out in r.rows or []:
         s = score(out, case["expected"])
         note = out.get("error") or ("모두 맞음" if s.exact else f"{len(s.wrong)}건 틀림")
         lines.append(
-            f"| {case['id']} | {s.accuracy:.0%} | {s.confirmed:.0%} | {out.get('asked', 0)} "
+            f"| {case['id']} | {s.found:.0%} | {s.accuracy:.0%} | {s.confirmed:.0%} "
+            f"| {len(out.get('rejected', []))} "
             f"| {out['latency_ms']:,} | {note} |"
         )
     lines += ["", "## 틀린 작업", ""]
@@ -296,16 +299,26 @@ def run_report(r: RunSummary, when: datetime) -> str:
             "",
             f"> {case.get('note', '')}",
             "",
-            "| 작업 | 연결 | 확신도 | 방법 | 정답 | |",
+            "| 작업 | 상위(parent_text) | 연결 | 방법 | 정답 | |",
             "|---|---|---|---|---|---|",
         ]
         tasks = out.get("tasks", {})
         for text, want in case["expected"].items():
-            got = tasks.get(text) or {"goal": None, "confidence": 0.0, "method": "못 찾음"}
+            got = tasks.get(text) or {
+                "goal": None, "parent": None, "confidence": 0.0, "method": "추출 못 함"
+            }  # fmt: skip
             lines.append(
-                f"| {text} | {got['goal'] or '목표 없음'} | {got['confidence']} "
+                f"| {text} | {got.get('parent') or '-'} | {got['goal'] or '목표 없음'} "
                 f"| {got['method']} | {want or '목표 없음'} | {_mark(got, want)} |"
             )
+        extra = [t for t in tasks if t not in case["expected"]]
+        lines += [
+            f"| {t} | {tasks[t].get('parent') or '-'} | (정답에 없는 업무) | | | ❌ |"
+            for t in extra
+        ]
+        rejected = out.get("rejected") or []
+        if rejected:
+            lines += ["", "버린 LLM 응답:"] + [f"- {r}" for r in rejected]
         lines.append("")
     return "\n".join(lines)
 
@@ -318,19 +331,20 @@ def comparison_report(runs: list[RunSummary], when: datetime) -> str:
         f"**생성 일시**: {when:%Y년 %m월 %d일 %H:%M:%S}  ",
         f"**정답 예시**: {cases}개 일지",
         "",
-        "| 모델 | 프롬프트 | 정확도 | 바로 확정 | 전부 맞음 | 평균 ms | 오류 |",
-        "|---|---|---|---|---|---|---|",
+        "| 모델 | 프롬프트 | 추출 | 정확도 | 바로 확정 | 전부 맞음 | 평균 ms | 오류 |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for r in sorted(runs, key=lambda r: (-r.accuracy, r.latency_ms)):
         lines.append(
-            f"| {r.model} | {r.prompt} | {r.accuracy:.0%} | {r.confirmed:.0%} "
+            f"| {r.model} | {r.prompt} | {r.found:.0%} | {r.accuracy:.0%} | {r.confirmed:.0%} "
             f"| {r.exact:.0%} | {r.latency_ms:,.0f} | {r.errors} |"
         )
     lines += [
         "",
+        "- 추출: 정답 업무를 원문 문장 그대로 뽑아낸 비율 (LLM 추출 품질)",
         "- 정확도: 정답 목표에 연결(확정 또는 우체통)되거나, 정답이 '목표 없음'이면 안 붙은 비율",
         "- 바로 확정: 우체통 없이 정답으로 확정된 비율",
-        "- 평균 ms: 규칙만으로 끝난 일지는 LLM 시간이 0이라 짧다",
+        "- 목표 연결은 상위 프로젝트 이름이 목표 이름과 같거나 포함될 때만 된다",
     ]
     return "\n".join(lines) + "\n"
 

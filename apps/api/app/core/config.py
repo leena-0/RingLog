@@ -78,7 +78,6 @@ class Settings(BaseSettings):
     llm_timeout: float = 120
     # 일지 → 목표 연결 전용 모델. 비우면 llm_model. 연결은 짧은 질문이라 작은 모델(qwen3:4b 등)로
     # 빠르게 돌릴 수 있다. 어떤 모델이 충분히 정확한지는 app.evals.link_goals로 비교한다.
-    # '제공자:모델' 형식도 된다. 예: openrouter:openai/gpt-4o-mini (OPENROUTER_API_KEY 필요)
     link_model: str = ""
     # 막힌 일 도우미: 동료 해결 경험 검색용 임베딩. `ollama pull bge-m3` 후 사용
     embed_model: str = "bge-m3"
@@ -92,10 +91,6 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""  # pk-lf-...
     langfuse_secret_key: SecretStr = SecretStr("")  # sk-lf-...
     langfuse_base_url: str = "https://cloud.langfuse.com"
-
-    # OpenRouter (OpenAI 호환). 모델 비교 실험에서 클라우드 모델을 같이 돌릴 때 쓴다.
-    openrouter_api_key: SecretStr = SecretStr("")
-    openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
     @field_validator("database_url")
     @classmethod

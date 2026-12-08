@@ -20,7 +20,7 @@ from app.models import (
     Resolution,
     User,
 )
-from app.services import goal_mapping
+from app.services import done_extraction
 from app.services.linker import candidate_goals, process_journal, process_pending
 from app.services.llm import LLMError
 from app.services.prompts import load_prompt
@@ -51,7 +51,7 @@ class ScriptedLLMFromSystem:
 
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         self.systems.append(system)
-        return {"matches": []}
+        return {"items": []}
 
 
 @pytest.fixture
@@ -112,7 +112,7 @@ FREE = (
     "내일은 재시도 로직 스테이징 배포 할 예정."
 )
 
-# 정해진 형식 → 규칙으로 읽고, 묶음 제목이 목표 이름이 아닌 것만 LLM에 묻는다.
+# 정해진 형식 → LLM이 '오늘 한 일'의 업무와 상위 프로젝트를 뽑고, 상위 이름으로 목표를 정한다.
 RAW = """\
 - 오늘 한 일
   1. 온보딩 가이드 리뉴얼
@@ -130,8 +130,19 @@ RAW = """\
   1. 재시도 로직 스테이징 배포"""
 
 
-def matches(*rows: tuple[str, int, float]) -> dict:
-    return {"matches": [{"id": i, "goal_id": g, "confidence": c} for i, g, c in rows]}
+def done(*rows: tuple[str | None, str]) -> dict:
+    """LLM 추출 응답: (parent_text, text)"""
+    return {"items": [{"parent_text": p, "text": t, "type": "done"} for p, t in rows]}
+
+
+RAW_DONE = done(
+    ("온보딩 가이드 리뉴얼", "3장 초안 작성"),
+    ("온보딩 가이드 리뉴얼", "결제 오류 고객 안내 문구를 가이드에 추가"),
+    ("결제", "재시도 횟수 설정값으로 분리"),
+    (None, "팀 주간 회의 참석"),
+)
+GROUPED = "- 오늘 한 일\n  1. 온보딩 가이드 리뉴얼\n     - 가이드 수정"
+GROUPED_DONE = done(("온보딩 가이드 리뉴얼", "가이드 수정"))
 
 
 def test_candidates_are_my_current_goals(session: Session, world: dict) -> None:
@@ -147,17 +158,15 @@ def test_journal_without_done_section_is_not_linked(session: Session, world: dic
 
 
 def test_structured_journal(session: Session, world: dict) -> None:
-    guide, payment = world["guide"].id, world["payment"].id
-    llm = FakeLLM(matches(("g2", payment, 0.85), ("t1", 0, 0.9)))
+    guide = world["guide"].id
+    llm = FakeLLM(RAW_DONE)
     j = journal(session, world["me"], RAW)
     assert process_journal(session, j, llm)
 
-    # 묶음 제목이 목표 이름과 같은 1번은 묻지 않고, '결제'와 묶음 없는 작업만 묻는다.
     ((user_prompt, schema),) = llm.calls
-    assert schema is goal_mapping.SCHEMA
-    assert "id=g2 | 묶음 제목: 결제 | 하위 작업: 재시도 횟수 설정값으로 분리" in user_prompt
-    assert "id=t1 | 작업: 팀 주간 회의 참석" in user_prompt
-    assert "id=g1" not in user_prompt and "고객 문의 자동 분류" not in user_prompt
+    assert schema is done_extraction.SCHEMA
+    assert "3장 초안 작성" in user_prompt
+    assert "10초" not in user_prompt  # [문제]·[해결]은 가려서 보낸다
     assert [(i.text, i.item_type) for i in j.items] == [
         ("3장 초안 작성", ItemType.DONE),
         ("결제 오류 고객 안내 문구를 가이드에 추가", ItemType.DONE),
@@ -167,12 +176,11 @@ def test_structured_journal(session: Session, world: dict) -> None:
         ("PG 테스트 서버 타임아웃", ItemType.BLOCKER),
         ("타임아웃을 10초로 늘림", ItemType.RESOLUTION),
         ("재시도 로직 스테이징 배포", ItemType.PLAN),
-    ]  # 묶음 제목(온보딩 가이드 리뉴얼, 결제)은 항목이 아니다.
+    ]  # 상위 프로젝트(온보딩 가이드 리뉴얼, 결제)는 항목이 아니다.
     assert links(j) == [
         ("3장 초안 작성", guide, LinkStatus.CONFIRMED),
         ("결제 오류 고객 안내 문구를 가이드에 추가", guide, LinkStatus.CONFIRMED),
-        ("재시도 횟수 설정값으로 분리", payment, LinkStatus.CONFIRMED),
-    ]  # 계획·어려움·소감은 연결하지 않는다.
+    ]  # '결제'는 목표 이름으로 정할 수 없고, 상위 없는 작업과 계획·어려움·소감은 연결 안 함
     for i in j.items:
         assert j.raw_text[i.start_offset : i.end_offset] == i.text
     assert session.scalar(select(Resolution.id)) is not None
@@ -184,54 +192,52 @@ def test_structured_journal_uses_prompt_file(session: Session, world: dict) -> N
     assert llm.systems == [load_prompt("link_goals").system]
 
 
-def test_exact_titles_skip_llm(session: Session, world: dict) -> None:
+def test_llm_output_outside_done_section_is_dropped(session: Session, world: dict) -> None:
+    llm = FakeLLM(
+        done(
+            ("결제 모듈 안정화", "환불 API 멱등성 키 추가"),
+            ("결제 모듈 안정화", "배포"),  # 내일 계획에 있는 말
+            ("결제 모듈 안정화", "환불 API를 고침"),  # 원문에 없음
+        )
+    )
     raw = (
         "- 오늘 한 일\n  1. 결제 모듈 안정화\n     - 환불 API 멱등성 키 추가\n- 내일 계획\n  - 배포"
     )
     j = journal(session, world["me"], raw)
-    assert process_journal(session, j, FakeLLM(LLMError("부르면 안 됨")))
-    assert links(j) == [("환불 API 멱등성 키 추가", world["payment"].id, LinkStatus.CONFIRMED)]
-
-
-def test_ambiguous_group_goes_to_mailbox(session: Session, world: dict) -> None:
-    raw = "- 오늘 한 일\n  1. 문서 작업\n     - FAQ 초안\n     - 목차 정리"
-    llm = FakeLLM(matches(("g1", world["guide"].id, 0.6)))
-    j = journal(session, world["me"], raw)
     process_journal(session, j, llm)
-    assert links(j) == [
-        ("FAQ 초안", world["guide"].id, LinkStatus.PENDING),
-        ("목차 정리", world["guide"].id, LinkStatus.PENDING),
-    ]
+    assert links(j) == [("환불 API 멱등성 키 추가", world["payment"].id, LinkStatus.CONFIRMED)]
+    assert [(i.text, i.item_type) for i in j.items][-1] == ("배포", ItemType.PLAN)
 
 
-LOOSE = "- 오늘 한 일\n  - 가이드 수정"  # 묶음 없는 작업 → LLM에 묻는다
+def test_empty_done_section_skips_llm(session: Session, world: dict) -> None:
+    j = journal(session, world["me"], "- 오늘 한 일\n- 내일 계획\n  - 배포")
+    assert process_journal(session, j, FakeLLM(LLMError("부르면 안 됨")))
+    assert [(i.text, i.item_type) for i in j.items] == [("배포", ItemType.PLAN)]
 
 
 def test_llm_failure_leaves_journal_pending(session: Session, world: dict) -> None:
-    j = journal(session, world["me"], LOOSE)
+    j = journal(session, world["me"], GROUPED)
     assert process_pending(session, FakeLLM(LLMError("down"))) == (0, 1)
     assert j.processed_at is None and j.items == []
 
-    llm = FakeLLM(matches(("t1", world["guide"].id, 0.9)))
+    llm = FakeLLM(GROUPED_DONE)
     assert process_pending(session, llm) == (1, 0)
     assert process_pending(session, llm) == (0, 0)
     assert links(j) == [("가이드 수정", world["guide"].id, LinkStatus.CONFIRMED)]
 
 
 def test_reprocess_replaces_items(session: Session, world: dict) -> None:
-    j = journal(session, world["me"], LOOSE)
-    llm = FakeLLM(matches(("t1", world["guide"].id, 0.9)))
+    j = journal(session, world["me"], GROUPED)
+    llm = FakeLLM(GROUPED_DONE)
     process_journal(session, j, llm)
     process_journal(session, j, llm, force=True)
     assert [i.seq for i in j.items] == [0]
 
 
-def test_work_days_exclude_plan_and_pending(session: Session, world: dict) -> None:
-    guide, payment = world["guide"].id, world["payment"].id
-    llm = FakeLLM(matches(("g2", payment, 0.6), ("t1", 0, 0.9)))  # '결제' 묶음은 우체통
-    process_journal(session, journal(session, world["me"], RAW), llm)
+def test_work_days_exclude_plan(session: Session, world: dict) -> None:
+    process_journal(session, journal(session, world["me"], RAW), FakeLLM(RAW_DONE))
     rows = session.execute(work_days_query()).all()
-    assert rows == [(guide, world["me"].id, DAY)]
+    assert rows == [(world["guide"].id, world["me"].id, DAY)]
 
 
 class TestSlackHook:
@@ -241,8 +247,8 @@ class TestSlackHook:
         with factory() as s:
             s.get(User, world["me"].id).slack_user_id = "U1"
             s.commit()
-        llm = FakeLLM(matches(("t1", world["guide"].id, 0.9)))
-        event = {"channel": "C1", "user": "U1", "text": LOOSE, "ts": "1796374800.0001"}
+        llm = FakeLLM(GROUPED_DONE)
+        event = {"channel": "C1", "user": "U1", "text": GROUPED, "ts": "1796374800.0001"}
         handle_event(event, client=None, session_factory=factory, link=make_linker(llm))
         with factory() as s:
             j = s.scalar(select(Journal))
@@ -254,7 +260,7 @@ class TestSlackHook:
         with factory() as s:
             s.get(User, world["me"].id).slack_user_id = "U1"
             s.commit()
-        event = {"channel": "C1", "user": "U1", "text": LOOSE, "ts": "1796374800.0001"}
+        event = {"channel": "C1", "user": "U1", "text": GROUPED, "ts": "1796374800.0001"}
         handle_event(event, None, factory, link=make_linker(FakeLLM(LLMError("down"))))
         with factory() as s:
             j = s.scalar(select(Journal))
@@ -269,9 +275,8 @@ def test_trace_records_items_and_rejections(session: Session, world: dict, monke
         span_exporter=exporter,
     )  # fmt: skip
     monkeypatch.setattr("app.services.linker.langfuse", lambda: lf)
-    guide = world["guide"].id
-    llm = FakeLLM(matches(("t1", guide, 0.9), ("t1", 999, 0.9), ("x9", guide, 0.9)))
-    process_journal(session, journal(session, world["me"], LOOSE), llm)
+    llm = FakeLLM(done(("온보딩 가이드 리뉴얼", "가이드 수정"), (None, "없는 말")))
+    process_journal(session, journal(session, world["me"], GROUPED), llm)
     lf.flush()
 
     (span,) = [s for s in exporter.get_finished_spans() if s.name == "link-journal"]
@@ -279,12 +284,12 @@ def test_trace_records_items_and_rejections(session: Session, world: dict, monke
     assert attrs["langfuse.observation.level"] == "WARNING"
     output = json.loads(attrs["langfuse.observation.output"])
     assert output == [
-        {"text": "가이드 수정", "type": "done", "links": ["온보딩 가이드 리뉴얼 0.9 confirmed"]}
+        {"text": "가이드 수정", "type": "done", "links": ["온보딩 가이드 리뉴얼 1.0 confirmed"]}
     ]
     rejected = json.loads(attrs["langfuse.observation.metadata.rejected"])
-    assert [r["reason"] for r in rejected] == ["묻지 않은 id", "묻지 않은 id"]
+    assert [r["reason"] for r in rejected] == ["원문에 없거나 중복된 업무"]
     mapping = json.loads(attrs["langfuse.observation.metadata.mapping"])
     assert mapping == [
-        {"task": "가이드 수정", "goal": "온보딩 가이드 리뉴얼", "confidence": 0.9,
-         "method": "llm", "tasks": 1}
+        {"task": "가이드 수정", "parent": "온보딩 가이드 리뉴얼", "goal": "온보딩 가이드 리뉴얼",
+         "confidence": 1.0, "method": "exact"}
     ]  # fmt: skip

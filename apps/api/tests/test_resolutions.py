@@ -71,11 +71,17 @@ def test_linker_saves_pairs(session: Session) -> None:
     session.add(journal)
     session.commit()
 
-    def no_llm(*_):
-        raise AssertionError("목표 후보가 없으면 LLM을 부르지 않는다")
-
-    llm = ScriptedLLM(no_llm)
+    llm = ScriptedLLM(
+        lambda *_: {
+            "items": [
+                {"parent_text": "AI 면접 프로젝트", "text": "면접 파이프라인 분석", "type": "done"},
+                # LLM이 가려진 구간을 지어내도 원문 위치를 못 찾아 버려진다
+                {"parent_text": None, "text": "업로드를 5MB 청크로 나누고", "type": "done"},
+            ]
+        }
+    )
     assert process_journal(session, journal, llm)
+    assert "청크" not in llm.calls[0][1]  # LLM 프롬프트에 쌍이 없다
 
     kinds = [(i.item_type, i.text) for i in journal.items]
     assert (ItemType.DONE, "면접 파이프라인 분석") in kinds

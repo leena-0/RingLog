@@ -80,6 +80,14 @@ class Structure:
     def lines(self, section: Section) -> list[Line]:
         return self.other.get(section, [])
 
+    def done_span(self) -> tuple[int, int] | None:
+        """'오늘 한 일' 섹션 내용의 원문 구간. 내용이 없으면 None."""
+        lines = [g.title for g in self.groups] + [t for g in self.groups for t in g.tasks]
+        lines += self.loose
+        if not lines:
+            return None
+        return min(line.start for line in lines), max(line.end for line in lines)
+
 
 def header_of(text: str) -> Section | None:
     """섹션 제목 줄이면 그 섹션. 내용이 있는 작업 줄은 제목으로 보지 않는다."""

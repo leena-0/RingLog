@@ -1,15 +1,15 @@
 """일지 항목 분류·목표 연결.
 
-목표에는 '오늘 한 일'의 수행 항목만 연결한다. 계획·어려움·소감은 항목으로만 남긴다.
+목표에는 '오늘 한 일'의 수행 업무만 연결한다. 계획·어려움·소감은 항목으로만 남긴다.
 
 0. '어려웠던 점 · 해결'의 [문제]·[해결] 쌍은 규칙으로 먼저 읽어 어려움·해결 항목과
    해결 경험(Resolution)으로 남긴다. (app/services/resolutions.py) 이후 단계에서는 그 구간을 가린다.
-1. 일지 형식(app/services/journal_structure.py)을 규칙으로 읽는다. '오늘 한 일'의 번호 붙은
-   묶음 제목(1., 2.)이 목표 이름이고 그 아래 줄이 작업이다.
-2. 묶음 제목이 목표 이름과 같으면 LLM 없이 연결하고, 못 정한 묶음과 묶음 없는 작업만 LLM에
-   한 번 묻는다. (app/services/goal_mapping.py, 프롬프트 app/prompts/link_goals.md)
-3. 후보 목표(존재 + 사용자가 참여자 + 그날 진행 중)만 받고, 확신도로 확정 / 우체통(PENDING) /
-   버림을 정한다.
+1. 섹션(오늘 한 일/잘된 점/어려웠던 점/내일 계획)은 규칙으로 나눈다. (journal_structure.py)
+2. LLM이 '오늘 한 일'의 수행 업무와 상위 프로젝트(parent_text)를 뽑는다.
+   (done_extraction.py, 프롬프트 app/prompts/link_goals.md) 서버가 업무 문장이 원문의
+   '오늘 한 일' 안에 그대로 있는지 검증한다.
+3. 상위 프로젝트 이름이 목표 이름과 같거나 한 목표를 분명히 가리키면 그 목표에 연결한다.
+   (goal_mapping.py) 후보 목표는 존재 + 사용자가 참여자 + 그날 진행 중인 목표다.
 
 '오늘 한 일' 섹션이 없는 일지는 목표에 연결하지 않는다. ([문제]·[해결] 쌍만 저장)
 LLM 호출과 일지마다의 결과는 Langfuse에 모델·프롬프트 지문 태그와 함께 남는다.
@@ -46,7 +46,8 @@ from app.models import (
     Resolution,
     User,
 )
-from app.services.goal_mapping import GoalInfo, Mapping, map_goals
+from app.services.done_extraction import Extracted, extract_done
+from app.services.goal_mapping import GoalInfo, match_parent
 from app.services.journal_structure import Section, Structure, parse_structure
 from app.services.llm import LLM, LLMError, make_llm
 from app.services.prompts import Prompt, load_prompt
@@ -86,12 +87,12 @@ def candidate_goals(session: Session, journal: Journal) -> list[Candidate]:
 
 
 def goals_prompt() -> Prompt:
-    """'오늘 한 일' 묶음·작업 → 목표 프롬프트 (app/prompts/link_goals.md)."""
+    """'오늘 한 일' 수행 업무 추출 프롬프트 (app/prompts/link_goals.md)."""
     return load_prompt("link_goals")
 
 
 def link_llm() -> LLM:
-    """일지 연결 전용 모델. LINK_MODEL이 비어 있으면 LLM_MODEL을 쓴다. ('제공자:모델'도 된다)"""
+    """일지 연결 전용 모델. LINK_MODEL이 비어 있으면 LLM_MODEL을 쓴다."""
     return make_llm(settings.link_model or settings.llm_model)
 
 
@@ -159,47 +160,32 @@ _SECTION_TYPE = {
 
 @dataclass
 class Outcome:
-    """Langfuse에 남길 처리 방식과 묶음별 매핑 결과."""
+    """Langfuse에 남길 처리 방식과 업무별 매핑 결과."""
 
     mode: str = "empty"  # structured / no-done-section(오늘 한 일 섹션 없음)
     prompt: str | None = None  # LLM을 불렀으면 쓴 프롬프트 (예: link_goals@1a2b3c4d)
     mapping: list[dict[str, Any]] = field(default_factory=list)
 
 
-def structured_drafts(structure: Structure, mapping: Mapping) -> list[Draft]:
+def structured_drafts(
+    structure: Structure, done: list[Extracted], goals: list[GoalInfo]
+) -> tuple[list[Draft], list[dict[str, Any]]]:
+    """수행 업무(목표 연결)와 다른 섹션의 줄(연결 없음) → 항목. Langfuse용 매핑 기록도 돌려준다."""
+    titles = {g.id: g.title for g in goals}
     drafts: list[Draft] = []
-
-    def done(text: str, start: int, end: int, goal_id: int | None, confidence: float) -> None:
-        goals = {goal_id: confidence} if goal_id is not None else {}
-        drafts.append(Draft(text, start, end, ItemType.DONE, goals))
-
-    for group, match in zip(structure.groups, mapping.groups, strict=True):
-        for t in group.tasks:  # 묶음 제목은 목표 이름이라 항목으로 저장하지 않는다
-            done(t.text, t.start, t.end, match.goal_id, match.confidence)
-    for t, match in zip(structure.loose, mapping.loose, strict=True):
-        done(t.text, t.start, t.end, match.goal_id, match.confidence)
+    notes: list[dict[str, Any]] = []
+    for e in done:
+        m = match_parent(e.parent, goals)
+        goals_of = {m.goal_id: m.confidence} if m.goal_id is not None else {}
+        drafts.append(Draft(e.text, e.start, e.end, ItemType.DONE, goals_of))
+        notes.append(
+            {"task": e.text, "parent": e.parent, "goal": titles.get(m.goal_id),
+             "confidence": m.confidence, "method": m.method}
+        )  # fmt: skip
     for section, item_type in _SECTION_TYPE.items():
         for line in structure.lines(section):
             drafts.append(Draft(line.text, line.start, line.end, item_type))
-    return drafts
-
-
-def _mapping_note(structure: Structure, mapping: Mapping, goals: list[GoalInfo]) -> list[dict]:
-    titles = {g.id: g.title for g in goals}
-
-    def note(kind: str, text: str, match: Any, tasks: int) -> dict[str, Any]:
-        return {
-            kind: text,
-            "goal": titles.get(match.goal_id),
-            "confidence": round(match.confidence, 2),
-            "method": match.method,
-            "tasks": tasks,
-        }
-
-    return [
-        note("group", g.title.text, m, len(g.tasks))
-        for g, m in zip(structure.groups, mapping.groups, strict=True)
-    ] + [note("task", t.text, m, 1) for t, m in zip(structure.loose, mapping.loose, strict=True)]
+    return drafts, notes
 
 
 def classify(
@@ -214,14 +200,17 @@ def classify(
     pairs, rest = pair_drafts(journal.raw_text)
     drafts: list[Draft] = []
     structure = parse_structure(rest)
-    if structure is not None:
-        prompt, goals = goals_prompt(), goal_infos(candidates)
-        mapping = map_goals(structure, goals, llm, prompt, rejected)
-        drafts = structured_drafts(structure, mapping)
-        outcome.mode, outcome.mapping = "structured", _mapping_note(structure, mapping, goals)
-        outcome.prompt = prompt.label if mapping.asked else None
-    else:
+    if structure is None:
         outcome.mode = "no-done-section"  # '오늘 한 일'이 없으면 목표에 연결하지 않는다
+    else:
+        done: list[Extracted] = []
+        span = structure.done_span()
+        if span is not None:  # '오늘 한 일'에 내용이 있을 때만 LLM을 부른다
+            prompt = goals_prompt()
+            done = extract_done(rest, llm, prompt, rejected, within=span)
+            outcome.prompt = prompt.label
+        drafts, outcome.mapping = structured_drafts(structure, done, goal_infos(candidates))
+        outcome.mode = "structured"
     return sorted(drafts + pairs, key=lambda d: d.start)
 
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import type { User } from "@/lib/api/types";
+import { PaintedFace } from "@/components/village/ArtSprite";
 
 const links = [
   { href: "/goals", label: "목표" },
@@ -24,15 +25,15 @@ export function SiteHeader({ me }: { me: User }) {
           <ul className="flex items-center justify-center gap-1 sm:gap-2">
             {links.map(({ href, label }) => (
               <li key={href}>
-                <Link href={href} aria-current={path.startsWith(href) ? "page" : undefined} className="inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-semibold transition-colors hover:bg-white/25 aria-[current=page]:bg-white/35 sm:px-4 sm:text-[15px]">
+                <Link href={href} aria-current={path.startsWith(href) ? "page" : undefined} className="site-nav-link">
                   {label}
                 </Link>
               </li>
             ))}
           </ul>
         </nav>
-        <Link href="/account" aria-label={`${me.name} 계정 설정`} className="order-2 ml-auto flex min-h-9 items-center gap-2 rounded-full bg-white/25 px-3 text-[13px] font-semibold hover:bg-white/40 sm:order-3 sm:text-[15px]">
-          <span className="grid size-6 place-items-center rounded-full bg-mint-soft text-mint-deep">{me.name.slice(0, 1)}</span>
+        <Link href="/account" aria-label={`${me.name} 계정 설정`} className="site-nav-account order-2 ml-auto sm:order-3">
+          <PaintedFace person={me.profile?.personId} kind={me.profile?.characterId} outfitId={me.profile?.outfitId} size={28} />
           <span>{me.name}</span>
         </Link>
       </div>

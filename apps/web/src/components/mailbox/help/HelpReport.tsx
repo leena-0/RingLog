@@ -18,7 +18,7 @@ function CopyButton({ text }: { text: string }) {
           /* 클립보드를 못 쓰는 환경 */
         }
       }}
-      className="shrink-0 rounded-xl border-2 border-line bg-white px-2.5 py-1 text-[12px] text-ink-soft hover:border-pink"
+      className="detail-action shrink-0"
       aria-label="이 항목 복사"
     >
       {done ? "복사했어요" : "복사"}
@@ -28,13 +28,13 @@ function CopyButton({ text }: { text: string }) {
 
 const rowsText = (rows: HelpReportRow[]) => rows.map((r) => `${r.label}: ${r.text}`).join("\n");
 
-/** 리포트 한 칸: 왼쪽 제목, 오른쪽 내용 상자 + 복사 */
+/** 문서형 리포트: 왼쪽 목차, 오른쪽 내용과 복사 */
 function Section({ title, copy, children }: { title: string; copy: string; children: React.ReactNode }) {
   return (
-    <section className="grid gap-2 sm:grid-cols-[6.5rem_1fr] sm:gap-4">
-      <h3 className="pt-3 font-[family-name:var(--font-display)] text-[15px]">{title}</h3>
-      <div className="flex items-start gap-2 rounded-2xl border-2 border-line bg-white p-3.5">
-        <div className="min-w-0 flex-1 text-[14px] leading-relaxed">{children}</div>
+    <section className="grid gap-3 border-b border-[#deded0] py-6 last:border-0 sm:grid-cols-[8rem_1fr] sm:gap-7">
+      <h3 className="font-semibold text-[15px]">{title}</h3>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1 text-[14px] leading-7">{children}</div>
         {copy && <CopyButton text={copy} />}
       </div>
     </section>
@@ -60,12 +60,10 @@ export function HelpReport({ card }: { card: HelpCardDetail }) {
   const r = card.report!;
   const guideText = [r.guide.headline, ...r.guide.steps.map((s, i) => `${i + 1}. ${s}`), `확인: ${r.guide.check}`].join("\n");
   return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-[var(--radius-blob)] border-2 border-line bg-paper/90 shadow-[var(--shadow-soft)]">
-        <div className="rounded-t-[calc(var(--radius-blob)-2px)] bg-mint-soft px-4 py-3">
-          <p className="font-[family-name:var(--font-display)] text-[17px]">해결 가이드 리포트</p>
-        </div>
-        <div className="flex flex-col gap-3 p-4">
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px]">
+      <div className="min-w-0">
+        <div className="border-b border-[#d9d9ca] pb-4"><p className="detail-kicker">SOLUTION GUIDE</p><h2 className="mt-1 text-[22px] font-bold">해결 가이드 리포트</h2><p className="mt-1 text-sm text-ink-soft">대화에서 정리한 상황과 참고한 경험을 한눈에 확인하세요.</p></div>
+        <div>
           <Section title="상세 정보" copy={rowsText(r.detail)}>
             <Rows rows={r.detail} empty="대화에서 나오지 않았어요" />
           </Section>
@@ -93,12 +91,12 @@ export function HelpReport({ card }: { card: HelpCardDetail }) {
                 <li key={i}>{s}</li>
               ))}
             </ol>
-            <p className="mt-2 rounded-xl bg-lemon-soft px-2.5 py-1.5 text-[13px]">확인하기 · {r.guide.check}</p>
+            <p className="mt-3 border-l-2 border-[#dfbd68] bg-[#f7efd7] px-3 py-2 text-[13px]">확인하기 · {r.guide.check}</p>
           </Section>
         </div>
       </div>
-      <details className="rounded-[22px] border-2 border-line bg-paper/80 p-4">
-        <summary className="cursor-pointer font-[family-name:var(--font-display)] text-[15px]">AI가 거친 단계 보기</summary>
+      <details className="h-fit border-t border-[#b9c9ac] pt-4 lg:border-t-0 lg:border-l lg:pl-6">
+        <summary className="cursor-pointer font-semibold text-[15px]">AI가 거친 단계 보기</summary>
         <div className="mt-3">
           <AgentSteps steps={card.steps} />
         </div>

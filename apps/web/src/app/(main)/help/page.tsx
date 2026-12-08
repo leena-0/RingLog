@@ -18,29 +18,25 @@ export default function HelpPage() {
     <main>
       <TopBar
         title="해결 노트"
-        sub="막힌 업무를 카드로 만들면, AI가 비슷한 문제를 먼저 해결한 동료들의 경험을 이름 없이 찾아 줘요"
+        icon="help"
+        kicker="SOLVE NOTES"
+        sub="막힌 업무를 기록하고, 동료의 해결 경험을 이어 받아요."
         right={
           !adding && (
-            <button type="button" className="candy !min-h-11 !px-4 !text-[15px]" onClick={() => setAdding(true)}>
-              + 새 카드
+            <button type="button" className="candy candy-mint" onClick={() => setAdding(true)}>
+              + 새 노트
             </button>
           )
         }
       />
-      <div className="grid gap-3 px-5 lg:grid-cols-2 lg:px-0">
-        {adding && <NewHelpCard onCancel={() => setAdding(false)} />}
-        {cards.length === 0 && !adding && (
-          <div className="lg:col-span-2">
-            <Empty>
-              아직 카드가 없어요.
-              <br />
-              막힌 일이 생기면 &lsquo;+ 새 카드&rsquo;로 시작해 보세요.
-            </Empty>
-          </div>
-        )}
-        {cards.map((c) => (
-          <HelpCardItem key={c.id} card={c} />
-        ))}
+      <div className="grid gap-8 px-5 lg:grid-cols-[minmax(0,1fr)_250px] lg:px-0">
+        <section className="ring-card p-5 sm:p-6">
+          <div className="border-b border-[#eee8da] pb-3"><p className="detail-kicker">MY NOTES</p><h2 className="detail-section-title mt-1">나의 해결 노트 <span className="text-[#718b60]">{cards.length}</span></h2></div>
+          {adding && <div className="mt-5"><NewHelpCard onCancel={() => setAdding(false)} /></div>}
+          {cards.length === 0 && !adding && <Empty>아직 해결 노트가 없어요. 막힌 일이 생기면 새 노트로 시작해 보세요.</Empty>}
+          <div className="divide-y divide-[#deded0]">{cards.map((c) => <HelpCardItem key={c.id} card={c} />)}</div>
+        </section>
+        <aside className="ring-card h-fit bg-[linear-gradient(160deg,#fffdf8,#eef6e9)] p-5"><p className="detail-kicker">A LITTLE HELP</p><h3 className="mt-2 font-semibold">혼자 막혀 있지 않아도 돼요</h3><p className="mt-2 text-sm leading-6 text-ink-soft">상황을 적으면 AI가 필요한 내용을 정리하고 비슷한 문제를 해결한 동료의 경험을 이름 없이 찾아요.</p><span className="mt-4 inline-block text-2xl" aria-hidden="true">🌱</span></aside>
       </div>
     </main>
   );

@@ -1,7 +1,7 @@
 [project]
 name = "ringlog-api"
 version = "0.1.0"
-description = "RingLog backend API"
+description = "Ringtopia backend API"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

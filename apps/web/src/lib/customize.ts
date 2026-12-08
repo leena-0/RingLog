@@ -14,6 +14,25 @@ export const CHARACTERS = [
 
 export type CharacterId = (typeof CHARACTERS)[number]["id"];
 
+/**
+ * 사람(얼굴·머리 모양). 모자(CHARACTERS)와 따로 고른다.
+ * 그림: people.png(모자 없는 4명) + people-cloth.png(옷 영역) + hats-<사람>.png(그 사람 머리에 맞춘 모자 6종).
+ * 고른 모자가 곧 안전모라서 공사장에서도 같은 모자를 쓴다. 그림은 apps/web/scripts/art/로 다시 만든다.
+ */
+export const PEOPLE = [
+  { id: "girl1", name: "여자 1" },
+  { id: "girl2", name: "여자 2" },
+  { id: "boy1", name: "남자 1" },
+  { id: "boy2", name: "남자 2" },
+] as const;
+export type PersonId = (typeof PEOPLE)[number]["id"];
+export const DEFAULT_PERSON: PersonId = "girl1";
+export const PEOPLE_ART_READY = true;
+/** 모자 6종 그림이 있으면 켠다. 끄면 모자 없이 그린다 */
+export const HATS_ART_READY = true;
+/** 지금 그림으로 그릴 수 있는 사람인가 */
+export const personAvailable = (id: string) => PEOPLE_ART_READY || id === DEFAULT_PERSON;
+
 export const OUTFITS = [
   { id: "pink", name: "분홍", color: "#FF9EBB" },
   { id: "mint", name: "민트", color: "#8FDCC0" },

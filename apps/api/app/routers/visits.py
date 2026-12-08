@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from app.core.auth import CurrentUser
 from app.models import User
@@ -31,6 +31,36 @@ class EntryOut(BaseModel):
     author_name: str
     text: str
     created_at: datetime
+
+
+class GuestbookNotificationsOut(BaseModel):
+    unread_count: int
+    latest_author_name: str | None
+
+
+@router.get("/guestbook-notifications", response_model=GuestbookNotificationsOut)
+def guestbook_notifications(db: DB, me: CurrentUser):
+    unread = GuestbookEntry.owner_id == me.id, GuestbookEntry.read_at.is_(None)
+    count = db.scalar(select(func.count()).select_from(GuestbookEntry).where(*unread)) or 0
+    latest = db.execute(
+        select(User.name)
+        .join(GuestbookEntry, User.id == GuestbookEntry.author_id)
+        .where(*unread)
+        .order_by(GuestbookEntry.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    return GuestbookNotificationsOut(unread_count=count, latest_author_name=latest)
+
+
+@router.post("/guestbook-notifications/read", status_code=204)
+def read_guestbook_notifications(db: DB, me: CurrentUser):
+    db.execute(
+        update(GuestbookEntry)
+        .where(GuestbookEntry.owner_id == me.id, GuestbookEntry.read_at.is_(None))
+        .values(read_at=func.now())
+    )
+    db.commit()
+    return Response(status_code=204)
 
 
 def owner_of(db, me, user_id):

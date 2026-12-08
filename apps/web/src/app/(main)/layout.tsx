@@ -1,18 +1,24 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { ErrorBox, Loading } from "@/components/ui/States";
 import { landOf } from "@/lib/customize";
-import { useMe } from "@/lib/hooks/queries";
+import { useGuestbookNotifications, useMe } from "@/lib/hooks/queries";
 
 /** 로그인한 사람만 들어오는 영역. */
 export default function MainLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const me = useMe();
+  const guestbook = useGuestbookNotifications(Boolean(me.data?.signedUp && me.data?.profile));
+  const scroller = useRef<HTMLDivElement>(null);
+  const home = path === "/";
+
+  // 창이 아니라 본문 영역이 스크롤되므로, 페이지를 옮기면 맨 위로 되돌린다
+  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [path]);
 
   useEffect(() => {
     if (me.isSuccess && !me.data) router.replace("/login");
@@ -25,10 +31,25 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   if (!me.data || !me.data.signedUp || !me.data.profile) return <Loading label="마을로 가는 중" />;
 
   return (
-    <div className={path === "/" ? "flex h-dvh flex-col overflow-hidden" : "flex min-h-dvh flex-col"} style={{ background: `linear-gradient(to bottom, ${landOf(me.data.profile.landId).sky[0]}, ${landOf(me.data.profile.landId).sky[1]})` }}>
+    // 모든 페이지가 같은 틀: 헤더는 위에 고정, 스크롤은 헤더 아래 본문에서만. 그래서 로고·상단 탭이 페이지마다 같은 자리에 있다
+    <div className={home ? "flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: `linear-gradient(to bottom, ${landOf(me.data.profile.landId).sky[0]}, ${landOf(me.data.profile.landId).sky[1]})` } : undefined}>
       <SiteHeader me={me.data} />
-      <div className={path === "/" ? "flex min-h-0 flex-1 flex-col" : "mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-5 sm:px-6"}>{children}</div>
-      <SiteFooter />
+      {Boolean(guestbook.data?.unreadCount) && <button type="button"
+        className="fixed right-4 top-28 z-30 max-w-[min(90vw,320px)] rounded-2xl border-2 border-[#c39962] bg-[#fff5dc] px-4 py-3 text-left text-sm font-semibold text-[#725748] shadow-lg sm:top-20"
+        onClick={() => path === "/" ? window.dispatchEvent(new Event("open-guestbook")) : router.push("/?guestbook=1")}
+        aria-label={`새 방명록 ${guestbook.data?.unreadCount}개 확인하기`}>
+        💌 {guestbook.data?.latestAuthorName}님이 방명록을 남겼어요
+        <span className="ml-2 rounded-full bg-[#c85f5f] px-2 py-0.5 text-xs text-white">{guestbook.data?.unreadCount}</span>
+      </button>}
+      {home ? <>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        <SiteFooter />
+      </> : (
+        <div ref={scroller} className="detail-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-9">{children}</div>
+          <SiteFooter />
+        </div>
+      )}
     </div>
   );
 }

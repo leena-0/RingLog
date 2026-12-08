@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { HelpCard, HelpCardStatus } from "@/lib/api/types";
-import { Pill, type Tone } from "../ui/Pill";
+import { Pill, type Tone } from "../../ui/Pill";
 
 export const STATUS: Record<HelpCardStatus, { label: string; tone: Tone }> = {
   draft: { label: "새 카드", tone: "gray" },
@@ -18,17 +18,18 @@ export function HelpCardItem({ card }: { card: HelpCard }) {
   return (
     <Link
       href={`/help/${card.id}`}
-      className="block rounded-[22px] bg-paper border-2 border-line p-3 shadow-[var(--shadow-soft)] transition-transform hover:border-pink active:scale-[0.98]"
+      className="group block py-5 transition-colors hover:bg-[#edf1e7] focus-visible:bg-[#edf1e7]"
     >
-      <span className="flex items-center gap-2 rounded-2xl border-2 border-line bg-white/70 px-3 py-2">
-        <span className="min-w-0 flex-1 truncate font-[family-name:var(--font-display)] text-[16px]">{card.title}</span>
+      <span className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{card.title}</span>
         <Pill tone={s.tone}>{s.label}</Pill>
+        <span aria-hidden="true" className="text-lg text-[#708861] transition-transform group-hover:translate-x-1">↗</span>
       </span>
-      <dl className="mt-2.5 grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1.5 px-1.5 text-[13px]">
+      <dl className="mt-2 grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1 text-[13px]">
         <dt className="text-ink-soft">진행도</dt>
         <dd className="flex items-center gap-2">
           <span className="w-9 tabular-nums">{card.progress}%</span>
-          <span className="h-2 flex-1 overflow-hidden rounded-full border border-line bg-white" aria-hidden="true">
+          <span className="h-1.5 max-w-32 flex-1 overflow-hidden rounded-full bg-[#e2e5d9]" aria-hidden="true">
             <span className="block h-full rounded-full bg-mint" style={{ width: `${card.progress}%` }} />
           </span>
         </dd>

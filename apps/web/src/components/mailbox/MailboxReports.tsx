@@ -5,7 +5,6 @@ import { api } from "@/lib/api";
 import type { MailboxReport } from "@/lib/api/types";
 import { shortDate } from "@/lib/format";
 import { keys, useMailboxReports } from "@/lib/hooks/queries";
-import { Card } from "../ui/Card";
 import { Pill } from "../ui/Pill";
 import { PdfButton } from "./PdfButton";
 
@@ -22,22 +21,24 @@ export function MailboxReports() {
   if (!data?.length) return null;
 
   return (
-    <Card>
-      <h2 className="font-[family-name:var(--font-display)] text-[18px]">받은 리포트</h2>
-      <ul className="mt-2 flex flex-col gap-3">
+    <section>
+      <div className="border-b border-[#d9d9ca] pb-3"><p className="detail-kicker">DELIVERED</p><h2 className="detail-section-title mt-1">받은 리포트</h2></div>
+      <ul className="divide-y divide-[#deded0]">
         {data.map((r) => (
-          <li key={r.id} className="border-t-2 border-line pt-3 first:border-0 first:pt-0">
+          <li key={r.id} className="grid gap-3 py-5 sm:grid-cols-[1fr_auto] sm:items-center">
+            <div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Pill tone="sky">{KIND[r.kind]}</Pill>
               {!r.readAt && <Pill tone="pink">새 리포트</Pill>}
               {r.pendingLinkCount > 0 && <Pill tone="lemon">확인 필요 {r.pendingLinkCount}건 반영 전</Pill>}
             </div>
-            <p className="mt-1 text-[15px]">{r.title}</p>
+            <p className="mt-2 text-[16px] font-semibold">{r.title}</p>
             <p className="text-[13px] text-ink-soft">{shortDate(r.periodStart)} ~ {shortDate(r.periodEnd)}</p>
+            </div>
             <PdfButton
               url={api.mailboxReportPdfUrl(r.id)}
-              filename={`ringlog-report-${r.id}.pdf`}
-              className="candy candy-white w-full mt-2"
+              filename={`ringtopia-report-${r.id}.pdf`}
+              className="candy candy-white"
               onDone={() => qc.invalidateQueries({ queryKey: keys.mailboxReports })}
             >
               PDF 받기
@@ -45,6 +46,6 @@ export function MailboxReports() {
           </li>
         ))}
       </ul>
-    </Card>
+    </section>
   );
 }

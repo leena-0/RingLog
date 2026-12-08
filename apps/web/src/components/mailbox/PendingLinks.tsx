@@ -1,6 +1,5 @@
 "use client";
 
-import { Card } from "../ui/Card";
 import { Empty, ErrorBox, Loading } from "../ui/States";
 import { percent, shortDate } from "@/lib/format";
 import { usePendingLinks, useResolveLink } from "@/lib/hooks/queries";
@@ -14,42 +13,45 @@ export function PendingLinks() {
   if (!data?.length) return <Empty>확인할 연결이 없어요. AI가 모두 자신 있게 연결했어요.</Empty>;
 
   return (
-    <ul className="flex flex-col gap-3">
+    <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_250px]">
+    <div><div className="border-b border-[#d9d9ca] pb-3"><p className="detail-kicker">NEEDS YOUR EYE</p><h2 className="detail-section-title mt-1">분류를 기다리는 일지 <span className="text-[#718b60]">{data.length}</span></h2></div>
+    <ul className="divide-y divide-[#deded0]">
       {data.map((p) => (
         <li key={p.linkId}>
-          <Card className="border-lemon">
-            <p className="text-[13px] text-ink-soft">
+          <article className="py-6">
+            <p className="detail-kicker">
               {shortDate(p.date)} 일지 중 한 항목
               {p.slackPermalink && (
                 <a href={p.slackPermalink} target="_blank" rel="noreferrer" className="ml-1.5 underline">Slack 원문</a>
               )}
             </p>
-            <p className="font-[family-name:var(--font-display)] text-[18px] mt-0.5 leading-snug">&ldquo;{p.text}&rdquo;</p>
-            <p className="text-[13px] text-ink-soft mt-1">
+            <p className="mt-2 text-[18px] font-semibold leading-snug">&ldquo;{p.text}&rdquo;</p>
+            <p className="text-[13px] text-ink-soft mt-2">
               {p.candidates.length > 1
                 ? `${p.candidates.map((c) => `${c.title} ${percent(c.confidence)}`).join(" · ")} 로 비슷해서 여쭤봐요`
                 : `확신이 낮아서 여쭤봐요 (${percent(p.candidates[0]?.confidence ?? 0)})`}
             </p>
-            <div className="mt-3 flex flex-col gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               {p.candidates.map((c) => (
                 <button
                   key={c.goalId}
                   type="button"
-                  className="candy candy-mint w-full"
+                  className="candy candy-mint"
                   disabled={resolve.isPending}
                   onClick={() => resolve.mutate({ linkId: p.linkId, goalId: c.goalId })}
                 >
-                  {c.title}
+                  {c.title} <span className="text-xs opacity-65">{percent(c.confidence)}</span>
                 </button>
               ))}
-              <button type="button" className="candy candy-white w-full" disabled={resolve.isPending} onClick={() => resolve.mutate({ linkId: p.linkId, goalId: null })}>
+              <button type="button" className="candy candy-white" disabled={resolve.isPending} onClick={() => resolve.mutate({ linkId: p.linkId, goalId: null })}>
                 목표 밖 업무예요
               </button>
             </div>
-            <p className="text-[12px] text-ink-soft mt-2">고른 답은 다음에 비슷한 일지를 분류할 때 예시로 써요.</p>
-          </Card>
+          </article>
         </li>
       ))}
-    </ul>
+    </ul></div>
+    <aside className="h-fit border-t border-[#b9c9ac] pt-4 lg:border-t-0 lg:border-l lg:pl-6"><p className="detail-kicker">HOW IT WORKS</p><h3 className="mt-2 font-semibold">한 번 고르면 더 똑똑해져요</h3><p className="mt-2 text-sm leading-6 text-ink-soft">고른 답은 다음에 비슷한 일지를 분류할 때 예시로 써요. 확정된 일지만 건물 작업일에 반영돼요.</p></aside>
+    </section>
   );
 }

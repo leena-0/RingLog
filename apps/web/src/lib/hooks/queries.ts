@@ -17,8 +17,10 @@ export const keys = {
   helpCard: (id: number) => ["helpCard", id] as const,
   weekly: ["weekly"] as const,
   company: ["companySummary"] as const,
+  companyGoalItems: ["companyGoalItems"] as const,
   adminCompanyGoals: ["adminCompanyGoals"] as const,
   mailboxReports: ["mailboxReports"] as const,
+  guestbookNotifications: ["guestbookNotifications"] as const,
   departments: ["departments"] as const,
 };
 
@@ -33,7 +35,14 @@ export const useHelpCards = () => useQuery({ queryKey: keys.helpCards, queryFn: 
 export const useHelpCard = (id: number) => useQuery({ queryKey: keys.helpCard(id), queryFn: () => api.helpCard(id) });
 export const useWeeklyReport = () => useQuery({ queryKey: keys.weekly, queryFn: api.weeklyReport });
 export const useCompanySummary = () => useQuery({ queryKey: keys.company, queryFn: api.companySummary });
+export const useCompanyGoalItems = () => useQuery({ queryKey: keys.companyGoalItems, queryFn: api.companyGoalItems });
 export const useMailboxReports = () => useQuery({ queryKey: keys.mailboxReports, queryFn: api.mailboxReports });
+export const useGuestbookNotifications = (enabled = true) => useQuery({
+  queryKey: keys.guestbookNotifications,
+  queryFn: api.guestbookNotifications,
+  enabled,
+  refetchInterval: enabled ? 30_000 : false,
+});
 export const useDepartments = () => useQuery({ queryKey: keys.departments, queryFn: api.departments });
 
 /** 부서 추가·이름 바꾸기 (관리자) */

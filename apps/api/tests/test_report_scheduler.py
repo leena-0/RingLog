@@ -139,7 +139,7 @@ class TestGenerate:
         assert me.pdf == FAKE_PDF
         assert me.pending_link_count == 1
         assert me.title == "주간 리포트 2026.11.30 ~ 12.06"
-        assert me.filename == f"ringlog-weekly-{w['me'].id}-20261130-20261206.pdf"
+        assert me.filename == f"ringtopia-weekly-{w['me'].id}-20261130-20261206.pdf"
 
     def test_llm_failure_still_creates(self, session: Session, w: dict) -> None:
         result = run(session, llm=FailingLLM())

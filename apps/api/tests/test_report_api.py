@@ -140,16 +140,16 @@ class TestPdf:
         res = client.get("/api/reports/weekly.pdf?week=2026-12-02", headers=h(w["me"]))
         assert res.status_code == 200
         assert res.headers["content-type"] == "application/pdf"
-        name = f"ringlog-weekly-{w['me'].id}-20261130-20261206.pdf"
+        name = f"ringtopia-weekly-{w['me'].id}-20261130-20261206.pdf"
         assert name in res.headers["content-disposition"]
         assert res.content == FAKE_PDF
 
     def test_evidence_by_quarter_id_or_period(self, client: TestClient, w: dict) -> None:
         q = w["q4"].id
         res = client.get(f"/api/reports/evidence.pdf?quarter_id={q}", headers=h(w["me"]))
-        assert "ringlog-quarter-1-20261001-20261231.pdf" in res.headers["content-disposition"]
+        assert "ringtopia-quarter-1-20261001-20261231.pdf" in res.headers["content-disposition"]
         res = client.get("/api/reports/evidence.pdf?period=2026-H2", headers=h(w["me"]))
-        assert "ringlog-half-1-20260701-20261231.pdf" in res.headers["content-disposition"]
+        assert "ringtopia-half-1-20260701-20261231.pdf" in res.headers["content-disposition"]
 
     @pytest.mark.parametrize(
         ("query", "status"),

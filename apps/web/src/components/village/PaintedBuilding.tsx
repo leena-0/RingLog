@@ -52,7 +52,7 @@ export function PaintedBuilding({ goal, x, y, meId, onSelect, onHover }: {
     {constructing && <PaintedCrane x={x + 67} baseY={y} topY={top - 70} active={goal.craneActive} />}
     {goal.stage === "lot" && <ArtSprite cell={9} x={x + 35} y={y - 16} width={38} height={26} />}
     {goal.stage !== "lot" && goal.members.filter((m) => m.userId !== meId).map((member, i) => <g key={member.userId} tabIndex={0} role="button" aria-label={member.name} onMouseEnter={() => tip(member.name, x - 42 + i * 32, y - 25)} onMouseLeave={() => onHover(null, 0, 0)} onFocus={() => tip(member.name, x - 42 + i * 32, y - 25)} onBlur={() => onHover(null, 0, 0)}>
-      <PaintedCharacter kind={member.characterId} outfitId={member.outfitId} worker={constructing} x={x - 42 + i * 32} y={y + 24} size={48} active={constructing && goal.craneActive} />
+      <PaintedCharacter person={member.personId} kind={member.characterId} outfitId={member.outfitId} worker={constructing} x={x - 42 + i * 32} y={y + 24} size={48} active={constructing && goal.craneActive} />
     </g>)}
   </g>;
 }

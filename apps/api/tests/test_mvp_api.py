@@ -193,8 +193,12 @@ class TestLogin:
             "village_name": " ",
         }
         me = client.put("/api/me/profile", json=body, headers=h(na)).json()
-        assert me["profile"] == {"character_id": "mushroom", "outfit_id": "sky",
-                                 "land_id": "beach", "village_name": "이나영의 마을"}  # fmt: skip
+        assert me["profile"] == {"person_id": "girl1", "character_id": "mushroom",
+                                 "outfit_id": "sky", "land_id": "beach",
+                                 "village_name": "이나영의 마을"}  # fmt: skip
+        # 사람은 모자와 따로 고른다
+        me = client.put("/api/me/profile", json={**body, "person_id": "boy2"}, headers=h(na)).json()
+        assert (me["profile"]["person_id"], me["profile"]["character_id"]) == ("boy2", "mushroom")
         assert client.get("/api/me", headers=h(na)).json()["profile"]["land_id"] == "beach"
         assert [u["name"] for u in client.get("/api/users", headers=h(na)).json()] == [
             "이예린",

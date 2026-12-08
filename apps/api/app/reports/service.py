@@ -43,7 +43,8 @@ class Report:
     def filename(self) -> str:
         """HTTP 헤더에 그대로 넣을 수 있게 영문·숫자만 쓴다."""
         p = self.facts.period
-        return f"ringlog-{self.kind.value}-{self.facts.user_id}-{p.start:%Y%m%d}-{p.end:%Y%m%d}.pdf"
+        prefix = f"ringtopia-{self.kind.value}-{self.facts.user_id}"
+        return f"{prefix}-{p.start:%Y%m%d}-{p.end:%Y%m%d}.pdf"
 
 
 def build_report(

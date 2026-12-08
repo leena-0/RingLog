@@ -2,33 +2,50 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import CompanyPage from "../company/page";
-import { GoalCard } from "@/components/goal/GoalCard";
-import { ErrorBox, Loading, Empty } from "@/components/ui/States";
+import { AllGoalsOverview, type GoalScope } from "@/components/goal/AllGoalsOverview";
 import { TopBar } from "@/components/ui/TopBar";
-import { useVillage } from "@/lib/hooks/queries";
+import { useMe } from "@/lib/hooks/queries";
+
+const TABS: { id: GoalScope; label: string }[] = [
+  { id: "mine", label: "내 목표" },
+  { id: "team", label: "내 팀 목표" },
+  { id: "all", label: "전체 목표" },
+];
 
 export default function GoalsPage() {
-  const [tab, setTab] = useState("mine");
-  const { data: v, isPending, error } = useVillage();
-  if (isPending) return <Loading />;
-  if (error || !v) return <ErrorBox error={error} />;
+  const [tab, setTab] = useState<GoalScope>("mine");
+  const admin = useMe().data?.role === "admin";
   return (
-    <div>
-      <div className="mb-5 flex gap-2" aria-label="목표 보기">
-        <button className="candy candy-white" aria-pressed={tab === "mine"} onClick={() => setTab("mine")}>내 목표</button>
-        <button className="candy candy-white" aria-pressed={tab === "company"} onClick={() => setTab("company")}>회사 목표</button>
-      </div>
-      {tab === "company" ? <CompanyPage /> : <main>
-      <TopBar title="내 목표" sub={`${v.quarter.label} · 목표 하나가 건물 하나예요`} />
-      <div className="px-5 lg:px-0 flex flex-col gap-2.5 lg:grid lg:grid-cols-2 lg:gap-3">
-        {v.goals.length === 0 && <Empty>아직 등록한 목표가 없어요</Empty>}
-        {v.goals.map((g, i) => (
-          <GoalCard key={g.id} goal={g} index={i} />
+    <main>
+      <TopBar
+        title="목표"
+        icon="goals"
+        kicker="GOALS"
+        sub="회사 전체 목표를 한눈에 보고, 내 목표를 눌러 진행 상황을 자세히 확인해요."
+        right={<>
+          {admin && <Link href="/admin/goals" className="candy candy-white">상위 목표 관리</Link>}
+          <Link href="/goals/new" className="candy candy-mint">+ 새 목표</Link>
+        </>}
+      />
+      <div className="mx-5 mb-5 lg:mx-0"><div className="ring-tabs" role="tablist" aria-label="목표 보기">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`goals-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls="goals-panel"
+            className="ring-tab"
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
         ))}
-        <Link href="/goals/new" className="candy mt-3 w-full lg:col-span-2 lg:w-fit lg:mt-2">+ 새 목표 등록</Link>
+      </div></div>
+      <div id="goals-panel" role="tabpanel" aria-labelledby={`goals-tab-${tab}`}>
+        <AllGoalsOverview key={tab} scope={tab} />
       </div>
-    </main>}
-    </div>
+    </main>
   );
 }

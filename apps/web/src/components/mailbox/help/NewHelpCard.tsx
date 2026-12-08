@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useCreateHelpCard, useVillage } from "@/lib/hooks/queries";
-import { Card } from "../ui/Card";
 
 /** 막힌 업무 이름으로 새 카드를 만든다. 만들면 바로 AI와 대화로 간다. */
 export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
@@ -15,15 +14,15 @@ export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
   const goals = village.data?.goals.filter((g) => g.stage !== "completed") ?? [];
 
   return (
-    <Card className="lg:col-span-2">
+    <div className="border-l-2 border-[#91b487] bg-[#f0f3e9] px-5 py-5">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate({ title, goalId }, { onSuccess: (card) => router.push(`/help/${card.id}`) });
         }}
       >
-        <h2 className="font-[family-name:var(--font-display)] text-[18px]">어떤 업무에서 막혔나요?</h2>
-        <p className="text-[13px] text-ink-soft mt-0.5">카드 이름이 돼요. 자세한 상황은 AI가 대화로 여쭤볼게요.</p>
+        <p className="detail-kicker">NEW NOTE</p><h2 className="mt-1 text-[18px] font-semibold">어떤 업무에서 막혔나요?</h2>
+        <p className="text-[13px] text-ink-soft mt-1">노트 제목이 돼요. 자세한 상황은 AI가 대화로 여쭤볼게요.</p>
         <label className="mt-3 flex flex-col gap-1.5">
           <span className="text-[13px] text-ink-soft">막힌 업무</span>
           <input
@@ -32,7 +31,7 @@ export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
             maxLength={100}
             autoFocus
             placeholder="예: PG 테스트 서버 결제 승인 타임아웃"
-            className="min-h-12 rounded-2xl border-2 border-line bg-white px-4 text-[16px] outline-none focus:border-pink"
+            className="min-h-12 rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-4 text-[16px] outline-none focus:border-[#729268]"
           />
         </label>
         <label className="mt-3 flex flex-col gap-1.5">
@@ -40,7 +39,7 @@ export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
           <select
             value={goalId ?? ""}
             onChange={(e) => setGoalId(e.target.value ? Number(e.target.value) : null)}
-            className="min-h-12 rounded-2xl border-2 border-line bg-white px-3 text-[16px] outline-none focus:border-pink"
+            className="min-h-12 rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-3 text-[16px] outline-none focus:border-[#729268]"
           >
             <option value="">선택 안 함</option>
             {goals.map((g) => (
@@ -55,11 +54,11 @@ export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
           <button type="button" className="candy candy-white flex-1" onClick={onCancel}>
             취소
           </button>
-          <button type="submit" className="candy flex-1" disabled={title.trim().length < 2 || create.isPending}>
+          <button type="submit" className="candy candy-mint flex-1" disabled={title.trim().length < 2 || create.isPending}>
             {create.isPending ? "만드는 중…" : "AI와 이야기 시작"}
           </button>
         </div>
       </form>
-    </Card>
+    </div>
   );
 }

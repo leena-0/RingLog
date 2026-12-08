@@ -1,4 +1,4 @@
-# RingLog Web (프론트엔드)
+# Ringtopia Web (프론트엔드)
 
 Slack에 쓴 업무일지가 내 목표 건물로 자라는 마을. 휴대폰 화면 기준(최대 폭 448px)으로 만든 Next.js 앱입니다.
 
@@ -43,7 +43,7 @@ NEXT_PUBLIC_API_BASE_URL=http://<노트북 사설 IP>:8000   # 휴대폰에서 �
 ```
 ringlog-web/
 ├─ public/
-│  ├─ icon.svg                  앱 아이콘 (그루터기 + 건물)
+│  ├─ ringtopia-icon-cream.svg  앱 아이콘 (나이테 + 새싹)
 │  └─ manifest.webmanifest      홈 화면 추가(PWA) 설정
 ├─ docs/
 │  └─ API_CONTRACT.md           백엔드와 맞출 API 목록
@@ -84,7 +84,7 @@ ringlog-web/
 │  └─ lib/
 │     ├─ api/
 │     │  ├─ types.ts            백엔드 테이블과 맞춘 타입
-│     │  ├─ client.ts           RingLogApi 인터페이스 + live(fetch) 구현
+│     │  ├─ client.ts           RingtopiaApi 인터페이스 + live(fetch) 구현
 │     │  └─ index.ts            NEXT_PUBLIC_API_MODE로 live/mock 선택
 │     ├─ mock/                  백엔드 없이 도는 가짜 API
 │     │  ├─ seed.ts             사용자 3·분기 4·회사 목표 5·목표 7 (백엔드 시드와 같은 구성)
@@ -116,7 +116,7 @@ ringlog-web/
 
 - 파스텔 하늘 → 크림 배경, 둥근 카드(28px), 누르면 쏙 들어가는 '캔디' 버튼
 - 제목 폰트 Jua, 본문 Gowun Dodum (Google Fonts)
-- 캐릭터(새싹·도토리·버섯·구름·꽃잎·딸기 모자)와 하늘에 뜬 그루터기 마을은 RingLog용으로 새로 그린 것 (다른 게임 캐릭터·에셋은 쓰지 않음)
+- 캐릭터(새싹·도토리·버섯·구름·꽃잎·딸기 모자)와 하늘에 뜬 그루터기 마을은 Ringtopia용으로 새로 그린 것 (다른 게임 캐릭터·에셋은 쓰지 않음)
 - 나이테 땅 5종: 숲속 그루터기, 벚꽃 언덕, 바닷가 섬, 눈꽃 숲, 단풍 마을 (하늘색·잔디·나이테 나무색·가장자리 나무가 바뀜)
 - 색 바꾸기: `src/app/globals.css`의 `@theme`, 건물 색은 `components/village/palette.ts`
 

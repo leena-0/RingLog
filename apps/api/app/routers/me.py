@@ -38,6 +38,7 @@ Backlog = Annotated[Callable[[int], None], Depends(get_backlog_runner)]
 
 
 class ProfileIn(BaseModel):
+    person_id: str = Field(default="girl1", min_length=1, max_length=30)
     character_id: str = Field(min_length=1, max_length=30)
     outfit_id: str = Field(min_length=1, max_length=30)
     land_id: str = Field(min_length=1, max_length=30)
@@ -45,6 +46,7 @@ class ProfileIn(BaseModel):
 
 
 class ProfileOut(BaseModel):
+    person_id: str
     character_id: str
     outfit_id: str
     land_id: str
@@ -62,6 +64,7 @@ class UserOut(BaseModel):
         profile = None
         if u.character_id and u.outfit_id and u.land_id:
             profile = ProfileOut(
+                person_id=u.person_id or "girl1",
                 character_id=u.character_id,
                 outfit_id=u.outfit_id,
                 land_id=u.land_id,
@@ -169,7 +172,7 @@ def save_signup(
     """
     if not body.consent:
         raise HTTPException(
-            status_code=400, detail="업무일지 AI 분석에 동의해야 RingLog를 쓸 수 있어요"
+            status_code=400, detail="업무일지 AI 분석에 동의해야 Ringtopia를 쓸 수 있어요"
         )
     if me.company_id is None:
         raise HTTPException(status_code=400, detail="Slack으로 로그인해 회사를 먼저 정해 주세요")
@@ -194,6 +197,7 @@ def save_signup(
 @router.put("/api/me/profile", response_model=MeOut)
 def save_profile(body: ProfileIn, db: DB, me: CurrentUser) -> MeOut:
     """캐릭터·옷·나이테 땅·마을 이름. 온보딩과 꾸미기에서 쓴다."""
+    me.person_id = body.person_id
     me.character_id = body.character_id
     me.outfit_id = body.outfit_id
     me.land_id = body.land_id

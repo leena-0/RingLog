@@ -49,13 +49,13 @@ function CompanyForm({ company }: { company: CompanySettings }) {
         {company.slackTeamDomain && ` · ${company.slackTeamDomain}.slack.com`}
       </p>
       <p className="mt-3 text-[14px]">
-        {company.botInstalled ? "RingLog 봇이 설치돼 있어요." : "아직 봇이 설치되지 않아 업무일지를 받을 수 없어요."}{" "}
+        {company.botInstalled ? "Ringtopia 봇이 설치돼 있어요." : "아직 봇이 설치되지 않아 업무일지를 받을 수 없어요."}{" "}
         <a href={company.installUrl} className="underline text-ink-soft">
           {company.botInstalled ? "다시 설치" : "봇 설치하기"}
         </a>
       </p>
       <form onSubmit={submit} className="mt-3 flex flex-col gap-3">
-        <Field label="업무일지 채널 ID" hint="채널 이름 클릭 → 맨 아래 채널 ID (C로 시작). 봇을 채널에 초대해 주세요: /invite @RingLog">
+        <Field label="업무일지 채널 ID" hint="채널 이름 클릭 → 맨 아래 채널 ID (C로 시작). 봇을 채널에 초대해 주세요: /invite @Ringtopia">
           <input value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="C0123ABCD" maxLength={21} className={fieldClass} />
         </Field>
         <FormError message={error} />

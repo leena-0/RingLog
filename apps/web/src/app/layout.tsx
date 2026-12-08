@@ -4,11 +4,11 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "RingLog",
+  title: "Ringtopia",
   description: "Slack 업무일지가 목표 건물로 자라는 나의 마을",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
-  appleWebApp: { capable: true, title: "RingLog", statusBarStyle: "default" },
+  icons: { icon: "/ringtopia-icon-cream.svg", apple: "/ringtopia-icon-cream.svg" },
+  appleWebApp: { capable: true, title: "Ringtopia", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

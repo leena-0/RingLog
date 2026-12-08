@@ -1,13 +1,13 @@
 # api.slack.com/apps > Create New App > From a manifest 에 붙여넣는다.
 display_information:
-  name: RingLog
+  name: Ringtopia
   description: 업무일지를 목표와 연결해 성장 기록으로 남깁니다.
 features:
   app_home:
     home_tab_enabled: true
     messages_tab_enabled: true
   bot_user:
-    display_name: RingLog
+    display_name: Ringtopia
     always_online: true
 oauth_config:
   # 배포 주소로 바꾼다.

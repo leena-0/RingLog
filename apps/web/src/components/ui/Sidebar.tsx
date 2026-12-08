@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import type { User } from "@/lib/api/types";
 import { CharacterBadge } from "../character/Character";
@@ -12,13 +13,8 @@ export function Sidebar({ me, badge }: { me: User; badge?: number }) {
   const path = usePathname();
   return (
     <aside className="hidden lg:flex fixed inset-y-0 left-0 z-20 w-64 flex-col gap-6 border-r-2 border-line bg-paper/80 backdrop-blur px-5 py-7">
-      <Link href="/" className="flex items-center gap-2 px-2">
-        <svg width="34" height="34" viewBox="0 0 512 512" aria-hidden="true">
-          <ellipse cx="256" cy="300" rx="200" ry="120" fill="#EFCF9C" stroke="#C99560" strokeWidth="14" />
-          <ellipse cx="256" cy="300" rx="110" ry="64" fill="#C8F1DE" stroke="#7FD1AE" strokeWidth="12" />
-          <rect x="216" y="190" width="80" height="110" rx="10" fill="#FFB8CC" stroke="#4A3651" strokeWidth="12" />
-        </svg>
-        <span className="font-[family-name:var(--font-display)] text-[26px]">RingLog</span>
+      <Link href="/" aria-label="Ringtopia 홈" className="flex items-center px-2">
+        <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-8 w-auto" unoptimized />
       </Link>
 
       <nav aria-label="주요 메뉴">

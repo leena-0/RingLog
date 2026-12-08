@@ -7,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { landOf } from "@/lib/customize";
 import { VillageScene } from "@/components/village/VillageScene";
-import { VillageNameplate } from "@/components/village/VillageNameplate";
 import { GuestbookDialog } from "@/components/guestbook/GuestbookDialog";
 import { ErrorBox, Loading } from "@/components/ui/States";
 
@@ -30,11 +29,9 @@ export default function VisitPage() {
         <VillageScene village={village} visiting theme={landOf(owner.profile?.landId)}
           villageName={name} me={owner.profile} onOpenGuestbook={() => setGuestbookOpen(true)} />
       </div>
-      <div className="-mt-3 pb-2">
-        <VillageNameplate name={name} owner={owner.profile?.villageName ? `${owner.name}님` : undefined}>
-          함께 세운 건물의 외형만 볼 수 있어요 · 방명록 게시판을 눌러 인사를 남겨요
-        </VillageNameplate>
-      </div>
+      <p className="pb-2 text-center text-xs text-ink-soft">
+        {owner.name}님의 마을 · 방명록 게시판을 눌러 인사를 남겨요
+      </p>
       <GuestbookDialog key={id} userId={id} villageName={name} open={guestbookOpen} onClose={() => setGuestbookOpen(false)} />
     </main>
   );

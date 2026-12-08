@@ -834,7 +834,7 @@ def reset(session: Session) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="RingLog 시연 데이터")
+    parser = argparse.ArgumentParser(description="Ringtopia 시연 데이터")
     parser.add_argument("--reset", action="store_true", help="기존 데이터를 지우고 다시 넣는다")
     args = parser.parse_args()
 

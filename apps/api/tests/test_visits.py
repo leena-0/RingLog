@@ -46,3 +46,28 @@ def test_guestbook_time_is_utc_and_own_book_is_closed(client, world):
     # 시간대가 붙어 있어야 브라우저가 한국 시각으로 바르게 바꾼다
     assert entry["created_at"].endswith(("Z", "+00:00"))
     assert client.post(url, headers=h(na), json={"text": "셀프 인사"}).status_code == 400
+
+
+def test_guestbook_notifications_are_owner_only_and_readable(client, world):
+    na, ye, other = [world["users"][n] for n in ["이나영", "이예린", "박서연"]]
+    url = "/api/visits/guestbook-notifications"
+    book_url = f"/api/visits/{na.id}/guestbook"
+    assert client.get(url, headers=h(na)).json() == {
+        "unread_count": 0,
+        "latest_author_name": None,
+    }
+    assert client.post(book_url, headers=h(ye), json={"text": "안녕"}).status_code == 204
+    assert client.post(book_url, headers=h(other), json={"text": "반가워"}).status_code == 204
+    assert client.get(url, headers=h(na)).json() == {
+        "unread_count": 2,
+        "latest_author_name": other.name,
+    }
+    assert client.get(url, headers=h(ye)).json()["unread_count"] == 0
+    assert client.get(book_url, headers=h(na)).status_code == 200
+    assert client.get(url, headers=h(na)).json()["unread_count"] == 2
+    assert client.post(f"{url}/read", headers=h(ye)).status_code == 204
+    assert client.get(url, headers=h(na)).json()["unread_count"] == 2
+    assert client.post(f"{url}/read", headers=h(na)).status_code == 204
+    assert client.get(url, headers=h(na)).json()["unread_count"] == 0
+    assert client.post(book_url, headers=h(ye), json={"text": "또 왔어요"}).status_code == 204
+    assert client.get(url, headers=h(na)).json()["unread_count"] == 1

@@ -84,7 +84,7 @@ def slack_user(db: Session, identity: SlackIdentity, member: SlackMember | None)
     """Slack 로그인한 사람의 계정을 찾거나 잇거나 만든다. (커밋은 sign_in이 한다)"""
     if not workspaces.allowed_team(db, identity.team_id):
         raise AccountError(
-            "other_workspace", "RingLog 봇이 설치된 워크스페이스의 계정이 아니에요.", 403
+            "other_workspace", "Ringtopia 봇이 설치된 워크스페이스의 계정이 아니에요.", 403
         )
     if member and (member.deleted or member.guest):
         raise AccountError("not_allowed", "게스트나 비활성 Slack 계정은 쓸 수 없어요.", 403)

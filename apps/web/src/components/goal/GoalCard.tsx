@@ -12,14 +12,14 @@ export function GoalCard({ goal, index }: { goal: Goal; index: number }) {
   return (
     <Link
       href={`/goals/${goal.id}`}
-      className="flex items-center gap-3 rounded-[24px] bg-paper border-2 border-line p-3.5 shadow-[var(--shadow-soft)] active:scale-[0.98] transition-transform"
+      className="group flex items-center gap-4 border-b border-[#deded0] py-4 transition-colors hover:bg-[#edf1e7]"
     >
-      <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink/10 font-[family-name:var(--font-display)] text-[15px]" style={{ background: c.wall }}>
+      <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg font-semibold text-[14px]" style={{ background: c.wall }}>
         {goal.stage === "lot" ? "부지" : goal.stage === "completed" ? "완공" : `${goal.floors}F`}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate font-[family-name:var(--font-display)] text-[17px]">{goal.title}</span>
+          <span className="truncate text-[17px] font-semibold">{goal.title}</span>
           {goal.isShared && <Pill tone="lavender">공동 {goal.members.length}명</Pill>}
         </span>
         <span className="block text-[13px] text-ink-soft mt-0.5">
@@ -29,6 +29,7 @@ export function GoalCard({ goal, index }: { goal: Goal; index: number }) {
       {goal.stage !== "completed" && goal.stage !== "lot" && (
         <Pill tone={goal.craneActive ? "lemon" : "gray"}>{goal.craneActive ? "크레인 가동" : "멈춤"}</Pill>
       )}
+      <span className="text-lg text-[#708861] transition-transform group-hover:translate-x-1" aria-hidden="true">↗</span>
     </Link>
   );
 }

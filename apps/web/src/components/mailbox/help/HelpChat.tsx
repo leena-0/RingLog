@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { HelpCardDetail, HelpTarget } from "@/lib/api/types";
 import { useHelpCardActions } from "@/lib/hooks/queries";
-import { SproutBadge } from "../village/Sprout";
+import { SproutBadge } from "../../village/Sprout";
 import { AgentSteps } from "./AgentSteps";
 import { SolutionPicker } from "./SolutionPicker";
 
@@ -68,9 +68,10 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
   const error = send.error ?? find.error ?? choose.error;
 
   return (
-    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[1fr_17rem] lg:items-start">
-      <section aria-label="AI와 대화" className="rounded-[var(--radius-blob)] border-2 border-line bg-paper/90 p-3 shadow-[var(--shadow-soft)] sm:p-4">
-        <ul className="flex flex-col gap-3">
+    <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start lg:gap-10">
+      <section aria-label="AI와 대화" className="min-w-0">
+        <div className="mb-5 border-b border-[#d9d9ca] pb-3"><p className="detail-kicker">CONVERSATION</p><h2 className="detail-section-title mt-1">막힌 일 함께 풀기</h2></div>
+        <ul className="flex flex-col gap-4">
           {card.messages.map((m) => (
             <li key={m.id} className={clsx("flex gap-2", m.role === "user" && "justify-end")}>
               {m.role === "assistant" && (
@@ -80,8 +81,8 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
               )}
               <p
                 className={clsx(
-                  "max-w-[85%] whitespace-pre-line rounded-[20px] px-3.5 py-2.5 text-[15px] leading-relaxed",
-                  m.role === "assistant" ? "rounded-tl-md bg-cream" : "rounded-tr-md bg-pink-soft",
+                  "max-w-[85%] whitespace-pre-line rounded-xl px-3.5 py-2.5 text-[15px] leading-relaxed",
+                  m.role === "assistant" ? "border border-[#d9dfcf] bg-[#fffdf8]" : "bg-[#e9efdf]",
                 )}
               >
                 {m.text}
@@ -91,18 +92,18 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
           {pending && (
             <>
               <li className="flex justify-end">
-                <p className="max-w-[85%] whitespace-pre-line rounded-[20px] rounded-tr-md bg-pink-soft px-3.5 py-2.5 text-[15px] opacity-70">{pending}</p>
+                <p className="max-w-[85%] whitespace-pre-line rounded-xl bg-[#e9efdf] px-3.5 py-2.5 text-[15px] opacity-70">{pending}</p>
               </li>
               <li className="flex gap-2" role="status">
                 <SproutBadge size={34} />
-                <p className="rounded-[20px] rounded-tl-md bg-cream px-3.5 py-2.5 text-[15px] text-ink-soft">정리하는 중…</p>
+                <p className="rounded-xl border border-[#d9dfcf] bg-[#fffdf8] px-3.5 py-2.5 text-[15px] text-ink-soft">정리하는 중…</p>
               </li>
             </>
           )}
         </ul>
 
         {(choosing || find.isPending) && (
-          <div className="mt-5 border-t-2 border-dashed border-line pt-4">
+          <div className="mt-6 border-t border-[#d9d9ca] pt-5">
             <AgentSteps
               steps={card.steps.filter((s) => s.name !== "대화 시작")}
               running={find.isPending ? "내 상황과 비슷한 동료 해결 경험을 찾는 중…" : choose.isPending ? "고른 방법으로 해결 가이드를 쓰는 중…" : undefined}
@@ -118,7 +119,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
         {error && <p className="mt-3 text-[13px] text-pink-deep" role="alert">잠시 문제가 생겼어요. 다시 시도해 주세요.</p>}
 
         {!choosing && (
-          <div className="mt-4 flex flex-col gap-2">
+          <div className="mt-6 flex flex-col gap-3 border-t border-[#d9d9ca] pt-5">
             {card.ready && !find.isPending && (
               <button type="button" className={clsx("candy", lastIsReadyNote ? "candy-mint" : "candy-white")} onClick={() => find.mutate()}>
                 {lastIsReadyNote ? "동료 해결 경험 찾기" : "이 정도면 됐어요, 바로 찾아 주세요"}
@@ -148,7 +149,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                   rows={2}
                   maxLength={2000}
                   placeholder="편하게 적어 주세요. 한 번에 여러 개를 답해도 돼요."
-                  className="min-h-12 flex-1 resize-none rounded-2xl border-2 border-line bg-white px-3.5 py-2.5 text-[15px] outline-none focus:border-pink"
+                  className="min-h-12 flex-1 resize-none rounded-xl border border-[#cdd3c4] bg-[#fffdf8] px-3.5 py-2.5 text-[15px] outline-none focus:border-[#729268]"
                 />
                 <button type="submit" className="candy !min-h-12 !px-5" disabled={!text.trim() || send.isPending}>
                   보내기
@@ -160,8 +161,8 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
         <div ref={end} />
       </section>
 
-      <aside className="rounded-[var(--radius-blob)] border-2 border-line bg-paper/80 p-4 lg:sticky lg:top-4">
-        <p className="font-[family-name:var(--font-display)] text-[16px]">AI가 정리한 내용</p>
+      <aside className="border-t border-[#b9c9ac] pt-4 lg:sticky lg:top-4 lg:border-t-0 lg:border-l lg:pl-6">
+        <p className="detail-kicker">LIVE SUMMARY</p><p className="mt-1 font-semibold">AI가 정리한 내용</p>
         <p className="mb-3 text-[12px] text-ink-soft">이 내용으로 비슷한 해결 경험을 찾아요.</p>
         <TargetChecklist targets={card.targets} />
       </aside>

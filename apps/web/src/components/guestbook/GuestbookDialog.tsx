@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { keys } from "@/lib/hooks/queries";
 import { ErrorBox, Loading } from "@/components/ui/States";
 
 const colors = ["#fff0b5", "#fbdcd8", "#dcebc9", "#d5e8f3", "#e6dcf4"];
 
-export function GuestbookDialog({ userId, villageName, open, onClose }: {
-  userId: number; villageName: string; open: boolean; onClose: () => void;
+export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = false }: {
+  userId: number; villageName: string; open: boolean; onClose: () => void; isOwner?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -50,6 +51,7 @@ export function GuestbookDialog({ userId, villageName, open, onClose }: {
           <button type="button" className="guestbook-write" onClick={() => { setWriting(true); setAnnouncement(""); }}>＋ 포스트잇 남기기</button>
         </div>
         <p role="status" className="sr-only">{announcement}</p>
+        {open && isOwner && book.isSuccess && !book.isFetching && <GuestbookReadReceipt key={book.dataUpdatedAt} />}
         <div className="guestbook-notes">
           {writing && <form className="sticky-note sticky-compose" onSubmit={event => {
             event.preventDefault(); if (text.trim() && !write.isPending) write.mutate();
@@ -87,4 +89,15 @@ export function GuestbookDialog({ userId, villageName, open, onClose }: {
       </div>
     </dialog>
   );
+}
+
+function GuestbookReadReceipt() {
+  const qc = useQueryClient();
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    api.readGuestbookNotifications()
+      .then(() => qc.invalidateQueries({ queryKey: keys.guestbookNotifications }))
+      .catch(() => setError(true));
+  }, [qc]);
+  return error ? <p role="alert" className="px-6 text-sm text-red-700">읽음 표시를 저장하지 못했어요. 방명록을 다시 열어 주세요.</p> : null;
 }

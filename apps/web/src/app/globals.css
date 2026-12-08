@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* RingLog 디자인 토큰: 파스텔 + 둥근 + 통통한 '캔디' 버튼 */
+/* Ringtopia 디자인 토큰: 파스텔 + 둥근 + 통통한 '캔디' 버튼 */
 @theme {
   --color-ink: #4a3651;
   --color-ink-soft: #75607e;
@@ -37,6 +37,9 @@ html {
   background: var(--color-cream);
 }
 
+/* 긴 페이지에만 스크롤바가 생겨 본문이 옆으로 밀리지 않도록 본문 스크롤 영역에 자리를 늘 비워 둔다 */
+.detail-scroll { scrollbar-gutter: stable; }
+
 body {
   margin: 0;
   font-family: var(--font-body);
@@ -46,8 +49,12 @@ body {
   min-height: 100dvh;
 }
 
-/* 누르면 쏙 들어가는 캔디 버튼 */
+/* 리퀴드 글래스 버튼: 반투명 유리 + 뒤 배경 블러 + 위쪽 하이라이트. 색은 --glass-tint로만 바꾼다 */
 .candy {
+  --glass-tint: var(--color-pink);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   font-family: var(--font-display);
   border-radius: 999px;
   min-height: 48px;
@@ -58,37 +65,55 @@ body {
   gap: 8px;
   font-size: 17px;
   color: var(--color-ink);
-  background: var(--color-pink);
-  box-shadow: 0 4px 0 var(--color-pink-deep);
-  transition: transform 80ms ease, box-shadow 80ms ease;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.08) 52%, rgb(255 255 255 / 0.18) 100%),
+    color-mix(in srgb, var(--glass-tint) 58%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.65);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.9),
+    inset 0 -2px 6px color-mix(in srgb, var(--glass-tint) 55%, rgb(0 0 0 / 0.12)),
+    0 6px 18px -6px color-mix(in srgb, var(--glass-tint) 70%, rgb(0 0 0 / 0.35)),
+    0 1px 2px rgb(0 0 0 / 0.06);
+  transition: transform 180ms cubic-bezier(.3, 1.4, .5, 1), box-shadow 180ms ease, background-color 180ms ease;
 }
+/* 유리 위를 흐르는 광택 */
+.candy::before {
+  content: "";
+  position: absolute;
+  inset: 1px 10% auto;
+  height: 45%;
+  z-index: -1;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0));
+  opacity: 0.75;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 300ms ease;
+}
+.candy:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.02);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.95),
+    inset 0 -2px 6px color-mix(in srgb, var(--glass-tint) 55%, rgb(0 0 0 / 0.12)),
+    0 10px 24px -8px color-mix(in srgb, var(--glass-tint) 75%, rgb(0 0 0 / 0.4)),
+    0 1px 2px rgb(0 0 0 / 0.06);
+}
+.candy:hover:not(:disabled)::before { opacity: 1; transform: translateY(1px); }
 .candy:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--color-pink-deep);
+  transform: scale(0.96);
+  box-shadow:
+    inset 0 2px 6px color-mix(in srgb, var(--glass-tint) 60%, rgb(0 0 0 / 0.18)),
+    0 2px 6px -2px color-mix(in srgb, var(--glass-tint) 60%, rgb(0 0 0 / 0.3));
 }
-.candy:disabled {
-  opacity: 0.5;
-}
-.candy-mint {
-  background: var(--color-mint);
-  box-shadow: 0 4px 0 var(--color-mint-deep);
-}
-.candy-mint:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--color-mint-deep);
-}
-.candy-lemon {
-  background: var(--color-lemon);
-  box-shadow: 0 4px 0 var(--color-lemon-deep);
-}
-.candy-lemon:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--color-lemon-deep);
-}
-.candy-white {
-  background: var(--color-paper);
-  box-shadow: 0 4px 0 var(--color-line);
-}
-.candy-white:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--color-line);
+.candy:focus-visible { outline: 2px solid color-mix(in srgb, var(--glass-tint) 80%, #3f4035); outline-offset: 2px; }
+.candy:disabled { opacity: 0.5; }
+.candy-mint { --glass-tint: var(--color-mint); }
+.candy-lemon { --glass-tint: var(--color-lemon); }
+.candy-white { --glass-tint: #ffffff; border-color: rgb(255 255 255 / 0.8); }
+@media (prefers-reduced-motion: reduce) {
+  .candy, .candy::before { transition: none; }
+  .candy:hover:not(:disabled), .candy:active:not(:disabled) { transform: none; }
 }
 
 /* 마을 애니메이션 */
@@ -233,16 +258,138 @@ body {
 }
 @media (prefers-reduced-motion: reduce) { .guestbook-sign-body { transition: none; } }
 
-/* Village nameplate: a small paper plaque in a timber frame, same colours as the guestbook board. */
-.village-nameplate { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.village-nameplate-board {
-  display: inline-flex; align-items: baseline; gap: 6px;
-  padding: 3px 14px 4px; border-radius: 10px;
-  background: linear-gradient(180deg, #fff6df, #f1e2bf);
-  border: 1.5px solid #b99266;
-  box-shadow: 0 2px 0 #a07a4e, inset 0 1px 0 #fffaf0;
+/* Detail pages share a quiet editorial canvas; the village keeps its own sky. */
+/* 따뜻한 종이 바탕 + 오른쪽 위에 흐릿한 나이테. 미니멀함은 지키되 Ringtopia다운 결을 준다 */
+.detail-shell {
+  color: #3f4035;
+  background-color: #f8f4ec;
+  background-image:
+    repeating-radial-gradient(circle at 100% 0%, transparent 0 34px, rgb(201 154 99 / 0.09) 34px 36px),
+    radial-gradient(ellipse 70% 55% at 100% 0%, rgb(243 227 196 / 0.75), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 0% 100%, rgb(204 233 210 / 0.45), transparent 70%);
+  background-size: 640px 640px, 100% 100%, 100% 100%;
+  background-position: top right, 0 0, 0 0;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
 }
-.village-nameplate-name { font-family: var(--font-display); font-size: 15px; line-height: 1.3; font-weight: 600; color: #725748; }
+.detail-shell .detail-title { color: #3b3226; }
+.detail-shell .detail-back { border: 1px solid #d8d8c9; border-radius: 12px; background: #fffdf8; transition: background 150ms ease, transform 150ms ease; }
+.detail-shell .detail-back:hover { background: #e9efd9; transform: translateX(-2px); }
+.detail-shell .text-ink-soft { color: #73776a; }
+.detail-shell .border-line { border-color: #deded0; }
+.detail-shell .bg-paper { background: #fffdf9; }
+.detail-shell .candy { min-height: 42px; padding-inline: 18px; font-size: 14px; font-weight: 700; }
+.detail-shell .candy-white { --glass-tint: #fffdf8; border-color: rgb(215 215 201 / 0.7); }
+.detail-shell .candy-mint { --glass-tint: #b9dfc1; }
+.detail-shell .rounded-\[var\(--radius-blob\)\] { border-radius: 16px; }
+.detail-shell .shadow-\[var\(--shadow-soft\)\] { box-shadow: none; }
+.detail-shell .border-2 { border-width: 1px; }
+.detail-kicker { color: #a07a52; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.detail-rule { border-top: 1px solid #d9d9ca; }
+.detail-section-title { font-size: 18px; font-weight: 750; letter-spacing: -.025em; }
+.detail-action { color: #566f43; font-size: 13px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.detail-action:hover { color: #324b2e; }
+
+/* 섬 뿌리에 박힌 작은 황금 현판. 위치와 폭은 마을 장면에 맞춰 움직인다. */
+.village-nameplate-anchor { position: absolute; z-index: 2; width: clamp(70px, 10cqw, 115px); transform: translate(-50%, -50%); pointer-events: none; }
+.village-nameplate { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.village-nameplate-board {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 23px; padding: 2px 13px;
+  border: 1.5px solid #d9910a; border-radius: 14px 14px 11px 11px;
+  background: linear-gradient(160deg, #ffe047 0%, #ffc516 54%, #e9a607 100%);
+  box-shadow: 0 2px 0 #a46a13, 0 0 0 3px #b77b22, inset 0 1px 0 #fff18d, inset 0 -2px 0 #d58a00;
+}
+.village-nameplate-board::before { content: ""; position: absolute; inset: 2px; border: 1px solid #f7d340; border-radius: 11px 11px 8px 8px; pointer-events: none; }
+.village-nameplate-screw { position: absolute; z-index: 1; top: 50%; width: 7px; height: 7px; border: 1px solid #daa006; border-radius: 50%; background: #f4bd0f; box-shadow: inset 0 1px 1px #ffe768, 0 1px 2px #a36a0f; transform: translateY(-50%); }
+.village-nameplate-screw:first-child { left: 3px; }
+.village-nameplate-screw:last-child { right: 3px; }
+.village-nameplate-name { position: relative; z-index: 1; margin: 0; font-family: var(--font-display); font-size: clamp(7px, .7cqw, 9px); line-height: 1.15; font-weight: 600; text-align: center; overflow-wrap: anywhere; color: #725748; }
 .village-nameplate-owner { font-size: 11px; font-weight: 600; color: #9a7b5c; }
 .village-nameplate-sub { font-size: 12px; color: var(--color-ink-soft); }
-@media (min-width: 1024px) { .village-nameplate-name { font-size: 17px; } }
+
+/* ---------- Ringtopia 공통 요소 ---------- */
+
+/* 흰 종이 카드: 얇은 나무색 테두리와 아주 옅은 그림자 */
+.ring-card {
+  border: 1px solid #ebe3d2;
+  border-radius: 18px;
+  background: rgb(255 253 248 / 0.92);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 8px 24px -16px rgb(120 90 50 / 0.28);
+}
+
+/* 알약 모양 세그먼트 탭 */
+.ring-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #ebe3d2;
+  border-radius: 999px;
+  background: rgb(243 236 222 / 0.7);
+}
+.ring-tab {
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #8a7a66;
+  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+.ring-tab:hover { color: #4e3d2c; background: rgb(255 253 248 / 0.7); }
+.ring-tab[aria-selected="true"] {
+  color: #3b3226;
+  background: #fffdf8;
+  box-shadow: 0 1px 2px rgb(120 90 50 / 0.12), 0 0 0 1px #e6dcc8;
+}
+.ring-tab:focus-visible { outline: 2px solid #b5855a; outline-offset: 2px; }
+
+/* 상단 메뉴. 마을(하늘 배경)과 상세 화면(종이 배경)에서 모두 hover가 또렷하게 보이게 한다 */
+.site-nav-link,
+.site-nav-account {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border-radius: 999px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.site-nav-account { gap: 8px; padding-left: 6px; background: rgb(255 255 255 / 0.35); }
+@media (min-width: 640px) { .site-nav-link, .site-nav-account { font-size: 15px; } .site-nav-link { padding: 0 18px; } }
+.site-nav-link:hover, .site-nav-account:hover { background: rgb(255 255 255 / 0.6); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.8); }
+.site-nav-link[aria-current="page"] { background: rgb(255 255 255 / 0.75); box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
+.detail-shell .site-nav-link { color: #7a6650; }
+.detail-shell .site-nav-link:hover { color: #4e3d2c; background: #efe3cc; box-shadow: none; }
+.detail-shell .site-nav-link[aria-current="page"] { color: #fffdf8; background: #8a6a4f; box-shadow: 0 2px 6px -2px rgb(90 60 35 / 0.5); }
+.detail-shell .site-nav-account { background: rgb(255 253 248 / 0.8); box-shadow: 0 0 0 1px #ebe3d2; }
+.detail-shell .site-nav-account:hover { background: #efe3cc; }
+.site-nav-link:focus-visible, .site-nav-account:focus-visible { outline: 2px solid #b5855a; outline-offset: 2px; }
+
+/* 주요 탭 머리 배너: 크림→연한 나무색 종이 카드 + 오른쪽 나이테 */
+.ring-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 22px 24px;
+  border: 1px solid #eadfc9;
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse 50% 90% at 0% 100%, rgb(204 233 210 / 0.55), transparent 70%),
+    linear-gradient(120deg, #fffcf5 0%, #fbf3e3 55%, #f5e6ca 100%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 14px 30px -22px rgb(120 85 45 / 0.45);
+}
+@media (min-width: 1024px) { .ring-hero { padding: 26px 30px; } }
+.ring-hero-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  color: #fffaf0;
+  background: linear-gradient(150deg, #c39467 0%, #8a6a4f 100%);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.45), inset 0 -3px 6px rgb(70 45 25 / 0.25), 0 8px 16px -8px rgb(110 75 40 / 0.6);
+}
+.ring-hero-kicker { margin-bottom: 2px; color: #a07a52; font-size: 11px; font-weight: 800; letter-spacing: .14em; }

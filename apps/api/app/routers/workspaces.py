@@ -47,7 +47,7 @@ def install_url() -> str:
 
 @router.get("/slack/install")
 def install(installer: Installer) -> RedirectResponse:
-    """워크스페이스에 RingLog 봇을 설치한다. Slack 앱의 Client ID·Secret이 있어야 한다."""
+    """워크스페이스에 Ringtopia 봇을 설치한다. Slack 앱의 Client ID·Secret이 있어야 한다."""
     if not (settings.slack_client_id and settings.slack_client_secret.get_secret_value()):
         return RedirectResponse(_web("/login", error="slack_not_configured"), status_code=302)
     state, _nonce, cookie = auth.new_oauth_state()
@@ -146,7 +146,7 @@ def company_settings(db: DB, me: AdminUser) -> CompanySettingsOut:
 
 @router.put("/api/admin/company", response_model=CompanySettingsOut)
 def save_company_settings(body: CompanySettingsIn, db: DB, me: AdminUser) -> CompanySettingsOut:
-    """업무일지 채널. 봇을 그 채널에 초대해야 메시지를 받는다. (/invite @RingLog)"""
+    """업무일지 채널. 봇을 그 채널에 초대해야 메시지를 받는다. (/invite @Ringtopia)"""
     company = _my_company(db, me)
     company.journal_channel_id = body.journal_channel_id
     db.commit()

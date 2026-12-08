@@ -1,5 +1,5 @@
 /**
- * RingLog API 타입.
+ * Ringtopia API 타입.
  * 백엔드(FastAPI) 응답 형식과 1:1로 맞춘다. 필드 이름은 백엔드가 snake_case로 주면
  * client.ts의 toCamel()에서 camelCase로 바꿔 받는다.
  * 계약 전체는 docs/API_CONTRACT.md 참고.
@@ -19,7 +19,9 @@ export type BuildingStage = "lot" | "frame" | "building" | "completed";
 
 /** 내 캐릭터와 나이테 땅. 처음 로그인하면 null → 온보딩으로 고른다 */
 export interface Profile {
-  characterId: string; // lib/customize.ts CHARACTERS
+  /** 사람(얼굴·머리). lib/customize.ts PEOPLE. 예전 계정은 백엔드가 girl1로 채운다 */
+  personId: string;
+  characterId: string; // lib/customize.ts CHARACTERS (모자)
   outfitId: string; // OUTFITS
   landId: string; // LANDS
   villageName: string;
@@ -102,7 +104,7 @@ export interface CompanyGoal {
   title: string;
   /** 연결된 KPI 설명. 정성 목표면 null */
   kpi: string | null;
-  /** 레몬베이스에서 가져온 목표인지. 관리자가 RingLog에서 정하면 manual */
+  /** 레몬베이스에서 가져온 목표인지. 관리자가 Ringtopia에서 정하면 manual */
   source: "lemonbase" | "manual";
 }
 
@@ -122,6 +124,7 @@ export interface GoalMember {
   userId: number;
   name: string;
   /** 인부로 서는 캐릭터 (프로필이 없으면 null → 기본 새싹) */
+  personId?: string | null;
   characterId: string | null;
   outfitId: string | null;
   /** 이 사람의 작업일 (공동 목표 층수 = 참여자 작업일 합) */
@@ -333,6 +336,24 @@ export interface CompanyGoalSummary {
   workDaysTotal: number;
 }
 
+/** 전체 목표 목록의 공개 범위. 상세 일지와 완료 기준은 포함하지 않는다. */
+export interface CompanyGoalItem {
+  id: number;
+  companyGoalId: number | null;
+  title: string;
+  ownerNames: string[];
+  /** ownerNames와 같은 순서. 캐릭터 옷 색으로 담당자 아바타를 칠한다 */
+  ownerOutfitIds: (string | null)[];
+  ownerPersonIds: (string | null)[];
+  ownerCharacterIds: (string | null)[];
+  departmentIds: number[];
+  departmentNames: string[];
+  workDays: number;
+  floors: number;
+  stage: BuildingStage;
+  isMine: boolean;
+}
+
 export interface Album {
   quarter: Quarter;
   goals: Goal[];
@@ -367,4 +388,5 @@ export interface JournalResult {
 }
 
 export interface GuestbookEntry { id: string; authorName: string; text: string; createdAt: string; }
+export interface GuestbookNotifications { unreadCount: number; latestAuthorName: string | null; }
 export interface Visit { owner: User; village: Village; }

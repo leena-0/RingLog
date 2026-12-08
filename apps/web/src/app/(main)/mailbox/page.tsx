@@ -21,8 +21,8 @@ export default function MailboxPage() {
 
   return (
     <main>
-      <TopBar title="우체통" />
-      <div role="tablist" aria-label="우체통 종류" className="mx-5 lg:mx-0 lg:max-w-xl mb-4 grid grid-cols-2 gap-1 rounded-full bg-paper/80 p-1 border-2 border-line">
+      <TopBar title="우체통" icon="mailbox" kicker="MAILBOX" sub="확인이 필요한 일지와 도착한 리포트를 살펴보세요." />
+      <div role="tablist" aria-label="우체통 종류" className="mx-5 lg:mx-0 mb-6 flex gap-7 border-b border-[#d9d9ca]">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -30,17 +30,17 @@ export default function MailboxPage() {
             type="button"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={clsx("min-h-11 rounded-full font-[family-name:var(--font-display)] text-[15px]", tab === t.id ? "bg-pink text-ink" : "text-ink-soft")}
+            className={clsx("-mb-px flex min-h-12 items-center gap-1 border-b-2 px-1 text-[15px] font-semibold transition-colors", tab === t.id ? "border-[#6e895d] text-[#3f4035]" : "border-transparent text-ink-soft hover:text-[#3f4035]")}
           >
             {t.label}
-            {counts[t.id] > 0 && <span className="ml-1 rounded-full bg-ink px-1.5 text-[11px] text-white">{counts[t.id]}</span>}
+            {counts[t.id] > 0 && <span className="ml-1 rounded-md bg-[#e5eddb] px-1.5 text-[11px] text-[#4a6540]">{counts[t.id]}</span>}
           </button>
         ))}
       </div>
-      <div role="tabpanel" className="px-5 lg:px-0 lg:max-w-2xl">
+      <div role="tabpanel" className="px-5 lg:px-0">
         {tab === "confirm" && <PendingLinks />}
         {tab === "news" && (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-7">
             <MailboxReports />
             <WeeklyReportCard />
           </div>

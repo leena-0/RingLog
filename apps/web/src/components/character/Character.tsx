@@ -14,7 +14,7 @@ interface Props {
 
 const INK = "#4A3651";
 
-/** 모자만 바뀌는 2등신 캐릭터. RingLog 전용으로 그린 원작 디자인. 원점 = 발 */
+/** 모자만 바뀌는 2등신 캐릭터. Ringtopia 전용으로 그린 원작 디자인. 원점 = 발 */
 export function Character({ kind, outfitId, x = 0, y = 0, scale = 1, hardHat, active, sleepy, flip }: Props) {
   const outfit = outfitColor(outfitId);
   return (

@@ -1,4 +1,4 @@
-import type { RingLogApi } from "../api/client";
+import type { RingtopiaApi } from "../api/client";
 import { ApiError } from "../api/client";
 import type {
   AdminCompanyGoal,
@@ -113,8 +113,8 @@ function toMe(store: MockStore, user: User): Me {
     company: { id: 1, name: "10M_Heroes" },
     email: null,
     role: user.id === ADMIN_ID ? "admin" : "member",
-    departmentId: user.id === 3 ? 2 : 3,
-    jobTitle: null,
+    departmentId: store.accounts?.[user.id]?.departmentId ?? (user.id === 3 ? 2 : 3),
+    jobTitle: store.accounts?.[user.id]?.jobTitle ?? null,
     avatarUrl: null,
     signedUp: true,
     journalCount: new Set(store.links.filter((l) => l.userId === user.id).map((l) => l.journalId)).size,
@@ -147,7 +147,7 @@ function computeGoal(store: MockStore, g: MockGoal): Goal {
   const members = g.memberIds.map((uid) => {
     const user = store.users.find((u) => u.id === uid)!;
     const workDays = g.staticWorkDays?.[uid] ?? workDatesOf(store, g.id, uid).length;
-    return { userId: uid, name: user.name, workDays, characterId: user.profile?.characterId ?? null, outfitId: user.profile?.outfitId ?? null };
+    return { userId: uid, name: user.name, workDays, personId: user.profile?.personId ?? null, characterId: user.profile?.characterId ?? null, outfitId: user.profile?.outfitId ?? null };
   });
   const workDays = members.reduce((s, m) => s + m.workDays, 0);
   const allDates = g.memberIds.flatMap((uid) => workDatesOf(store, g.id, uid)).sort();
@@ -193,7 +193,7 @@ const addDays = (date: ISODate, n: number) =>
 
 const currentQuarter = (s: MockStore) => s.quarters.find((q) => q.isCurrent)!;
 
-export const mockApi: RingLogApi = {
+export const mockApi: RingtopiaApi = {
   async visit(userId) {
     const store = load(); const me = requireUser(store);
     const owner = store.users.find(u => u.id === userId);
@@ -216,6 +216,20 @@ export const mockApi: RingLogApi = {
     const entries = JSON.parse(localStorage.getItem(`ringlog-guestbook-${userId}`) || "[]");
     entries.unshift({id: crypto.randomUUID(), authorName: me.name, text: text.trim(), createdAt: new Date().toISOString()});
     localStorage.setItem(`ringlog-guestbook-${userId}`, JSON.stringify(entries.slice(0, 100)));
+  },
+  async guestbookNotifications() {
+    const store = load(); const me = requireUser(store);
+    const entries = JSON.parse(localStorage.getItem(`ringlog-guestbook-${me.id}`) || "[]") as import("../api/types").GuestbookEntry[];
+    const lastReadId = localStorage.getItem(`ringtopia-guestbook-read-${me.id}`);
+    const readIndex = lastReadId ? entries.findIndex((entry) => entry.id === lastReadId) : -1;
+    const unread = readIndex < 0 ? entries : entries.slice(0, readIndex);
+    return delay({unreadCount: unread.length, latestAuthorName: unread[0]?.authorName ?? null});
+  },
+  async readGuestbookNotifications() {
+    const store = load(); const me = requireUser(store);
+    const entries = JSON.parse(localStorage.getItem(`ringlog-guestbook-${me.id}`) || "[]") as import("../api/types").GuestbookEntry[];
+    if (entries[0]) localStorage.setItem(`ringtopia-guestbook-read-${me.id}`, entries[0].id);
+    return delay(undefined);
   },
   async me() {
     const store = load();
@@ -263,9 +277,12 @@ export const mockApi: RingLogApi = {
     d.name = name.trim();
     return delay(d);
   },
-  async saveSignup() {
+  async saveSignup(details) {
     const store = load();
-    return delay(toMe(store, requireUser(store)));
+    const me = requireUser(store);
+    store.accounts = { ...store.accounts, [me.id]: { departmentId: details.departmentId, jobTitle: details.jobTitle } };
+    save(store);
+    return delay(toMe(store, me));
   },
   async logout() {
     window.localStorage.removeItem(USER_KEY);
@@ -491,6 +508,19 @@ export const mockApi: RingLogApi = {
           };
         }),
     );
+  },
+
+  async companyGoalItems() {
+    const store = load();
+    const me = requireUser(store);
+    const q = currentQuarter(store);
+    return delay(store.goals.filter((g) => g.quarterId === q.id).map((g) => {
+      const view = computeGoal(store, g);
+      const owners = g.memberIds.map((id) => store.users.find((u) => u.id === id)!).filter(Boolean);
+      const departmentIds = [...new Set(owners.map((u) => toMe(store, u).departmentId).filter((id): id is number => id !== null))].sort((a, b) => a - b);
+      const departmentNames = departmentIds.map((id) => MOCK_DEPARTMENTS.find((d) => d.id === id)?.name).filter((name): name is string => Boolean(name)).sort();
+      return { id: g.id, companyGoalId: g.companyGoalId, title: g.title, ownerNames: owners.map((u) => u.name), ownerOutfitIds: owners.map((u) => u.profile?.outfitId ?? null), ownerPersonIds: owners.map((u) => u.profile?.personId ?? null), ownerCharacterIds: owners.map((u) => u.profile?.characterId ?? null), departmentIds, departmentNames, workDays: view.workDays, floors: view.floors, stage: view.stage, isMine: g.memberIds.includes(me.id) };
+    }));
   },
 
   async postDemoJournal(scenarioId): Promise<JournalResult> {

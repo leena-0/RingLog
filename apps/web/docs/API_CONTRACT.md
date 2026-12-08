@@ -1,4 +1,4 @@
-# RingLog API 계약 (프론트 ↔ FastAPI)
+# Ringtopia API 계약 (프론트 ↔ FastAPI)
 
 프론트는 `src/lib/api/client.ts`의 `liveApi`로 아래 주소를 부릅니다.
 응답 필드는 snake_case로 주면 됩니다 (프론트가 camelCase로 변환). 타입 정의는 `src/lib/api/types.ts`.
@@ -11,7 +11,7 @@
 (분기가 회사마다 있고, 회사 목표·KPI·목표는 분기를 따라 회사가 정해집니다. 다른 회사의 id로 부르면 `404`)
 로그인도 Slack으로만 합니다. (이메일·비밀번호 로그인은 없습니다)
 
-워크스페이스마다 RingLog 봇을 설치합니다. 봇을 설치한 워크스페이스(또는 `.env`의 `SLACK_TEAM_ID`)의 사람만 가입할 수 있습니다.
+워크스페이스마다 Ringtopia 봇을 설치합니다. 봇을 설치한 워크스페이스(또는 `.env`의 `SLACK_TEAM_ID`)의 사람만 가입할 수 있습니다.
 처음 설치한 사람이 그 회사의 `admin`이 되어 업무일지 채널을 정합니다. 봇 하나가 설치된 모든 워크스페이스의 일지를 받고,
 리포트 DM도 받는 사람 회사의 봇으로 보냅니다.
 Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Event Subscriptions Request URL). API 서버가 곧 봇이라 따로 띄울 프로세스는 없습니다.
@@ -31,7 +31,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | POST | `/auth/logout` | 세션 삭제 |
 | GET | `/api/me` | `Me` (`User` + `company{id,name}, email, role, department_id, job_title, avatar_url, signed_up, journal_count`) |
 | PUT | `/api/me/signup` | `Me` | body: `department_id`(필수), `job_title`(선택), `consent`(true여야 함) |
-| PUT | `/api/me/profile` | `Me` | body: `character_id, outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
+| PUT | `/api/me/profile` | `Me` | body: `person_id`(사람, 기본 `girl1`), `character_id`(모자), `outfit_id, land_id, village_name`. 값 목록은 `src/lib/customize.ts` |
 | GET | `/departments` | `Department[]` 가입 화면의 부서 목록 (내 회사 부서만) |
 | POST / PATCH | `/departments`, `/departments/{id}` | 부서 추가·이름 변경. body: `name`(필수), `code`(선택, 비우면 서버가 만듦). admin만 (아니면 403). 가입 전 관리자도 된다 (새 회사의 첫 부서) |
 | GET | `/api/admin/company` | `CompanySettings` (`id, name, slack_team_id, slack_team_domain, bot_installed, journal_channel_id, install_url`). admin만 |
@@ -46,7 +46,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 - 테스트·로컬 Swagger에서는 백엔드 `ALLOW_USER_ID_HEADER=true`일 때만 `X-User-Id` 헤더로 로그인한 사용자를 정할 수 있습니다
 - 역할: `.env`의 `ADMIN_EMAILS`에 있는 이메일이거나 그 워크스페이스에 봇을 처음 설치한 사람이 로그인하면 `admin`. admin은 자기 회사 설정만 관리하고, 다른 사람의 일지·우체통·리포트는 볼 수 없습니다
 - 봇 토큰은 DB에 암호화해 둡니다 (`TOKEN_ENCRYPTION_KEY`, 비우면 `SESSION_SECRET`에서 만듦). 키를 바꾸면 봇을 다시 설치해야 합니다
-- 프로필은 `users`의 `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. `GoalMember`에도 `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다
+- 프로필은 `users`의 `person_id`, `character_id`, `outfit_id`, `land_id`, `village_name` 컬럼. 사람과 모자는 따로 고른다. `GoalMember`에도 `person_id`, `character_id`, `outfit_id`를 내려줘 인부가 각자 고른 캐릭터로 보입니다
 
 ## 마을·목표
 

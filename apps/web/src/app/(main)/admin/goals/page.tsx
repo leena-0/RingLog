@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
 import { DepartmentManager } from "@/components/admin/DepartmentManager";
 import { FormError, messageOf } from "@/components/auth/AuthShell";
 import { Card } from "@/components/ui/Card";
@@ -18,14 +19,13 @@ const field = "w-full rounded-2xl border-2 border-line bg-paper px-4 py-3 text-[
  */
 export default function AdminGoalsPage() {
   const me = useMe();
-  if (me.data && me.data.role !== "admin") {
-    return (
-      <main>
-        <TopBar title="상위 목표 관리" back="/company" />
-        <Empty>관리자만 상위 목표를 정할 수 있어요</Empty>
-      </main>
-    );
-  }
+  const router = useRouter();
+  const admin = me.data?.role === "admin";
+  // 관리자가 아니면 주소로 직접 들어와도 화면을 보여 주지 않고 목표 탭으로 돌려보낸다
+  useEffect(() => {
+    if (me.data && !admin) router.replace("/goals");
+  }, [me.data, admin, router]);
+  if (!admin) return <Loading />;
   return <AdminGoals />;
 }
 
@@ -38,7 +38,7 @@ function AdminGoals() {
     <main>
       <TopBar
         title="상위 목표 관리"
-        back="/company"
+        back="/goals"
         sub="사원들은 이 중 하나를 골라 자기 목표를 직접 만들어요"
       />
       <div className="px-5 lg:px-0 lg:max-w-2xl flex flex-col gap-4">

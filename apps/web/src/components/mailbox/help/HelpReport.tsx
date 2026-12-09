@@ -53,8 +53,8 @@ function Actions({ pending, error, onCancel }: { pending: boolean; error: unknow
     <>
       {error ? <p role="alert" className="text-[13px] text-pink-deep">{error instanceof Error ? error.message : "저장하지 못했어요"}</p> : null}
       <div className="flex gap-2">
-        <button type="button" className="candy candy-white !min-h-10" onClick={onCancel}>취소</button>
-        <button type="submit" className="candy candy-mint !min-h-10" disabled={pending}>{pending ? "저장 중…" : "저장"}</button>
+        <button type="button" className="candy candy-white" onClick={onCancel}>취소</button>
+        <button type="submit" className="candy candy-mint" disabled={pending}>{pending ? "저장 중…" : "저장"}</button>
       </div>
     </>
   );

@@ -24,6 +24,14 @@
       "note": "나이테 섬 원본(island-connected)의 나이테 3칸 간격을 고르게 보정하고, island 원본의 뿌리를 세로로 줄여 아래에 합성한 이미지"
     },
     {
+      "file": "guestbook-board.webp",
+      "note": "방명록 게시판 (이끼 아치·코르크판·쪽지). 회색 바탕 원본에서 scripts/art/guestbook.py로 바탕을 지운 그림"
+    },
+    {
+      "file": "login-card.webp",
+      "note": "로그인 입장 카드 틀 (현판·담쟁이·버섯·링링이). scripts/art/login-card.py로 바탕을 지우고 CSS 9칸 나누기로 쓴다"
+    },
+    {
       "file": "garden-bed.webp",
       "note": "울타리 정원 화단"
     }

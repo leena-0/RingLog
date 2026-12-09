@@ -141,7 +141,7 @@ class VillageOut(BaseModel):
     quarter: QuarterOut
     today: date
     goals: list[GoalOut]
-    rings: list[RingOut]  # 지난 분기, 오래된 것 먼저
+    rings: list[RingOut]  # 올해 지난 분기 (최대 3개), 오래된 것 먼저
     flowers: list[FlowerOut]
     mailbox_count: int  # 확인이 필요한 연결 수
 
@@ -319,17 +319,20 @@ def slack_village_snapshot(token: str, db: DB) -> VillageSnapshotOut:
     return village_snapshot(db, user)
 
 
-def village_of(db: Session, me: User) -> VillageOut:
-    """현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
-    q = _quarter(db, me)
+def year_rings(db: Session, user: User, q: Quarter) -> list[RingOut]:
+    """올해 지난 분기마다 나이테 하나 (최대 3개). 회사가 지낸 분기만큼 생긴다.
+
+    Q4가 끝나면 새해 마을이 새로 시작해 나이테가 다시 0개가 된다.
+    지난해 분기 기록은 지우지 않는다 (나중에 '내 역사 박물관'에서 1년 단위로 본다).
+    """
     past = db.scalars(
-        company_quarters(me.company_id)
-        .where(Quarter.end_date < q.start_date)
+        company_quarters(user.company_id)
+        .where(Quarter.year == q.year, Quarter.end_date < q.start_date)
         .order_by(Quarter.start_date)
     ).all()
     rings = []
     for pq in past:
-        goals = my_goals(db, me.id, pq.id)
+        goals = my_goals(db, user.id, pq.id)
         rings.append(
             RingOut(
                 quarter_id=pq.id,
@@ -338,11 +341,17 @@ def village_of(db: Session, me: User) -> VillageOut:
                 completed_count=sum(g.status == GoalStatus.COMPLETED for g in goals),
             )
         )
+    return rings
+
+
+def village_of(db: Session, me: User) -> VillageOut:
+    """현재 분기, 내 목표(건물), 올해 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
+    q = _quarter(db, me)
     return VillageOut(
         quarter=QuarterOut.of(q, q),
         today=today(),
         goals=_goals_out(db, my_goals(db, me.id, q.id)),
-        rings=rings,
+        rings=year_rings(db, me, q),
         flowers=_flowers(db, me.id, q.start_date, q.end_date),
         mailbox_count=pending_count(db, me.id),
     )

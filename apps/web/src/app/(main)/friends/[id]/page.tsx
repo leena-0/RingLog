@@ -29,19 +29,16 @@ export default function VisitPage() {
       <div className="absolute inset-0 -z-10" style={{ background: landSky(land) }} aria-hidden="true" />
       <LandBackdrop land={land} />
       <div className="relative mx-auto mt-3 min-h-0 w-full max-w-[1440px] flex-1">
-        <Link href="/" className="candy candy-white absolute left-2 top-2 z-10"
-          style={{ minHeight: 36, padding: "0 14px", fontSize: 14 }}>
-          ← 나의 마을로 돌아가기
+        <Link href="/" className="candy candy-white absolute left-2 top-2 z-10">
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+          나의 마을로 돌아가기
         </Link>
         {/* 꾸미기 전(프로필 없음)이어도 기본 캐릭터가 마을에 서 있다 */}
         <VillageScene village={village} visiting transparentSky fit theme={land} villageName={name}
           me={{ userId: owner.id, personId: owner.profile?.personId ?? null, characterId: owner.profile?.characterId ?? null, outfitId: owner.profile?.outfitId ?? null }}
-          onOpenGuestbook={() => setGuestbookOpen(true)} />
+          onOpenGuestbook={() => setGuestbookOpen(true)}
+          greeting={"놀러 와줘서 고마워요!\n방명록에 한마디 남겨 줄래요? 📝"} />
       </div>
-      {/* 섬 뿌리 덩굴이 아래로 늘어져서, 가리지 않게 섬 위에 띄운다 */}
-      <p className="relative z-10 mx-auto mb-2 rounded-full bg-[#fffaf0]/90 px-4 py-1.5 text-center text-sm font-semibold text-[#5f5a4b] shadow-sm">
-        {owner.name}님의 방명록 게시판을 눌러 인사를 남겨요
-      </p>
       <GuestbookDialog key={id} userId={id} villageName={name} open={guestbookOpen} onClose={() => setGuestbookOpen(false)} />
     </main>
   );

@@ -107,16 +107,24 @@ export function useResolveLink() {
 }
 
 /** 막힌 일 도우미: 카드 하나의 대화·검색·고르기는 모두 카드 상세를 돌려준다 */
+/** 해결 노트 카드 작업의 mutationKey */
+export const helpMutationKey = (kind: "send" | "find" | "choose", id: number) => ["help", kind, id] as const;
+
 export function useHelpCardActions(id: number) {
   const qc = useQueryClient();
   const onSuccess = (card: import("../api/types").HelpCardDetail) => {
     qc.setQueryData(keys.helpCard(id), card);
     qc.invalidateQueries({ queryKey: keys.helpCards });
   };
+  // 화면을 떠났다 돌아와도 보내는 중인 답을 이어 보이도록 mutationKey를 붙인다 (HelpChat의 useMutationState).
+  // 끝나면 성공·실패와 상관없이 카드를 다시 받아 화면을 서버와 맞춘다.
+  const onSettled = () => qc.invalidateQueries({ queryKey: keys.helpCard(id) });
   return {
-    send: useMutation({ mutationFn: (text: string) => api.sendHelpMessage(id, text), onSuccess }),
-    find: useMutation({ mutationFn: () => api.findSolutions(id), onSuccess }),
+    send: useMutation({ mutationKey: helpMutationKey("send", id), mutationFn: (text: string) => api.sendHelpMessage(id, text), onSuccess, onSettled }),
+    find: useMutation({ mutationKey: helpMutationKey("find", id), mutationFn: () => api.findSolutions(id), onSuccess, onSettled }),
     choose: useMutation({
+      mutationKey: helpMutationKey("choose", id),
+      onSettled,
       mutationFn: (solutionId: number | null) => api.chooseSolution(id, solutionId),
       onSuccess: (card) => {
         onSuccess(card);

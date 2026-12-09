@@ -68,12 +68,15 @@ function SignupDetails({ me }: { me: Me }) {
           : "마을을 만들기 전에 몇 가지만 알려 주세요."
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <div className="rounded-2xl border-2 border-line bg-white px-4 py-3">
-          <p className="text-[13px] text-ink-soft">회사 · Slack 워크스페이스</p>
-          <p className="text-[16px]">{me.company?.name ?? "정해지지 않음"}</p>
+      <form onSubmit={submit} className="flex flex-col gap-5">
+        <div className="flex items-center gap-3 rounded-2xl bg-[#f4ecdc] px-4 py-3">
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#fffdf8] text-[18px] shadow-[0_1px_2px_rgb(92_64_36_/_.12)]">🏡</span>
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-[#8a7a64]">회사 · Slack 워크스페이스</p>
+            <p className="truncate text-[16px] font-bold text-[#3b3226]">{me.company?.name ?? "정해지지 않음"}</p>
+          </div>
         </div>
-        <Field label="소속 부서 (필수)">
+        <Field label="소속 부서" need="required">
           <select
             required
             value={departmentId ?? ""}
@@ -87,8 +90,8 @@ function SignupDetails({ me }: { me: Me }) {
           </select>
         </Field>
         {me.role === "admin" ? (
-          <div className="rounded-2xl border-2 border-dashed border-line p-3">
-            <p className="mb-2 text-[13px] text-ink-soft">
+          <div className="rounded-2xl border-[1.5px] border-dashed border-[#d9c9ab] bg-[#fffaf0] p-4">
+            <p className="mb-3 text-[13px] leading-relaxed text-[#73654f]">
               {departments.data?.length === 0
                 ? "관리자예요. 아직 부서가 없으니 부서부터 추가해 주세요. 추가한 부서는 동료들도 가입할 때 골라요."
                 : "관리자는 여기서 부서를 더 추가할 수 있어요."}
@@ -96,30 +99,32 @@ function SignupDetails({ me }: { me: Me }) {
             <DepartmentManager compact />
           </div>
         ) : (
-          departments.data?.length === 0 && <p className="text-[13px] text-ink-soft">아직 등록된 부서가 없어요. 관리자에게 부서 등록을 부탁해 주세요.</p>
+          departments.data?.length === 0 && <p className="cozy-hint">아직 등록된 부서가 없어요. 관리자에게 부서 등록을 부탁해 주세요.</p>
         )}
-        <Field label="직무 (선택)" hint="예: 인사 운영, 백엔드 개발">
-          <input maxLength={100} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} className={fieldClass} />
+        <Field label="직무" need="optional" hint="예: 인사 운영, 백엔드 개발">
+          <input maxLength={100} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="하는 일을 짧게 적어 주세요" className={fieldClass} />
         </Field>
 
-        <div className="rounded-2xl border-2 border-line bg-paper p-4 text-[14px] leading-relaxed">
-          <p className="font-[family-name:var(--font-display)] text-[16px]">업무일지 AI 분석 동의 (필수)</p>
-          <ul className="mt-2 list-disc pl-5 text-ink-soft space-y-1">
-            <li>Slack 업무일지 채널에 쓴 내 일지를 AI가 읽고, 항목을 나눠 내 목표와 연결해요.</li>
-            <li>주간 리포트와 평가 근거 리포트를 만들어 내 우체통으로 보내요.</li>
-            <li>일지 원문과 리포트는 관리자를 포함해 다른 사람이 볼 수 없어요.</li>
-            <li>공동 목표의 작업일 수와, 이름을 가린 해결 경험은 동료에게 보일 수 있어요.</li>
+        <div className="rounded-2xl border border-[var(--color-leaf-line)] bg-[var(--color-leaf-soft)] p-4 text-[14px] leading-relaxed">
+          <p className="cozy-label !text-[15px]">업무일지 AI 분석 동의<small>필수</small></p>
+          <ul className="mt-2 space-y-1.5 text-[13.5px] text-[#5f6655]">
+            {["Slack 업무일지 채널에 쓴 내 일지를 AI가 읽고, 항목을 나눠 내 목표와 연결해요.",
+              "주간 리포트와 평가 근거 리포트를 만들어 내 우체통으로 보내요.",
+              "일지 원문과 리포트는 관리자를 포함해 다른 사람이 볼 수 없어요.",
+              "공동 목표의 작업일 수와, 이름을 가린 해결 경험은 동료에게 보일 수 있어요."].map((t) => (
+              <li key={t} className="flex gap-2"><span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[var(--color-leaf-deep)]" />{t}</li>
+            ))}
           </ul>
-          <label className="mt-3 flex items-center gap-2">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="size-5 accent-[#E0638B]" />
+          <label className="mt-3 flex cursor-pointer items-center gap-2.5 rounded-xl bg-[#fffdf8] px-3 py-2.5 font-semibold text-[#3b3226]">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="cozy-check" />
             <span>위 내용에 동의해요</span>
           </label>
         </div>
 
         <FormError message={error} />
-        <button type="submit" disabled={busy} className="candy w-full">{busy ? "저장하는 중" : "다음: 마을 꾸미기"}</button>
+        <button type="submit" disabled={busy} className="candy candy-wood w-full">{busy ? "저장하는 중" : "다음: 마을 꾸미기 →"}</button>
       </form>
-      <button type="button" onClick={logout} className="text-center text-[14px] underline text-ink-soft">다른 계정으로 로그인</button>
+      <button type="button" onClick={logout} className="self-center text-[13px] text-[#8a7a64] underline underline-offset-4 hover:text-[#5d4a38]">다른 계정으로 로그인</button>
     </AuthShell>
   );
 }

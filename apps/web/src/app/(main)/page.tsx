@@ -7,6 +7,8 @@ import { ErrorBox, Loading } from "@/components/ui/States";
 import { VillageScene } from "@/components/village/VillageScene";
 import { landOf } from "@/lib/customize";
 import { useGuestbookNotifications, useMe, useVillage } from "@/lib/hooks/queries";
+import { exampleVillage } from "@/lib/exampleVillage";
+import { useTourStep } from "@/lib/tour";
 
 export default function VillagePage() {
   const router = useRouter();
@@ -14,6 +16,8 @@ export default function VillagePage() {
   const me = useMe();
   const guestbook = useGuestbookNotifications(Boolean(me.data));
   const { data: v, isPending, error } = useVillage();
+  // 링링이 안내 중에는 건물·나이테·꽃이 있는 예시 마을로 설명한다
+  const touring = useTourStep(me.data?.id) !== null;
 
   useEffect(() => {
     const open = () => setGuestbookOpen(true);
@@ -33,7 +37,7 @@ export default function VillagePage() {
     <main className="relative flex min-h-0 flex-1 flex-col px-2 pb-1 sm:px-6">
       <div className="mx-auto mt-3 min-h-0 w-full max-w-[1440px] flex-1">
         <VillageScene
-          village={v}
+          village={touring && me.data ? exampleVillage(v, me.data) : v}
           transparentSky
           fit
           theme={landOf(profile?.landId)}

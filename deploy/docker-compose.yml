@@ -34,6 +34,9 @@ services:
 
   web:
     image: ${IMAGE_PREFIX:-ghcr.io/leena-0/ringtopia}-web:${TAG:-latest}
+    environment:
+      # Slack 홈 탭 마을 그림을 그릴 때 웹 서버가 API를 직접 부르는 주소 (도커 내부망)
+      API_INTERNAL_URL: http://api:8000
     restart: unless-stopped
 
   # API. 시작할 때 DB 마이그레이션을 먼저 돌린다 (docker-entrypoint.sh)

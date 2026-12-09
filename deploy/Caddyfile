@@ -3,6 +3,11 @@
 {$DOMAIN} {
 	encode zstd gzip
 
+	# Slack 홈 탭 마을 그림은 웹(Next.js)이 그린다. /api/* 중 이 경로만 웹으로 보낸다
+	handle /api/village-image {
+		reverse_proxy web:3000
+	}
+
 	# API: FastAPI 라우트 (/api, Slack 로그인 /auth, Slack 이벤트·봇 설치 /slack, 부서 /departments)
 	@api path /api/* /auth/* /slack/* /departments /departments/* /health
 	handle @api {

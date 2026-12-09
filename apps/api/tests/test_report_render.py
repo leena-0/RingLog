@@ -15,7 +15,7 @@ from app.models import ItemType, LinkStatus
 from app.reports.facts import ReportFacts, collect
 from app.reports.narrative import Claim, Narrative, PriorityLine
 from app.reports.periods import quarter_period, week_of
-from app.reports.render import KOREAN_FONTS, render_html, render_pdf
+from app.reports.render import REPORT_FONT, render_html, render_pdf
 from tests.report_helpers import WEEK_START, Part, build_world, done, write
 
 
@@ -98,7 +98,7 @@ class TestWeeklyHtml:
         assert "AI 문장을 만들지 못해" in text
         assert 'class="ai"' not in html  # AI 작성 표시가 하나도 없다
         # 숫자는 코드가 계산한 값
-        assert "0.85%" in text and "−0.15%" in text and "50%" in text
+        assert "0.85%" in text and "–0.15%" in text and "50%" in text
         # 원문 강조, Slack 링크
         assert "<mark>재시도 로직 수정</mark>" in html
         assert "https://acme.slack.com/archives/C0123ABCD/p1764496800123456" in html
@@ -117,7 +117,8 @@ class TestWeeklyHtml:
         """<style> 안은 HTML 엔티티가 풀리지 않는다. &#34;가 들어가면 한글 폰트가 무시된다."""
         html = render_html(weekly, Narrative())
         style = html[html.index("<style>") : html.index("</style>")]
-        assert 'font-family: "NanumGothic", ' in style
+        assert f'font-family: "{REPORT_FONT}", "NanumGothic", ' in style
+        assert "NanumGothic.ttf" in style and "NanumGothicBold.ttf" in style  # 저장소 글꼴
         assert "&#34;" not in style and "&quot;" not in style
 
     def test_user_name_in_css_is_escaped(self, weekly: ReportFacts) -> None:
@@ -202,8 +203,10 @@ class TestPdf:
         def font_key(value: str) -> str:
             return "".join(ch for ch in value.lower() if ch.isalnum())
 
-        wanted = [font_key(f) for f in KOREAN_FONTS]
-        assert any(any(k in font_key(f) for k in wanted) for f in fonts), fonts
+        # 저장소 NanumGothic(보통·굵게)만 담긴다. 다른 한글 글꼴이 섞이면 PDF가 몇 배로 커진다.
+        assert fonts and all(font_key(REPORT_FONT) in font_key(f) for f in fonts), fonts
+        # 서브셋 뒤 약 50KB. 원본 TTF(VTT 표 포함)로 돌아가면 HarfBuzz 환경에서 200KB를 넘는다.
+        assert len(pdf) < 100_000, len(pdf)
         text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages)
         assert "개인 주간 리포트" in text
         assert "재시도 로직 수정" in text

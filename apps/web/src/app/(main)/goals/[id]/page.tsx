@@ -15,7 +15,7 @@ import { useCompleteGoal, useDeleteGoal, useGoal, useMe } from "@/lib/hooks/quer
 
 export default function GoalDetailPage() {
   const router = useRouter();
-  const id = Number(useParams<{ id: string }>().id);
+  const id = Number(useParams<{ id: string }>()?.id);
   const me = useMe();
   const { data: g, isPending, error } = useGoal(id);
   const complete = useCompleteGoal();

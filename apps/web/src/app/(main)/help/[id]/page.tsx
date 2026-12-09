@@ -12,7 +12,7 @@ import { useDeleteHelpCard, useHelpCard } from "@/lib/hooks/queries";
 
 /** 카드 선택 → 리포트가 있으면 리포트, 없으면 AI와 대화 (이어 하기) */
 export default function HelpCardPage() {
-  const id = Number(useParams<{ id: string }>().id);
+  const id = Number(useParams<{ id: string }>()?.id);
   const router = useRouter();
   const { data: card, isPending, error } = useHelpCard(id);
   const remove = useDeleteHelpCard();

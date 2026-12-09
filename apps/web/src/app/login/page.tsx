@@ -46,7 +46,7 @@ export default function LoginPage() {
 }
 
 function LiveLogin() {
-  const params = useSearchParams();
+  const params = useSearchParams() ?? new URLSearchParams();
   const slackError = params.get("error");
   const installed = params.get("installed") === "1";
   const team = params.get("team");

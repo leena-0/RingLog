@@ -12,7 +12,7 @@ import { GuestbookDialog } from "@/components/guestbook/GuestbookDialog";
 import { ErrorBox, Loading } from "@/components/ui/States";
 
 export default function VisitPage() {
-  const id = Number(useParams<{ id: string }>().id);
+  const id = Number(useParams<{ id: string }>()?.id);
   const [guestbookOpen, setGuestbookOpen] = useState(false);
   const visit = useQuery({ queryKey: ["visit", id], queryFn: () => api.visit(id) });
   if (visit.isPending) return <Loading />;

@@ -10,7 +10,7 @@ export function FloorProgress({ workDays }: { workDays: number }) {
           key={i}
           className={`h-4 flex-1 rounded-md border-2 ${
             i < filled
-              ? "border-[#6f8f5e] bg-[#a7bf8f] shadow-[inset_0_1px_0_rgba(255,255,255,.45)]"
+              ? "border-[var(--color-leaf-deep)] bg-[var(--color-leaf-base)] shadow-[inset_0_1px_0_rgba(255,255,255,.45)]"
               : "border-dashed border-[#d4d9ca] bg-[#fbfaf5]"
           }`}
         />

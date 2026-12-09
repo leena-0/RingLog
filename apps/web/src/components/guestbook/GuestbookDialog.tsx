@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { keys } from "@/lib/hooks/queries";
 import { ErrorBox, Loading } from "@/components/ui/States";
 
-const colors = ["#fff0b5", "#fbdcd8", "#dcebc9", "#d5e8f3", "#e6dcf4"];
+const colors = ["#fff0b5", "#fbdcd8", "var(--color-leaf-line)", "#d5e8f3", "#e6dcf4"];
 
 export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = false }: {
   userId: number; villageName: string; open: boolean; onClose: () => void; isOwner?: boolean;

@@ -30,10 +30,10 @@ export default function MailboxPage() {
             type="button"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={clsx("-mb-px flex min-h-12 items-center gap-1 border-b-2 px-1 text-[15px] font-semibold transition-colors", tab === t.id ? "border-[#6e895d] text-[#3f4035]" : "border-transparent text-ink-soft hover:text-[#3f4035]")}
+            className={clsx("-mb-px flex min-h-12 items-center gap-1 border-b-2 px-1 text-[15px] font-semibold transition-colors", tab === t.id ? "border-[var(--color-leaf-deep)] text-[#3f4035]" : "border-transparent text-ink-soft hover:text-[#3f4035]")}
           >
             {t.label}
-            {counts[t.id] > 0 && <span className="ml-1 rounded-md bg-[#e5eddb] px-1.5 text-[11px] text-[#4a6540]">{counts[t.id]}</span>}
+            {counts[t.id] > 0 && <span className="ml-1 rounded-md bg-[var(--color-leaf-soft)] px-1.5 text-[11px] text-[var(--color-leaf-ink)]">{counts[t.id]}</span>}
           </button>
         ))}
       </div>

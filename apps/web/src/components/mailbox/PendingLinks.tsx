@@ -14,7 +14,7 @@ export function PendingLinks() {
 
   return (
     <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_250px]">
-    <div><div className="border-b border-[#d9d9ca] pb-3"><p className="detail-kicker">NEEDS YOUR EYE</p><h2 className="detail-section-title mt-1">분류를 기다리는 일지 <span className="text-[#718b60]">{data.length}</span></h2></div>
+    <div><div className="border-b border-[#d9d9ca] pb-3"><p className="detail-kicker">NEEDS YOUR EYE</p><h2 className="detail-section-title mt-1">분류를 기다리는 일지 <span className="text-[var(--color-leaf-deep)]">{data.length}</span></h2></div>
     <ul className="divide-y divide-[#deded0]">
       {data.map((p) => (
         <li key={p.linkId}>
@@ -51,7 +51,7 @@ export function PendingLinks() {
         </li>
       ))}
     </ul></div>
-    <aside className="h-fit border-t border-[#b9c9ac] pt-4 lg:border-t-0 lg:border-l lg:pl-6"><p className="detail-kicker">HOW IT WORKS</p><h3 className="mt-2 font-semibold">한 번 고르면 더 똑똑해져요</h3><p className="mt-2 text-sm leading-6 text-ink-soft">고른 답은 다음에 비슷한 일지를 분류할 때 예시로 써요. 확정된 일지만 건물 작업일에 반영돼요.</p></aside>
+    <aside className="h-fit border-t border-[var(--color-leaf-line)] pt-4 lg:border-t-0 lg:border-l lg:pl-6"><p className="detail-kicker">HOW IT WORKS</p><h3 className="mt-2 font-semibold">한 번 고르면 더 똑똑해져요</h3><p className="mt-2 text-sm leading-6 text-ink-soft">고른 답은 다음에 비슷한 일지를 분류할 때 예시로 써요. 확정된 일지만 건물 작업일에 반영돼요.</p></aside>
     </section>
   );
 }

@@ -15,7 +15,7 @@ const CHECK_MAX = 200;
 type Group = HelpTarget["group"];
 type Editing = Group | "guide" | null;
 
-const field = "w-full rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-3 py-2 text-[14px] leading-6 outline-none focus:border-[#729268]";
+const field = "w-full rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-3 py-2 text-[14px] leading-6 outline-none focus:border-[var(--color-leaf-deep)]";
 
 /** 문서형 리포트: 왼쪽 목차, 오른쪽 내용과 수정 버튼 */
 function Section({ title, onEdit, children }: { title: string; onEdit?: () => void; children: React.ReactNode }) {
@@ -190,7 +190,7 @@ export function HelpReport({ card }: { card: HelpCardDetail }) {
           </Section>
         </div>
       </div>
-      <details className="h-fit border-t border-[#b9c9ac] pt-4 lg:border-t-0 lg:border-l lg:pl-6">
+      <details className="h-fit border-t border-[var(--color-leaf-line)] pt-4 lg:border-t-0 lg:border-l lg:pl-6">
         <summary className="cursor-pointer font-semibold text-[15px]">AI가 거친 단계 보기</summary>
         <div className="mt-3">
           <AgentSteps steps={card.steps} />

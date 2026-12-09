@@ -86,7 +86,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                 aria-current={i === step ? "step" : undefined}
                 className={clsx(
                   "w-full min-h-11 rounded-full font-[family-name:var(--font-display)] text-[14px] border-2",
-                  i === step ? "border-[#8a6a4f] bg-[#8a6a4f] text-[#fffaf0]" : i < step ? "border-[#b9dfc1] bg-[#e4f2e3] text-[#3f5a3a]" : "bg-paper border-line text-ink-soft",
+                  i === step ? "border-[#8a6a4f] bg-[#8a6a4f] text-[#fffaf0]" : i < step ? "border-[var(--color-leaf-glass)] bg-[var(--color-leaf-soft)] text-[var(--color-leaf-ink)]" : "bg-paper border-line text-ink-soft",
                 )}
               >
                 {i + 1}. {s}
@@ -112,7 +112,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                     onClick={() => setPersonId(person.id)}
                     className={clsx(
                       "flex flex-col items-center gap-1 rounded-[18px] border-2 bg-paper py-2 transition-transform active:scale-95 disabled:cursor-not-allowed",
-                      personId === person.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : ready ? "border-line hover:border-[#b9dfc1]" : "border-dashed border-line opacity-60",
+                      personId === person.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : ready ? "border-line hover:border-[var(--color-leaf-glass)]" : "border-dashed border-line opacity-60",
                     )}
                   >
                     {ready
@@ -134,7 +134,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   onClick={() => setCharacterId(c.id)}
                   className={clsx(
                     "flex flex-col items-center rounded-[22px] border-2 bg-paper pt-2 pb-2.5 transition-transform active:scale-95",
-                    characterId === c.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[#b9dfc1]",
+                    characterId === c.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[var(--color-leaf-glass)]",
                   )}
                 >
                   <PaintedBadge person={personId} kind={c.id} outfitId={outfitId} size={76} />
@@ -171,7 +171,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   type="button"
                   aria-pressed={landId === l.id}
                   onClick={() => setLandId(l.id)}
-                  className={clsx("rounded-[22px] border-2 bg-paper p-2 text-left transition-transform active:scale-95", landId === l.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[#b9dfc1]")}
+                  className={clsx("rounded-[22px] border-2 bg-paper p-2 text-left transition-transform active:scale-95", landId === l.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[var(--color-leaf-glass)]")}
                 >
                   <LandMini t={l} />
                   <span className="block font-[family-name:var(--font-display)] text-[15px] mt-1.5 px-1">{l.name}</span>

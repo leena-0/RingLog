@@ -18,12 +18,12 @@ export function HelpCardItem({ card }: { card: HelpCard }) {
   return (
     <Link
       href={`/help/${card.id}`}
-      className="group block py-5 transition-colors hover:bg-[#edf1e7] focus-visible:bg-[#edf1e7]"
+      className="group block py-5 transition-colors hover:bg-[var(--color-leaf-soft)] focus-visible:bg-[var(--color-leaf-soft)]"
     >
       <span className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{card.title}</span>
         <Pill tone={s.tone}>{s.label}</Pill>
-        <span aria-hidden="true" className="text-lg text-[#708861] transition-transform group-hover:translate-x-1">↗</span>
+        <span aria-hidden="true" className="text-lg text-[var(--color-leaf-deep)] transition-transform group-hover:translate-x-1">↗</span>
       </span>
       <dl className="mt-2 grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1 text-[13px]">
         <dt className="text-ink-soft">진행도</dt>

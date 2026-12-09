@@ -85,7 +85,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
               <p
                 className={clsx(
                   "max-w-[85%] whitespace-pre-line rounded-xl px-3.5 py-2.5 text-[15px] leading-relaxed",
-                  m.role === "assistant" ? "border border-[#d9dfcf] bg-[#fffdf8]" : "bg-[#e9efdf]",
+                  m.role === "assistant" ? "border border-[#d9dfcf] bg-[#fffdf8]" : "bg-[var(--color-leaf-soft)]",
                 )}
               >
                 {m.text}
@@ -95,7 +95,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
           {pending && (
             <>
               <li className="flex justify-end">
-                <p className="max-w-[85%] whitespace-pre-line rounded-xl bg-[#e9efdf] px-3.5 py-2.5 text-[15px] opacity-70">{pending}</p>
+                <p className="max-w-[85%] whitespace-pre-line rounded-xl bg-[var(--color-leaf-soft)] px-3.5 py-2.5 text-[15px] opacity-70">{pending}</p>
               </li>
               <li className="flex gap-2" role="status">
                 <SproutBadge size={34} />
@@ -154,7 +154,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                     maxLength={MESSAGE_MAX}
                     aria-describedby="help-count"
                     placeholder="편하게 적어 주세요. 한 번에 여러 개를 답해도 돼요."
-                    className="min-h-12 flex-1 resize-none rounded-xl border border-[#cdd3c4] bg-[#fffdf8] px-3.5 py-2.5 text-[15px] outline-none focus:border-[#729268]"
+                    className="min-h-12 flex-1 resize-none rounded-xl border border-[#cdd3c4] bg-[#fffdf8] px-3.5 py-2.5 text-[15px] outline-none focus:border-[var(--color-leaf-deep)]"
                   />
                   <button type="submit" className="candy !min-h-12 !px-5" disabled={!text.trim() || send.isPending}>
                     보내기
@@ -170,7 +170,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
         <div ref={end} />
       </section>
 
-      <aside className="border-t border-[#b9c9ac] pt-4 lg:sticky lg:top-4 lg:border-t-0 lg:border-l lg:pl-6">
+      <aside className="border-t border-[var(--color-leaf-line)] pt-4 lg:sticky lg:top-4 lg:border-t-0 lg:border-l lg:pl-6">
         <p className="detail-kicker">LIVE SUMMARY</p><p className="mt-1 font-semibold">AI가 정리한 내용</p>
         <p className="mb-3 text-[12px] text-ink-soft">이 내용으로 비슷한 해결 경험을 찾아요.</p>
         <TargetChecklist targets={card.targets} />

@@ -20,7 +20,7 @@ export function CompanyGoalsOverview() {
     <section aria-label="회사 목표 현황" className="px-5 lg:px-0">
       <div className="mb-4 flex flex-wrap gap-2">
         <label className="sr-only" htmlFor="company-goal-search">목표 검색</label>
-        <input id="company-goal-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="목표 검색" className="min-h-10 w-full max-w-xs rounded-lg border border-[#d8d9ce] bg-[#fffdf9] px-3 text-sm outline-none focus:border-[#78926b]" />
+        <input id="company-goal-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="목표 검색" className="min-h-10 w-full max-w-xs rounded-lg border border-[#d8d9ce] bg-[#fffdf9] px-3 text-sm outline-none focus:border-[var(--color-leaf-deep)]" />
         <label className="sr-only" htmlFor="company-goal-status">진행 상태</label>
         <select id="company-goal-status" value={status} onChange={(e) => setStatus(e.target.value)} className="min-h-10 rounded-lg border border-[#d8d9ce] bg-[#fffdf9] px-3 text-sm">
           <option value="all">전체 상태</option><option value="active">진행 중</option><option value="done">완료</option>
@@ -33,10 +33,10 @@ export function CompanyGoalsOverview() {
           <tbody className="divide-y divide-[#e1e2d8]">
             {filtered.map((s) => {
               const pct = s.goalCount ? Math.round((s.completedCount / s.goalCount) * 100) : 0;
-              return <tr key={s.companyGoal.id} className="hover:bg-[#edf1e7]">
-                <th scope="row" className="px-4 py-4 font-semibold"><span className="mr-2 text-[#718b60]">◆</span>{s.companyGoal.title}{s.companyGoal.kpi && <span className="mt-1 block pl-6 text-xs font-normal text-ink-soft">KPI · {s.companyGoal.kpi}</span>}</th>
+              return <tr key={s.companyGoal.id} className="hover:bg-[var(--color-leaf-soft)]">
+                <th scope="row" className="px-4 py-4 font-semibold"><span className="mr-2 text-[var(--color-leaf-deep)]">◆</span>{s.companyGoal.title}{s.companyGoal.kpi && <span className="mt-1 block pl-6 text-xs font-normal text-ink-soft">KPI · {s.companyGoal.kpi}</span>}</th>
                 <td className="px-4 py-4 tabular-nums">{s.goalCount}개</td><td className="px-4 py-4 tabular-nums">{s.completedCount}개</td><td className="px-4 py-4 tabular-nums">{s.workDaysTotal}일</td>
-                <td className="px-4 py-4"><div className="flex items-center gap-2"><span className="min-w-12 text-xs">{s.goalCount === 0 ? "준비" : pct === 100 ? "완료" : "진행 중"}</span><span className="h-1.5 w-20 rounded-full bg-[#e0e4d8]"><span className="block h-full rounded-full bg-[#81a477]" style={{ width: `${pct}%` }} /></span><span className="text-xs tabular-nums text-ink-soft">{pct}%</span></div></td>
+                <td className="px-4 py-4"><div className="flex items-center gap-2"><span className="min-w-12 text-xs">{s.goalCount === 0 ? "준비" : pct === 100 ? "완료" : "진행 중"}</span><span className="h-1.5 w-20 rounded-full bg-[#e0e4d8]"><span className="block h-full rounded-full bg-[var(--color-leaf-deep)]" style={{ width: `${pct}%` }} /></span><span className="text-xs tabular-nums text-ink-soft">{pct}%</span></div></td>
               </tr>;
             })}
           </tbody>

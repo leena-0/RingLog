@@ -43,6 +43,11 @@ const AVATAR_BAND = 563 / ISLAND_SRC_HEIGHT; // 잔디 앞쪽, 나이테 시작 
 const BUILDING_ROW_GAP = 100;
 /** 건물 사이 간격: 크레인 팔(오른쪽 약 180)이 옆 건물에 닿지 않도록 */
 const BUILDING_GAP = 275;
+/**
+ * 섬 위 하늘 높이의 최솟값. 사람마다 건물 수·층수가 달라도 나이테 섬이 같은 크기로 보이도록,
+ * 이예린 마을(5층 공사 중 건물 + 크레인 한 줄)에 맞춘 값이다. 이보다 높은 건물만 하늘을 더 쓴다.
+ */
+const MIN_PLATFORM_Y = 228;
 
 export function VillageScene({ village, me, villageName, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, guestbookUnreadCount = 0, onEditAvatar, visiting = false, preview = false, fit = false }: Props) {
   const [tooltip, setTooltip] = useState<{ name: string; x: number; y: number } | null>(null);
@@ -56,7 +61,6 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     return () => window.removeEventListener("keydown", close);
   }, [openFlower]);
   const hover = (name: string | null, x: number, y: number) => setTooltip(name && !preview ? { name, x, y } : null);
-  const rows = Math.max(1, Math.ceil(village.goals.length / 3));
   // 건물 밑동을 잔디 뒤쪽 호에 놓는다. 비율로 계산하면 섬 높이를 늘려도 같은 자리에 남는다.
   const backArcRatio = (x: number) => {
     const grassCenterX = ISLAND_X + 757 * ISLAND_X_SCALE;
@@ -70,14 +74,13 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     const x = 600 + ((i % 3) - (columns - 1) / 2) * BUILDING_GAP;
     return { goal, x, row, arc: backArcRatio(x) };
   });
-  // 캐릭터 크기는 고정하고, 건물 앞줄과 겹칠 때만 잔디 높이를 확보한다.
+  // 섬 크기는 사람마다 같게 둔다 (건물 한 줄 기준). 둘째 줄 건물은 같은 섬 안에서 앞쪽에 선다.
   const platformHeight = Math.max(
-    747 + (rows - 1) * 160,
-    ...slotSpecs.map(({ row, arc }) =>
-      (row * BUILDING_ROW_GAP + CHARACTER_SIZE + 12) / (AVATAR_BAND - arc)),
+    747,
+    ...slotSpecs.map(({ arc }) => (CHARACTER_SIZE + 12) / (AVATAR_BAND - arc)),
   );
   const slots = slotSpecs.map(({ goal, x, row, arc }) => ({ goal, x, base: arc * platformHeight + row * BUILDING_ROW_GAP }));
-  const platformY = Math.max(15, ...slots.map(({ goal, base }) => Math.max(buildingHeight(goal), labelOffset(goal)) + 75 - base));
+  const platformY = Math.max(MIN_PLATFORM_Y, ...slots.map(({ goal, base }) => Math.max(buildingHeight(goal), labelOffset(goal)) + 75 - base));
   const positions = slots.map(({ goal, x, base }) => ({ goal, x, y: platformY + base }));
   const groundY = platformY + 300;
   const height = platformY + platformHeight * ISLAND_BOTTOM + 12;

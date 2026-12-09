@@ -191,7 +191,10 @@ class CardIn(BaseModel):
 
 class MessageIn(BaseModel):
     # 공백만 보낸 메시지는 받지 않는다 (지운 뒤 길이를 본다)
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=help_agent.MESSAGE_MAX),
+    ]
 
 
 class ChooseIn(BaseModel):

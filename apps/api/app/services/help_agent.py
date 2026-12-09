@@ -53,6 +53,29 @@ PER_QUESTION = 3  # 한 번에 묻는 항목 수
 MAX_SOLUTIONS = 3
 MAX_PER_AUTHOR = 2
 
+# 카드·리포트에 저장하는 글의 최대 글자 수. DB에 쌓이는 양을 묶어 두고, 화면에서도 읽기 좋게 짧게.
+MESSAGE_MAX = 500  # 사용자가 보내는 답 한 번 (routers/help_cards.py와 화면 입력칸이 같은 값)
+ANSWER_MAX = 300  # 정리한 항목 하나
+SOLUTION_TITLE_MAX = 40
+SOLUTION_SUMMARY_MAX = 300
+SOLUTION_WHY_MAX = 150
+GUIDE_HEADLINE_MAX = 120
+GUIDE_STEP_MAX = 200
+GUIDE_STEPS = 5
+GUIDE_CHECK_MAX = 200
+
+
+def clip(text: str, limit: int) -> str:
+    """공백을 정리하고 limit 글자 안으로 줄인다. 자르면 끝에 …를 붙인다."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    space = cut.rfind(" ")
+    if space >= limit * 0.6:  # 낱말 중간에서 자르지 않는다
+        cut = cut[:space]
+    return cut.rstrip(" ,.·") + "…"
+
 
 # ---------- 항목 ----------
 
@@ -291,7 +314,7 @@ def judge(llm: LLM, card: HelpCard, text: str, asked: list[Target]) -> Judgement
             grounded(v, prev) >= 0.85 and grounded(prev, v) >= 0.85 for prev in answers.values()
         ):
             continue  # 같은 문장을 두 항목에 나눠 넣은 것 → 앞 항목만
-        answers[k] = " ".join(v.split())[:500]
+        answers[k] = clip(v, ANSWER_MAX)
     for k in out.get("none") or []:
         if k in keys and k not in answers:
             answers[k] = NONE_TEXT
@@ -519,8 +542,10 @@ def summarize(
             v = row.get(key)
             if isinstance(v, str) and v.strip():
                 base[row["id"]][key] = v.strip()
+    limits = {"title": SOLUTION_TITLE_MAX, "summary": SOLUTION_SUMMARY_MAX, "why": SOLUTION_WHY_MAX}
     return [
-        {k: anonymize(v, names) for k, v in base[f.resolution.id].items()} | {"found": f}
+        {k: clip(anonymize(v, names), limits[k]) for k, v in base[f.resolution.id].items()}
+        | {"found": f}
         for f in found
     ]
 
@@ -619,14 +644,14 @@ def guide(llm: LLM, card: HelpCard, chosen: HelpSolution | None) -> dict[str, An
             GUIDE_SCHEMA,
         )
     except LLMError:
-        return fallback
-    steps = [s.strip() for s in out.get("steps") or [] if isinstance(s, str) and s.strip()][:5]
+        out = {}
+    steps = [s for s in out.get("steps") or [] if isinstance(s, str) and s.strip()]
     headline = out.get("headline") if isinstance(out.get("headline"), str) else ""
     check = out.get("check") if isinstance(out.get("check"), str) else ""
     return {
-        "headline": headline.strip() or fallback["headline"],
-        "steps": steps or fallback["steps"],
-        "check": check.strip() or fallback["check"],
+        "headline": clip(headline.strip() or fallback["headline"], GUIDE_HEADLINE_MAX),
+        "steps": [clip(s, GUIDE_STEP_MAX) for s in (steps or fallback["steps"])[:GUIDE_STEPS]],
+        "check": clip(check.strip() or fallback["check"], GUIDE_CHECK_MAX),
     }
 
 

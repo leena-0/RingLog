@@ -179,3 +179,7 @@ def test_blank_message_is_rejected(client: TestClient, users: dict) -> None:
     card = client.get(f"/api/help-cards/{cid}", headers=me).json()
     assert card["title"] == "막힌 일" and len(card["messages"]) == 1
     assert client.post("/api/help-cards", json={"title": " a "}, headers=me).status_code == 422
+    too_long = {"text": "가" * 501}  # 답 한 번은 500자까지
+    assert (
+        client.post(f"/api/help-cards/{cid}/messages", json=too_long, headers=me).status_code == 422
+    )

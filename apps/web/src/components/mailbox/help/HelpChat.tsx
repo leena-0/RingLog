@@ -156,7 +156,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                     placeholder="편하게 적어 주세요. 한 번에 여러 개를 답해도 돼요."
                     className="min-h-12 flex-1 resize-none rounded-xl border border-[#cdd3c4] bg-[#fffdf8] px-3.5 py-2.5 text-[15px] outline-none focus:border-[var(--color-leaf-deep)]"
                   />
-                  <button type="submit" className="candy !min-h-12 !px-5" disabled={!text.trim() || send.isPending}>
+                  <button type="submit" className="candy candy-mint !min-h-12 !px-5" disabled={!text.trim() || send.isPending}>
                     보내기
                   </button>
                 </form>

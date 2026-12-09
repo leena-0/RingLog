@@ -442,6 +442,12 @@ export const mockApi: RingtopiaApi = {
     return delay(store.users.filter((u) => u.id !== me.id));
   },
 
+  async neighbors() {
+    const store = load();
+    const me = requireUser(store);
+    return delay(store.users.filter((u) => u.id !== me.id));
+  },
+
   async album(quarterId) {
     const store = load();
     const me = requireUser(store);

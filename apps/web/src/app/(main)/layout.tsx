@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
-import { ErrorBox, Loading } from "@/components/ui/States";
+import { ErrorBox } from "@/components/ui/States";
 import { LandBackdrop } from "@/components/village/LandBackdrop";
 import { landOf, landSky } from "@/lib/customize";
 import { useGuestbookNotifications, useMe } from "@/lib/hooks/queries";
@@ -17,6 +17,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const guestbook = useGuestbookNotifications(Boolean(me.data?.signedUp && me.data?.profile));
   const scroller = useRef<HTMLDivElement>(null);
   const home = path === "/";
+  // 이웃 마을 방문도 내 마을처럼 화면 전체를 쓴다. 하늘은 주인의 땅이라 페이지가 직접 깐다
+  const visiting = /^\/friends\/\d+$/.test(path ?? "");
+  const immersive = home || visiting;
 
   // 창이 아니라 본문 영역이 스크롤되므로, 페이지를 옮기면 맨 위로 되돌린다
   useEffect(() => { scroller.current?.scrollTo(0, 0); }, [path]);
@@ -27,13 +30,14 @@ export default function MainLayout({ children }: { children: ReactNode }) {
     else if (me.data && !me.data.profile) router.replace("/onboarding"); // 캐릭터·땅을 아직 안 골랐으면
   }, [me.isSuccess, me.data, router]);
 
-  if (me.isPending) return <Loading label="마을로 가는 중" />;
+  // 들어올 때 로딩 화면은 띄우지 않는다. 로그인 안 했으면 곧장 로그인 화면, 했으면 곧장 내 마을. 확인하는 찰나는 빈 베이지 배경
+  if (me.isPending) return <BlankScreen />;
   if (me.isError) return <ErrorBox error={me.error} />;
-  if (!me.data || !me.data.signedUp || !me.data.profile) return <Loading label="마을로 가는 중" />;
+  if (!me.data || !me.data.signedUp || !me.data.profile) return <BlankScreen />; // 로그인·가입·온보딩으로 보내는 중
 
   return (
     // 모든 페이지가 같은 틀: 헤더는 위에 고정, 스크롤은 헤더 아래 본문에서만. 그래서 로고·상단 탭이 페이지마다 같은 자리에 있다
-    <div className={home ? "relative isolate flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: landSky(landOf(me.data.profile.landId)) } : undefined}>
+    <div className={immersive ? "relative isolate flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: landSky(landOf(me.data.profile.landId)) } : undefined}>
       {home && <LandBackdrop land={landOf(me.data.profile.landId)} />}
       <SiteHeader me={me.data} />
       {Boolean(guestbook.data?.unreadCount) && <button type="button"
@@ -43,15 +47,20 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         💌 {guestbook.data?.latestAuthorName}님이 방명록을 남겼어요
         <span className="ml-2 rounded-full bg-[#c85f5f] px-2 py-0.5 text-xs text-white">{guestbook.data?.unreadCount}</span>
       </button>}
-      {home ? <>
+      {immersive ? <>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         <SiteFooter />
       </> : (
         <div ref={scroller} className="detail-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-9">{children}</div>
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pt-3 pb-6 sm:px-6 sm:pt-5 sm:pb-9">{children}</div>
           <SiteFooter />
         </div>
       )}
     </div>
   );
+}
+
+/** 로그인 확인·이동 중에 잠깐 보이는 빈 화면 (하늘 그라데이션 대신 서비스 베이지) */
+function BlankScreen() {
+  return <div className="detail-shell min-h-dvh" aria-busy="true" />;
 }

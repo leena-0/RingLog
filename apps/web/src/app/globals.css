@@ -146,6 +146,10 @@ body {
   100% { transform: scale(1); }
 }
 .anim-bob { animation: bob 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom; }
+/* AI 도우미 로딩: 통통 뛰며 살짝 몸을 흔든다 */
+@keyframes agent-hop { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+.agent-hop { animation: agent-hop 1.2s ease-in-out infinite; transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: reduce) { .agent-hop { animation: none; } }
 .anim-swing { animation: swing 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: top center; }
 .anim-twinkle { animation: twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .anim-drift { animation: drift 6s ease-in-out infinite alternate; }
@@ -325,6 +329,57 @@ body {
   background: rgb(255 253 248 / 0.92);
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 8px 24px -16px rgb(120 90 50 / 0.28);
 }
+
+/* 로그인: 'Slack으로 로그인' 버튼 (Slack 안내처럼 흰 바탕 + 로고 + 진한 글씨) */
+/* 로그인 버튼: 다른 서비스 로그인 버튼처럼 Slack 대표색(오버진) 바탕 + 로고 + 흰 글씨 */
+.slack-login {
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; width: 100%;
+  border-radius: 12px; background: #4a154b; color: #fff; font-size: 17px; font-weight: 700;
+  box-shadow: 0 8px 20px -10px rgb(74 21 75 / .7); transition: background 150ms ease, transform 150ms ease;
+}
+.slack-login:hover { background: #5b1d5c; transform: translateY(-1px); }
+.slack-login:active { transform: translateY(1px); }
+.slack-login:focus-visible { outline: 3px solid var(--color-leaf-line); outline-offset: 2px; }
+.slack-login { position: relative; overflow: hidden; }
+.slack-login::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .16) 50%, transparent 65%); transform: translateX(-120%); animation: login-shine 4.5s ease-in-out 1s infinite; }
+.login-mark { background: linear-gradient(transparent 58%, #f6dd8f 58%); padding: 0 2px; }
+.login-stage { background: linear-gradient(180deg, #a9d6f5 0%, #d6ecf7 42%, #eef6e4 78%, #f8f4ec 100%); }
+.login-ribbon { display: inline-block; font-size: clamp(17px, 2.6vw, 24px); font-weight: 800; color: #4e3b2a; text-shadow: 0 0 2px #fff, 0 0 6px #fff, 0 0 14px rgb(255 255 255 / .9), 0 2px 0 rgb(255 255 255 / .9); }
+.login-ribbon b { color: #4f7a32; }
+.login-sub { font-size: clamp(13px, 1.5vw, 15px); font-weight: 600; color: #5d4a38; text-shadow: 0 0 3px #fff, 0 0 8px #fff, 0 0 14px rgb(255 255 255 / .9); }
+.login-link { display: block; text-align: center; font-size: 13px; font-weight: 700; color: #4e6644; text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 0 3px #fff, 0 0 8px rgb(255 255 255 / .9); }
+.login-alert { align-self: center; border-radius: 999px; background: rgb(176 68 59 / .88); padding: 6px 14px; text-align: center; font-size: 13px; font-weight: 700; color: #fff; }
+.login-pop { animation: pop 700ms cubic-bezier(.3, 1.4, .5, 1) both, login-float 6s ease-in-out 700ms infinite; }
+.login-ripple { transform-box: fill-box; transform-origin: center; animation: login-ripple 3.9s ease-out infinite; opacity: 0; }
+.login-mailbox { transform-box: fill-box; transform-origin: 50% 100%; animation: mailbox-shake 3s ease-in-out infinite; }
+@keyframes login-ripple { 0% { opacity: .8; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.35); } }
+/* 로그인 그림 움직임: 섬이 둥실, 캐릭터는 인사·폴짝·통통, 하트가 떠오르고 별이 반짝 */
+.login-float { animation: login-float 6s ease-in-out infinite; }
+.login-glow { animation: login-glow 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.login-wave, .login-hop, .login-bounce, .login-sway, .login-bubble, .login-heart, .login-sparkle { transform-box: fill-box; }
+.login-wave { animation: login-wave 1.6s ease-in-out infinite; transform-origin: 50% 100%; }
+.login-hop { animation: login-hop 1.4s ease-in-out .3s infinite; transform-origin: 50% 100%; }
+.login-bounce { animation: login-bounce .9s cubic-bezier(.3, 0, .5, 1) infinite; transform-origin: 50% 100%; }
+.login-sway { animation: login-wave 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+.login-bubble { animation: login-bubble 2.4s ease-in-out infinite; transform-origin: 0% 100%; }
+.login-heart { animation: login-heart 3.6s ease-out infinite; opacity: 0; }
+.login-sparkle { animation: login-sparkle 2.2s ease-in-out infinite; transform-origin: center; }
+.login-drift { animation: drift 7s ease-in-out infinite alternate; }
+@keyframes login-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+@keyframes login-glow { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes login-wave { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes login-hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-22px); } }
+@keyframes login-bounce { 0%, 100% { transform: translateY(0) scale(1.04, .96); } 50% { transform: translateY(-26px) scale(.97, 1.03); } }
+@keyframes login-bubble { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.06) rotate(-2deg); } }
+@keyframes login-heart { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-150px) scale(1.2); } }
+@keyframes login-sparkle { 0%, 100% { opacity: .25; transform: scale(.6) rotate(0); } 50% { opacity: 1; transform: scale(1.15) rotate(20deg); } }
+@keyframes login-shine { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) {
+  .login-pop, .login-ripple, .login-mailbox, .login-float, .login-glow, .login-wave, .login-hop, .login-bounce, .login-sway, .login-bubble, .login-sparkle, .login-drift, .slack-login::after { animation: none; }
+  .login-heart { display: none; }
+}
+.login-cloud { position: absolute; aspect-ratio: 2.4; border-radius: 999px; background: rgb(255 255 255 / .85); filter: blur(.5px); }
+.login-cloud::before { content: ""; position: absolute; left: 22%; bottom: 40%; width: 45%; aspect-ratio: 1; border-radius: 999px; background: inherit; }
 
 /* 알약 모양 세그먼트 탭 */
 .ring-tabs {

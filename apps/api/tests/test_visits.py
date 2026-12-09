@@ -71,3 +71,24 @@ def test_guestbook_notifications_are_owner_only_and_readable(client, world):
     assert client.get(url, headers=h(na)).json()["unread_count"] == 0
     assert client.post(book_url, headers=h(ye), json={"text": "또 왔어요"}).status_code == 204
     assert client.get(url, headers=h(na)).json()["unread_count"] == 1
+
+
+def test_neighbors_are_signed_up_colleagues_only(client, world, session):
+    """Slack 일지로만 만들어진(가입 전) 동료는 이웃 목록에 없고 마을도 열리지 않는다."""
+    from app.models import User
+
+    na, ye = [world["users"][n] for n in ["이나영", "이예린"]]
+    names = [u["name"] for u in client.get("/api/visits", headers=h(na)).json()]
+    assert names == ["이예린", "박서연"]
+    assert all(u["slack_user_id"] is None for u in client.get("/api/visits", headers=h(na)).json())
+
+    ghost = User(name="일지만 쓴 사람", company_id=na.company_id)  # 가입 전
+    session.add(ghost)
+    ye.signed_up_at = None
+    session.commit()
+    names = [u["name"] for u in client.get("/api/visits", headers=h(na)).json()]
+    assert names == ["박서연"]
+    assert client.get(f"/api/visits/{ye.id}", headers=h(na)).status_code == 404
+    assert client.get(f"/api/visits/{ghost.id}", headers=h(na)).status_code == 404
+    book = f"/api/visits/{ye.id}/guestbook"
+    assert client.post(book, headers=h(na), json={"text": "안녕"}).status_code == 404

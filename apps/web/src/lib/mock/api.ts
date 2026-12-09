@@ -160,6 +160,7 @@ function computeGoal(store: MockStore, g: MockGoal): Goal {
     companyGoalTitle: cg.title,
     title: g.title,
     doneCriteria: g.doneCriteria,
+    createdById: g.createdById ?? g.memberIds[0],
     isShared: g.memberIds.length > 1,
     members,
     workDays,
@@ -326,7 +327,8 @@ export const mockApi: RingtopiaApi = {
     const allDates = g.memberIds.flatMap((uid) => workDatesOf(store, g.id, uid)).sort();
     const floorCompletedOn = allDates.flatMap((date, i) =>
       (i + 1) % DAYS_PER_FLOOR === 0 ? [{ floor: (i + 1) / DAYS_PER_FLOOR, date }] : []);
-    return delay({ ...computeGoal(store, g), myLinks, floorCompletedOn });
+    const editable = g.quarterId === currentQuarter(store).id;
+    return delay({ ...computeGoal(store, g), myLinks, floorCompletedOn, editable });
   },
 
   async createGoal(input) {
@@ -339,11 +341,45 @@ export const mockApi: RingtopiaApi = {
       title: input.title.trim(),
       doneCriteria: input.doneCriteria.trim(),
       memberIds: [me.id, ...input.memberIds.filter((id) => id !== me.id)],
+      createdById: me.id,
       completedAt: null,
     };
     store.goals.push(g);
     save(store);
     return delay(computeGoal(store, g));
+  },
+
+  async updateGoal(goalId, input) {
+    const store = load();
+    const me = requireUser(store);
+    const g = store.goals.find((x) => x.id === goalId);
+    if (!g || !g.memberIds.includes(me.id)) throw new ApiError(404, "내 목표가 아니에요");
+    if (g.quarterId !== currentQuarter(store).id) throw new ApiError(409, "지난 분기 목표는 고치거나 지울 수 없어요");
+    if (input.companyGoalId !== undefined) g.companyGoalId = input.companyGoalId;
+    if (input.title !== undefined) g.title = input.title.trim().split(/\s+/).join(" ");
+    if (input.doneCriteria !== undefined) g.doneCriteria = input.doneCriteria.trim();
+    if (input.memberIds !== undefined) {
+      const wanted = [me.id, ...input.memberIds.filter((id) => id !== me.id)];
+      const removed = g.memberIds.filter((id) => !wanted.includes(id));
+      if (removed.some((uid) => store.links.some((l) => l.goalId === g.id && l.userId === uid && l.status !== "rejected")))
+        throw new ApiError(409, "이 목표에 일지가 연결된 동료는 뺄 수 없어요");
+      g.memberIds = [...g.memberIds.filter((id) => wanted.includes(id)), ...wanted.filter((id) => !g.memberIds.includes(id))];
+    }
+    save(store);
+    return delay(computeGoal(store, g));
+  },
+
+  async deleteGoal(goalId) {
+    const store = load();
+    const me = requireUser(store);
+    const g = store.goals.find((x) => x.id === goalId);
+    if (!g || !g.memberIds.includes(me.id)) throw new ApiError(404, "내 목표가 아니에요");
+    if (g.quarterId !== currentQuarter(store).id) throw new ApiError(409, "지난 분기 목표는 고치거나 지울 수 없어요");
+    if ((g.createdById ?? g.memberIds[0]) !== me.id) throw new ApiError(403, "목표를 만든 사람만 지울 수 있어요");
+    store.goals = store.goals.filter((x) => x.id !== goalId);
+    store.links = store.links.filter((l) => l.goalId !== goalId);
+    save(store);
+    return delay(undefined);
   },
 
   async completeGoal(goalId) {

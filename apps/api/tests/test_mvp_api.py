@@ -302,6 +302,53 @@ class TestVillage:
             == 404
         )
 
+    def test_update_goal(self, client: TestClient, world: dict) -> None:
+        na, ye, se = (world["users"][n] for n in ("이나영", "이예린", "박서연"))
+        url = f"/api/goals/{world['payment'].id}"
+        # 참여자가 아니면 고칠 수 없다
+        assert client.patch(url, json={"title": "남의 목표"}, headers=h(se)).status_code == 404
+        res = client.patch(
+            url,
+            json={"title": " 결제  안정화 2차 ", "done_criteria": "환불 중복 0건"},
+            headers=h(ye),
+        )
+        assert res.status_code == 200
+        g = res.json()
+        assert (g["title"], g["done_criteria"]) == ("결제 안정화 2차", "환불 중복 0건")
+        old_co = {"company_goal_id": world["old_co"].id}  # 지난 분기 회사 목표
+        assert client.patch(url, json=old_co, headers=h(na)).status_code == 400
+        # 동료 추가는 되고, 일지 연결이 없는 동료는 다시 뺄 수 있다
+        added = client.patch(url, json={"member_ids": [ye.id, se.id]}, headers=h(na)).json()
+        assert [m["name"] for m in added["members"]] == ["이나영", "이예린", "박서연"]
+        back = client.patch(url, json={"member_ids": [ye.id]}, headers=h(na)).json()
+        assert [m["name"] for m in back["members"]] == ["이나영", "이예린"]
+        # 일지가 연결된 동료(예린)는 뺄 수 없다
+        assert client.patch(url, json={"member_ids": []}, headers=h(na)).status_code == 409
+        # 지난 분기 목표(나이테)는 고칠 수 없다
+        wiki = f"/api/goals/{world['wiki'].id}"
+        assert client.patch(wiki, json={"title": "위키"}, headers=h(na)).status_code == 409
+
+    def test_delete_goal(self, client: TestClient, session: Session, world: dict) -> None:
+        na, ye = world["users"]["이나영"], world["users"]["이예린"]
+        pid = world["payment"].id
+        card = session.scalars(select(HelpCard)).one()
+        card.goal_id = pid
+        session.add(GoalAlias(user_id=na.id, goal_id=pid, key="결제", text="결제"))
+        session.commit()
+        items = len(session.scalars(select(JournalItem)).all())
+        # 만든 사람(나영)만 지울 수 있다
+        assert client.delete(f"/api/goals/{pid}", headers=h(ye)).status_code == 403
+        assert client.delete(f"/api/goals/{pid}", headers=h(na)).status_code == 204
+        assert client.get(f"/api/goals/{pid}", headers=h(na)).status_code == 404
+        session.expire_all()
+        assert session.get(Goal, pid) is None
+        assert not session.scalars(select(GoalLink).where(GoalLink.goal_id == pid)).all()
+        assert not session.scalars(select(GoalAlias).where(GoalAlias.goal_id == pid)).all()
+        assert len(session.scalars(select(JournalItem)).all()) == items  # 일지는 남는다
+        assert session.get(HelpCard, card.id).goal_id is None
+        wiki = f"/api/goals/{world['wiki'].id}"
+        assert client.delete(wiki, headers=h(na)).status_code == 409
+
     def test_company_goals(self, client: TestClient, world: dict) -> None:
         me = h(world["users"]["박서연"])
         [c] = client.get("/api/company-goals?quarter=current", headers=me).json()

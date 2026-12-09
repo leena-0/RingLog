@@ -19,6 +19,7 @@ import type {
   User,
   Profile,
   SignupDetails,
+  UpdateGoalInput,
   Village,
   WeeklyReport,
 } from "./types";
@@ -64,6 +65,8 @@ export interface RingtopiaApi {
   village(): Promise<Village>;
   goal(goalId: number): Promise<GoalDetail>;
   createGoal(input: CreateGoalInput): Promise<Goal>;
+  updateGoal(goalId: number, input: UpdateGoalInput): Promise<Goal>; // 이번 분기 목표만. 일지가 연결된 동료는 못 뺌(409)
+  deleteGoal(goalId: number): Promise<void>; // 만든 사람만(403). 일지는 남고 연결만 지움
   completeGoal(goalId: number): Promise<Goal>;
   companyGoals(): Promise<CompanyGoal[]>; // 관리자가 정한 이번 분기 상위 목표
   colleagues(): Promise<User[]>;
@@ -207,6 +210,8 @@ export const liveApi: RingtopiaApi = {
   village: () => http<Village>("/api/village"),
   goal: (id) => http<GoalDetail>(`/api/goals/${id}`),
   createGoal: (input) => http<Goal>("/api/goals", { method: "POST", json: input }),
+  updateGoal: (id, input) => http<Goal>(`/api/goals/${id}`, { method: "PATCH", json: input }),
+  deleteGoal: (id) => http<void>(`/api/goals/${id}`, { method: "DELETE" }),
   completeGoal: (id) => http<Goal>(`/api/goals/${id}/complete`, { method: "POST" }),
   companyGoals: () => http<CompanyGoal[]>("/api/company-goals?quarter=current"),
   colleagues: () => http<User[]>("/api/users"),

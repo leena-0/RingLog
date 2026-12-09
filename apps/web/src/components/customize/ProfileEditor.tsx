@@ -16,7 +16,7 @@ const STEPS = ["캐릭터", "나이테 땅", "마을 이름"] as const;
 
 /** 미리보기용 예시 건물: 완공·공사 중·골조 단계를 하나씩 보여 준다 */
 const exampleGoal = (id: number, stage: Goal["stage"], floors: number, craneActive: boolean): Goal => ({
-  id, quarterId: 0, companyGoalId: 0, companyGoalTitle: "", title: "", doneCriteria: "", isShared: false, members: [],
+  id, quarterId: 0, companyGoalId: 0, companyGoalTitle: "", title: "", doneCriteria: "", createdById: 0, isShared: false, members: [],
   workDays: floors * 5, floors, nextFloorIn: 3, lastWorkDate: null, craneActive, stage, completedAt: null,
 });
 

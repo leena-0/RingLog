@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Flower, Village } from "@/lib/api/types";
 import { FoldText } from "@/components/ui/FoldText";
 import { shortDate } from "@/lib/format";
-import { landFilter, type LandTheme } from "@/lib/customize";
+import { ISLAND_FILTER, type LandTheme } from "@/lib/customize";
 import { ART, ArtSprite, PaintedCharacter } from "./ArtSprite";
 import { PaintedBuilding, buildingHeight, labelOffset } from "./PaintedBuilding";
 import { VillageNameplate } from "./VillageNameplate";
@@ -22,7 +22,7 @@ const MEADOW_PROPS_Y = 500 / ISLAND_SRC_HEIGHT; // 잔디 안쪽의 소품 밑�
 const RING_BANDS = [609 / 1024, 660 / 1024, 710 / 1024];
 
 interface Props {
-  village: Village; theme?: LandTheme;
+  village: Village; /** 하늘 배경은 바깥(LandBackdrop)이 그린다. 섬 그림은 땅과 상관없이 같다 */ theme?: LandTheme;
   me?: { userId?: number; personId?: string | null; characterId: string | null; outfitId: string | null } | null;
   villageName?: string; transparentSky?: boolean;
   onSelectGoal?: (id: number) => void;
@@ -44,7 +44,7 @@ const BUILDING_ROW_GAP = 100;
 /** 건물 사이 간격: 크레인 팔(오른쪽 약 180)이 옆 건물에 닿지 않도록 */
 const BUILDING_GAP = 275;
 
-export function VillageScene({ village, me, villageName, theme, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, guestbookUnreadCount = 0, onEditAvatar, visiting = false, preview = false, fit = false }: Props) {
+export function VillageScene({ village, me, villageName, onSelectGoal, onSelectRing, onOpenMailbox, onOpenGuestbook, guestbookUnreadCount = 0, onEditAvatar, visiting = false, preview = false, fit = false }: Props) {
   const [tooltip, setTooltip] = useState<{ name: string; x: number; y: number } | null>(null);
   const [openFlower, setOpenFlower] = useState<{ flower: Flower; x: number; y: number } | null>(null);
   const [ringPlays, setRingPlays] = useState<Record<number, number>>({});
@@ -85,7 +85,6 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
   const gardenY = platformY + platformHeight * MEADOW_PROPS_Y;
   const avatarY = platformY + platformHeight * AVATAR_BAND;
   const ringCount = village.rings.length;
-  const palette = landFilter(theme?.id);
 
   const pct = (x: number, y: number) => ({ left: `${((x + 60) / SCENE_WIDTH) * 100}%`, top: `${(y / height) * 100}%` });
   const toggleFlower = (flower: Flower, x: number, y: number) =>
@@ -98,7 +97,7 @@ export function VillageScene({ village, me, villageName, theme, onSelectGoal, on
       <ellipse cx={1070} cy={100} rx={66} ry={15} /><ellipse cx={1055} cy={85} rx={28} ry={25} />
     </g>
     {/* Meadow, growth rings and roots share one continuous painted surface. */}
-    <image href={`${ART}/island-rings.webp`} x={ISLAND_X} y={platformY} width={ISLAND_WIDTH} height={platformHeight} preserveAspectRatio="none" style={{ filter: palette }} aria-hidden="true" />
+    <image href={`${ART}/island-rings.webp`} x={ISLAND_X} y={platformY} width={ISLAND_WIDTH} height={platformHeight} preserveAspectRatio="none" style={{ filter: ISLAND_FILTER }} aria-hidden="true" />
     {positions.map(({ goal, x, y }) => <PaintedBuilding key={goal.id} goal={goal} x={x} y={y} meId={me?.userId} onSelect={onSelectGoal ? () => onSelectGoal(goal.id) : undefined} onHover={hover} />)}
     {village.goals.length === 0 && !visiting && !preview && <text x={600} y={groundY} textAnchor="middle" fill="#555d42" fontSize={18}>목표를 등록하면 이곳에 첫 건물이 자라요</text>}
     {!visiting && <g transform={`translate(800 ${gardenY})`}>

@@ -394,3 +394,19 @@ body {
   box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.45), inset 0 -3px 6px rgb(70 45 25 / 0.25), 0 8px 16px -8px rgb(110 75 40 / 0.6);
 }
 .ring-hero-kicker { margin-bottom: 2px; color: #a07a52; font-size: 11px; font-weight: 800; letter-spacing: .14em; }
+
+/* ---------- 나이테 땅(계절) 배경: components/village/LandBackdrop.tsx ---------- */
+.land-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.land-particle { position: absolute; top: -6%; animation: land-fall var(--dur) linear var(--delay) infinite; }
+.land-shape { display: block; width: calc(11px * var(--size)); height: calc(8px * var(--size)); opacity: .75; animation: land-sway 3.6s ease-in-out var(--delay) infinite alternate; }
+.land-leaf { background: #9cc17f; border-radius: 0 80% 0 80%; }
+.land-petal { background: #f4b4c8; border-radius: 80% 0 80% 0; }
+.land-snow { width: calc(7px * var(--size)); height: calc(7px * var(--size)); background: #fff; border-radius: 50%; box-shadow: 0 0 4px rgba(255,255,255,.9); opacity: .9; }
+.land-maple { background: #e58b4c; border-radius: 30% 70% 30% 70%; }
+.land-backdrop.is-still { z-index: 1; } /* 작은 카드는 섬이 거의 다 덮어서, 멈춘 잎은 섬 앞에 둔다 */
+.land-backdrop.is-still .land-particle, .land-backdrop.is-still .land-shape { animation: none; }
+@keyframes land-fall { from { top: -6%; } to { top: 104%; } }
+@keyframes land-sway { from { transform: translateX(calc(var(--drift) * -.5)) rotate(-25deg); } to { transform: translateX(var(--drift)) rotate(35deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .land-particle, .land-shape { animation: none; }
+}

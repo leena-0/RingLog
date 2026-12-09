@@ -57,7 +57,7 @@ export function PaintedBuilding({ goal, x, y, meId, onSelect, onHover }: {
   </g>;
 }
 
-function PaintedCrane({ x, baseY, topY, active }: { x: number; baseY: number; topY: number; active: boolean }) {
+export function PaintedCrane({ x, baseY, topY, active }: { x: number; baseY: number; topY: number; active: boolean }) {
   return <g className={active ? "painted-crane is-active" : "painted-crane"} aria-label={active ? "크레인 가동 중" : "공사 중단"}>
     <ArtSprite rect={[682, 322, 178, 292]} x={x - 19} y={topY + 10} width={38} height={baseY - topY} />
     <g transform={`translate(${x} ${topY})`}>

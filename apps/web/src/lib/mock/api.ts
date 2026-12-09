@@ -669,6 +669,27 @@ export const mockApi: RingtopiaApi = {
     return delay(toDetail(store, card), 1200);
   },
 
+  async editHelpReport(id, edit) {
+    const store = load();
+    const card = myCard(store, id);
+    if (card.status !== "reported" || !card.report) throw new ApiError(409, "리포트가 아직 없어요");
+    const squash = (t: string) => t.split(/\s+/).join(" ").trim();
+    const rows = (r: { label: string; text: string }[]) => r.map((x) => ({ label: x.label, text: squash(x.text) })).filter((x) => x.text);
+    const next = { ...card.report };
+    if (edit.detail) next.detail = rows(edit.detail);
+    if (edit.task) next.task = rows(edit.task);
+    if (edit.blocker) next.blocker = rows(edit.blocker);
+    if (edit.guide) {
+      const steps = edit.guide.steps.map(squash).filter(Boolean).slice(0, 5);
+      if (!squash(edit.guide.headline) || !steps.length) throw new ApiError(400, "한 줄 요약과 단계는 하나 이상 있어야 해요");
+      next.guide = { headline: squash(edit.guide.headline), steps, check: squash(edit.guide.check) };
+    }
+    card.report = next;
+    card.updatedAt = store.today;
+    save(store);
+    return delay(toDetail(store, card));
+  },
+
   async deleteHelpCard(id) {
     const store = load();
     const card = myCard(store, id);

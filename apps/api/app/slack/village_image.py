@@ -16,6 +16,9 @@ from app.core.config import settings
 from app.models import User
 
 _PURPOSE = "slack-village-image"
+# 웹이 그림을 그리는 방식이 바뀌면 올린다. v가 달라져 Slack이 캐시한 예전 그림을 버린다.
+# 2: 홈 탭 폭에 맞춘 가로형(2.5:1)
+RENDER_VERSION = 2
 
 
 def _sign(user_id: int) -> str:
@@ -50,7 +53,7 @@ def image_url(session: Session, user: User, web_base: str) -> str | None:
     except HTTPException:
         return None
     # 그림에 영향이 없는 오늘 날짜는 빼야 매일 새 그림을 받지 않는다
-    data = snapshot.model_dump_json(exclude={"village": {"today"}})
+    data = f"{RENDER_VERSION}:" + snapshot.model_dump_json(exclude={"village": {"today"}})
     version = hashlib.sha256(data.encode()).hexdigest()[:12]
     query = urlencode({"token": make_token(user.id), "v": version})
     return f"{web_base.rstrip('/')}/api/village-image?{query}"

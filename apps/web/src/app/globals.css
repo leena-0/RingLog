@@ -146,6 +146,10 @@ body {
   100% { transform: scale(1); }
 }
 .anim-bob { animation: bob 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom; }
+/* AI 도우미 로딩: 통통 뛰며 살짝 몸을 흔든다 */
+@keyframes agent-hop { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+.agent-hop { animation: agent-hop 1.2s ease-in-out infinite; transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: reduce) { .agent-hop { animation: none; } }
 .anim-swing { animation: swing 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: top center; }
 .anim-twinkle { animation: twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .anim-drift { animation: drift 6s ease-in-out infinite alternate; }

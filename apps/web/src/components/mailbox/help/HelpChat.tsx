@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { HelpCardDetail, HelpTarget } from "@/lib/api/types";
 import { useHelpCardActions } from "@/lib/hooks/queries";
-import { SproutBadge } from "../../village/Sprout";
+import { Agent } from "../../ui/Agent";
 import { AgentSteps } from "./AgentSteps";
 import { SolutionPicker } from "./SolutionPicker";
 
@@ -79,7 +79,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
             <li key={m.id} className={clsx("flex gap-2", m.role === "user" && "justify-end")}>
               {m.role === "assistant" && (
                 <span className="mt-1 shrink-0" aria-label="AI 도우미">
-                  <SproutBadge size={34} />
+                  <Agent pose="avatar" size={38} />
                 </span>
               )}
               <p
@@ -98,7 +98,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                 <p className="max-w-[85%] whitespace-pre-line rounded-xl bg-[var(--color-leaf-soft)] px-3.5 py-2.5 text-[15px] opacity-70">{pending}</p>
               </li>
               <li className="flex gap-2" role="status">
-                <SproutBadge size={34} />
+                <Agent pose="avatar" size={38} />
                 <p className="rounded-xl border border-[#d9dfcf] bg-[#fffdf8] px-3.5 py-2.5 text-[15px] text-ink-soft">정리하는 중…</p>
               </li>
             </>

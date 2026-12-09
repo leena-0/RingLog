@@ -1,39 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import clsx from "clsx";
 import { ApiError } from "@/lib/api/client";
 import { Agent } from "./Agent";
 import { NotFoundScene } from "./NotFoundScene";
 
 /**
- * 페이지 안 로딩은 이만큼 지나도 안 끝날 때만 캐릭터를 보여 준다.
- * 탭 이동처럼 금방 끝나는 로딩은 아무것도 띄우지 않아서 화면이 깜빡이지 않는다.
- * (전체 화면 로딩은 처음부터 보여 준다. 빈 화면이면 '멈췄나?' 싶으니까)
+ * 페이지 안 로딩. 기능을 쓸 때마다 캐릭터가 깜빡이면 눈이 피곤해서 화면에는 아무것도 띄우지 않는다
+ * (화면 읽기 도구에만 알린다). fullscreen이면 앱에 처음 들어올 때처럼 전체 로딩 화면을 보여 준다.
  */
-export const LOADING_DELAY_MS = 1000;
-
-/** 불러오는 중. fullscreen이면 화면 전체를 서비스 베이지 배경으로 덮고 처음부터 캐릭터를 보여 준다 (앱에 처음 들어올 때) */
 export function Loading({ label = "불러오는 중", fullscreen = false }: { label?: string; fullscreen?: boolean }) {
-  const [slow, setSlow] = useState(fullscreen);
-  useEffect(() => {
-    if (fullscreen) return;
-    const t = window.setTimeout(() => setSlow(true), LOADING_DELAY_MS);
-    return () => window.clearTimeout(t);
-  }, [fullscreen]);
-
-  const body = (
-    <div role="status" aria-busy="true" className="grid place-items-center gap-3 py-16 text-ink-soft">
-      {slow ? (
-        <div className="agent-appear grid place-items-center gap-3">
-          <Agent pose="arms" size={fullscreen ? 120 : 88} className="agent-hop" />
-          <span className="font-[family-name:var(--font-display)]">{label}…</span>
-        </div>
-      ) : (
-        <span className="sr-only">{label}</span>
-      )}
+  if (fullscreen) return <LoadingScreen label={label} />;
+  return (
+    <div role="status" aria-busy="true" className="py-16">
+      <span className="sr-only">{label}</span>
     </div>
   );
-  return fullscreen ? <div className="detail-shell grid min-h-dvh place-items-center">{body}</div> : body;
+}
+
+/** 베이지 배경 + 통통 뛰는 AI 도우미. overlay면 지금 화면 위를 덮는다 (로고를 눌러 내 마을로 갈 때) */
+export function LoadingScreen({ label, overlay = false }: { label: string; overlay?: boolean }) {
+  return (
+    <div role="status" aria-live="polite" className={clsx("detail-shell grid place-items-center", overlay ? "fixed inset-0 z-[100]" : "min-h-dvh")}>
+      <div className="grid place-items-center gap-3 text-ink-soft">
+        <Agent pose="arms" size={120} priority className="agent-hop" />
+        <span className="font-[family-name:var(--font-display)]">{label}…</span>
+      </div>
+    </div>
+  );
 }
 
 /** 불러오기 실패. 없는 항목(404)이면 공사장 화면을 보여 준다 */

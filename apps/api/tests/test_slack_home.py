@@ -88,7 +88,8 @@ def test_opening_home_links_existing_user_and_adds_web_links(engine, monkeypatch
     view = client.published[0]["view"]
     [actions] = blocks_of(view, "actions")
     assert [b["url"] for b in actions["elements"]] == ["https://ringlog.example/"]
-    assert view["blocks"][-1]["accessory"]["url"] == "https://ringlog.example/mailbox"
+    assert [b["text"]["text"] for b in actions["elements"]] == ["Ringtopia로 가기"]
+    assert "accessory" not in view["blocks"][-1]  # 우체통 열기 버튼은 없다
 
 
 def test_journal_template_lists_goals_in_order() -> None:

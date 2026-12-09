@@ -5,10 +5,10 @@ import { PaintedBadge } from "@/components/village/ArtSprite";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
 import { outfitColor } from "@/lib/customize";
-import { useColleagues } from "@/lib/hooks/queries";
+import { useNeighbors } from "@/lib/hooks/queries";
 
 export default function FriendsPage() {
-  const users = useColleagues();
+  const users = useNeighbors();
   if (users.isPending) return <Loading />;
   if (users.error) return <ErrorBox error={users.error} />;
   return (

@@ -17,6 +17,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const guestbook = useGuestbookNotifications(Boolean(me.data?.signedUp && me.data?.profile));
   const scroller = useRef<HTMLDivElement>(null);
   const home = path === "/";
+  // 이웃 마을 방문도 내 마을처럼 화면 전체를 쓴다. 하늘은 주인의 땅이라 페이지가 직접 깐다
+  const visiting = /^\/friends\/\d+$/.test(path ?? "");
+  const immersive = home || visiting;
 
   // 창이 아니라 본문 영역이 스크롤되므로, 페이지를 옮기면 맨 위로 되돌린다
   useEffect(() => { scroller.current?.scrollTo(0, 0); }, [path]);
@@ -33,7 +36,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   return (
     // 모든 페이지가 같은 틀: 헤더는 위에 고정, 스크롤은 헤더 아래 본문에서만. 그래서 로고·상단 탭이 페이지마다 같은 자리에 있다
-    <div className={home ? "relative isolate flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: landSky(landOf(me.data.profile.landId)) } : undefined}>
+    <div className={immersive ? "relative isolate flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: landSky(landOf(me.data.profile.landId)) } : undefined}>
       {home && <LandBackdrop land={landOf(me.data.profile.landId)} />}
       <SiteHeader me={me.data} />
       {Boolean(guestbook.data?.unreadCount) && <button type="button"
@@ -43,7 +46,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         💌 {guestbook.data?.latestAuthorName}님이 방명록을 남겼어요
         <span className="ml-2 rounded-full bg-[#c85f5f] px-2 py-0.5 text-xs text-white">{guestbook.data?.unreadCount}</span>
       </button>}
-      {home ? <>
+      {immersive ? <>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         <SiteFooter />
       </> : (

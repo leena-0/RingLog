@@ -8,7 +8,7 @@ import { Pill } from "@/components/ui/Pill";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
 import type { AdminCompanyGoal, CompanyGoalInput } from "@/lib/api/types";
-import { useAdminCompanyGoals, useCompanyGoalActions, useMe, useVillage } from "@/lib/hooks/queries";
+import { useAdminCompanyGoals, useCompanyGoalActions, useMe } from "@/lib/hooks/queries";
 
 const field = "w-full rounded-2xl border-2 border-line bg-paper px-4 py-3 text-[16px] outline-none focus:border-pink";
 
@@ -31,7 +31,6 @@ export default function AdminGoalsPage() {
 
 function AdminGoals() {
   const goals = useAdminCompanyGoals();
-  const village = useVillage();
   if (goals.isPending) return <Loading />;
   if (goals.error) return <ErrorBox error={goals.error} />;
 
@@ -40,7 +39,7 @@ function AdminGoals() {
       <TopBar
         title="상위 목표 관리"
         back="/company"
-        sub={<>{village.data?.quarter.label} · 사원들은 이 중 하나를 골라 자기 목표를 직접 만들어요</>}
+        sub="사원들은 이 중 하나를 골라 자기 목표를 직접 만들어요"
       />
       <div className="px-5 lg:px-0 lg:max-w-2xl flex flex-col gap-4">
         <NewGoal />

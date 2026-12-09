@@ -150,7 +150,7 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
                 "elements": [
                     {
                         "type": "button",
-                        "text": _text("내 마을 열기"),
+                        "text": _text("Ringtopia로 가기"),
                         "url": base,
                         "style": "primary",
                     }
@@ -213,12 +213,6 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
             f"확인할 목표 연결 {pending_links or 0}건"
         ),
     }
-    if base:
-        mailbox["accessory"] = {
-            "type": "button",
-            "text": _text("우체통 열기"),
-            "url": urljoin(base, "mailbox"),
-        }
     blocks += [{"type": "divider"}, {"type": "header", "text": _text("우체통")}, mailbox]
     return {"type": "home", "blocks": blocks}
 

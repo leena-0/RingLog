@@ -11,7 +11,7 @@ import type { User } from "@/lib/api/types";
 import { PaintedFace } from "@/components/village/ArtSprite";
 
 /** 로고를 눌러 내 마을로 갈 때 '마을로 가는 중' 화면을 보여 주는 시간 */
-const VILLAGE_LOADING_MS = 2500;
+const VILLAGE_LOADING_MS = 750;
 
 const links = [
   { href: "/goals", label: "목표" },

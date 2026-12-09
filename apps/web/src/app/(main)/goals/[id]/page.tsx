@@ -3,12 +3,12 @@
 import { useRouter, useParams } from "next/navigation";
 import { useState } from "react";
 import { FloorProgress } from "@/components/ui/FloorProgress";
-import { CharacterBadge } from "@/components/character/Character";
 import { Pill } from "@/components/ui/Pill";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
-import { Building } from "@/components/village/Building";
-import { colorFor } from "@/components/village/palette";
+import { PaintedFace } from "@/components/village/ArtSprite";
+import { BUILDING_SCALE, PaintedBuilding, buildingHeight } from "@/components/village/PaintedBuilding";
+import type { Goal } from "@/lib/api/types";
 import { shortDate, percent } from "@/lib/format";
 import { useCompleteGoal, useGoal, useMe } from "@/lib/hooks/queries";
 
@@ -34,10 +34,8 @@ export default function GoalDetailPage() {
     <main>
       <TopBar title={g.title} back="/goals" sub={<>회사 목표 / {g.companyGoalTitle}</>} />
       <div className="px-5 lg:px-0">
-        <section aria-label="건물 현황" className="grid gap-5 border-b border-[#d9d9ca] pb-7 md:grid-cols-[170px_1fr] md:items-center">
-          <div className="flex h-40 items-end justify-center rounded-2xl bg-[#e9efdf]" aria-hidden="true">
-            <svg viewBox="0 0 120 150" className="h-36 w-28"><ellipse cx={60} cy={130} rx={56} ry={12} fill="#C8F1DE" /><Building goal={g} x={52} baseY={128} color={colorFor(g.id)} /></svg>
-          </div>
+        <section aria-label="건물 현황" className="grid gap-5 border-b border-[#d9d9ca] pb-7 md:grid-cols-[230px_1fr] md:items-center">
+          <GoalBuilding goal={g} />
           <div>
             <p className="detail-kicker">BUILDING PROGRESS</p>
             <dl className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4">
@@ -66,12 +64,26 @@ export default function GoalDetailPage() {
           </section>
           <aside className="min-w-0 space-y-7 lg:border-l lg:border-[#d9d9ca] lg:pl-7">
             <section><p className="detail-kicker">DONE WHEN</p><h2 className="detail-section-title mt-1">완료 기준</h2><p className="mt-3 text-sm leading-7">{g.doneCriteria}</p></section>
-            {g.isShared && <section className="detail-rule pt-6"><h2 className="detail-section-title">함께 짓는 사람</h2><ul className="mt-3 space-y-3">{g.members.map((m) => <li key={m.userId} className="flex items-center gap-2"><CharacterBadge kind={m.characterId} outfitId={m.outfitId} size={36} ring /><span className="min-w-0 flex-1 truncate text-sm">{m.name}{m.userId === me.data?.id ? " (나)" : ""}</span><span className="text-xs text-ink-soft">{m.workDays}일</span></li>)}</ul><p className="mt-3 text-xs leading-relaxed text-ink-soft">층수는 모두의 작업일을 합쳐 계산해요. 일지에는 내 기록만 보여요.</p></section>}
+            {g.isShared && <section className="detail-rule pt-6"><h2 className="detail-section-title">함께 짓는 사람</h2><ul className="mt-3 space-y-3">{g.members.map((m) => <li key={m.userId} className="flex items-center gap-2"><PaintedFace person={m.personId} kind={m.characterId} outfitId={m.outfitId} size={36} /><span className="min-w-0 flex-1 truncate text-sm">{m.name}{m.userId === me.data?.id ? " (나)" : ""}</span><span className="text-xs text-ink-soft">{m.workDays}일</span></li>)}</ul><p className="mt-3 text-xs leading-relaxed text-ink-soft">층수는 모두의 작업일을 합쳐 계산해요. 일지에는 내 기록만 보여요.</p></section>}
             {!done && <section className="detail-rule pt-6"><p className="mb-3 text-xs leading-relaxed text-ink-soft">완료 기준을 채웠다면 건물을 완공할 수 있어요.</p><CompleteBox confirming={confirming} setConfirming={setConfirming} pending={complete.isPending} onComplete={() => complete.mutate(g.id, { onSuccess: () => router.replace("/") })} /></section>}
           </aside>
         </div>
       </div>
     </main>
+  );
+}
+
+/** 마을과 같은 그림 건물. 참여자는 건물 앞에 서 있고, 공사 중이면 크레인이 함께 그려진다 */
+function GoalBuilding({ goal }: { goal: Goal }) {
+  const top = buildingHeight(goal) + 40 * BUILDING_SCALE; // 크레인·공사 중단 표시까지
+  const bottom = 60; // 건물 앞 참여자
+  return (
+    <div className="painted-detail flex h-56 items-end justify-center overflow-hidden rounded-2xl bg-[#e9efdf] px-2 pt-3" aria-hidden="true" inert>
+      <svg viewBox={`-100 ${-top} 300 ${top + bottom}`} preserveAspectRatio="xMidYMax meet" className="block h-full w-full">
+        <ellipse cx={20} cy={8} rx={120} ry={18} fill="#C8F1DE" />
+        <PaintedBuilding goal={goal} x={0} y={0} onHover={() => {}} />
+      </svg>
+    </div>
   );
 }
 

@@ -273,6 +273,54 @@ def _my_goal(db: Session, goal_id: int, me: User) -> Goal:
 @router.get("/village", response_model=VillageOut)
 def village(db: DB, me: CurrentUser) -> VillageOut:
     """현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
+    return village_of(db, me)
+
+
+class SnapshotProfileOut(BaseModel):
+    user_id: int
+    person_id: str | None
+    character_id: str | None
+    outfit_id: str | None
+    land_id: str | None
+    village_name: str
+
+
+class VillageSnapshotOut(BaseModel):
+    village: VillageOut
+    profile: SnapshotProfileOut
+
+
+def village_snapshot(db: Session, me: User) -> VillageSnapshotOut:
+    """Slack 홈 탭 마을 그림에 필요한 것만. 그림에 안 쓰는 꽃 내용(문제·해결)은 비운다."""
+    v = village_of(db, me)
+    hidden = {"topic": "", "problem": "", "solution": ""}
+    v.flowers = [f.model_copy(update=hidden) for f in v.flowers]
+    return VillageSnapshotOut(
+        village=v,
+        profile=SnapshotProfileOut(
+            user_id=me.id,
+            person_id=me.person_id,
+            character_id=me.character_id,
+            outfit_id=me.outfit_id,
+            land_id=me.land_id,
+            village_name=me.village_name or f"{me.name}의 마을",
+        ),
+    )
+
+
+@router.get("/slack/village-snapshot", response_model=VillageSnapshotOut)
+def slack_village_snapshot(token: str, db: DB) -> VillageSnapshotOut:
+    """웹 서버가 Slack 홈 탭 마을 그림을 그릴 때 부른다. 로그인 대신 홈 탭이 넣은 서명 token."""
+    from app.slack.village_image import read_token
+
+    user = db.get(User, read_token(token) or 0)
+    if user is None:
+        raise HTTPException(status_code=404, detail="마을을 찾을 수 없어요")
+    return village_snapshot(db, user)
+
+
+def village_of(db: Session, me: User) -> VillageOut:
+    """현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
     q = _quarter(db, me)
     past = db.scalars(
         company_quarters(me.company_id)

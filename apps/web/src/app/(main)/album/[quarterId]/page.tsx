@@ -10,7 +10,7 @@ import { shortDate } from "@/lib/format";
 import { useAlbum } from "@/lib/hooks/queries";
 
 export default function AlbumPage() {
-  const qid = Number(useParams<{ quarterId: string }>().quarterId);
+  const qid = Number(useParams<{ quarterId: string }>()?.quarterId);
   const { data, isPending, error } = useAlbum(qid);
   if (isPending) return <Loading label="앨범 펼치는 중" />;
   if (error || !data) return <ErrorBox error={error} />;

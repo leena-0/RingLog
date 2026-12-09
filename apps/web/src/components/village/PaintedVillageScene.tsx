@@ -32,7 +32,7 @@ interface Props {
   guestbookUnreadCount?: number;
   onEditAvatar?: () => void;
   visiting?: boolean;
-  /** 꾸미기 미리보기: 목표 이름표·툴팁·빈 땅 안내 문구를 숨긴다 */
+  /** 꾸미기 미리보기: 목표 이름표·툴팁을 숨긴다 */
   preview?: boolean;
   /** 부모 상자(높이가 정해진 곳) 안에 가로·세로 모두 들어가도록 줄인다 */
   fit?: boolean;
@@ -95,7 +95,6 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   const slots = slotSpecs.map(({ goal, x, row, arc }) => ({ goal, x, base: arc * platformHeight + row * BUILDING_ROW_GAP }));
   const platformY = Math.max(MIN_PLATFORM_Y, ...slots.map(({ goal, base }) => Math.max(buildingHeight(goal), labelOffset(goal)) + 75 - base));
   const positions = slots.map(({ goal, x, base }) => ({ goal, x, y: platformY + base }));
-  const groundY = platformY + 300;
   const height = platformY + platformHeight * ISLAND_BOTTOM + 12;
   // 섬 그림은 행이 늘 때 세로로 확대된다. 소품도 같은 비율로 움직여야 나이테 밖으로 밀리지 않는다.
   const gardenY = platformY + platformHeight * MEADOW_PROPS_Y;
@@ -115,7 +114,6 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     {/* Meadow, growth rings and roots share one continuous painted surface. */}
     <image href={`${ART}/island-rings.webp`} x={ISLAND_X} y={platformY} width={ISLAND_WIDTH} height={platformHeight} preserveAspectRatio="none" style={{ filter: ISLAND_FILTER }} aria-hidden="true" />
     {positions.map(({ goal, x, y }) => <PaintedBuilding key={goal.id} goal={goal} x={x} y={y} meId={me?.userId} onSelect={onSelectGoal ? () => onSelectGoal(goal.id) : undefined} onHover={hover} />)}
-    {village.goals.length === 0 && !visiting && !preview && <text x={600} y={groundY} textAnchor="middle" fill="#555d42" fontSize={18}>목표를 등록하면 이곳에 첫 건물이 자라요</text>}
     {!visiting && <g transform={`translate(800 ${gardenY})`}>
       <image href={`${ART}/garden-bed.webp`} x={-115} y={-140} width={230} height={154} aria-hidden="true" />
       {village.flowers.map((flower, i) => {

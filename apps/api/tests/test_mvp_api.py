@@ -235,6 +235,28 @@ class TestVillage:
         assert [f["topic"] for f in v["flowers"]] == ["막힌 일"]
         assert v["mailbox_count"] == 1  # 후보가 둘이어도 항목 하나
 
+    def test_slack_village_snapshot(self, client: TestClient, world: dict) -> None:
+        """Slack 홈 탭 그림용. 로그인 대신 서명한 token, 그림에 안 쓰는 꽃 내용은 비운다."""
+        from app.slack.village_image import make_token
+
+        na = world["users"]["이나영"]
+        res = client.get("/api/slack/village-snapshot", params={"token": make_token(na.id)})
+        assert res.status_code == 200
+        body = res.json()
+        assert {g["title"] for g in body["village"]["goals"]} == {
+            "결제 모듈 안정화",
+            "온보딩 가이드",
+        }
+        assert [(f["topic"], f["problem"], f["solution"]) for f in body["village"]["flowers"]] == [
+            ("", "", "")
+        ]
+        assert body["profile"]["user_id"] == na.id
+        assert body["profile"]["village_name"] == "이나영의 마을"
+        forged = make_token(na.id).replace(f"{na.id}.", f"{na.id + 1}.", 1)
+        for token in (forged, "엉망", f"{na.id}."):
+            res = client.get("/api/slack/village-snapshot", params={"token": token})
+            assert res.status_code == 404
+
     def test_album(self, client: TestClient, world: dict) -> None:
         a = client.get(
             f"/api/quarters/{world['q3'].id}/album", headers=h(world["users"]["이나영"])

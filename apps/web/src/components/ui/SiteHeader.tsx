@@ -13,7 +13,7 @@ const links = [
 ];
 
 export function SiteHeader({ me }: { me: User }) {
-  const path = usePathname();
+  const path = usePathname() ?? "";
 
   return (
     <header className="relative z-10 bg-transparent px-4 py-2.5 sm:px-7">

@@ -78,14 +78,17 @@ docker compose logs -f api   # "Running upgrade ..." 다음 "Uvicorn running"이
 | Variable | `DEPLOY_PATH` | 서버의 체크아웃 경로 (기본 `~/Ringtopia`) |
 | Secret | `DEPLOY_SSH_KEY` | 그 사용자의 SSH 개인 키 |
 
-배포는 그 커밋의 이미지 태그(`sha-xxxxxxx`)를 그대로 쓴다.
+배포는 그 커밋의 이미지 태그(`sha-xxxxxxx`)를 그대로 쓰고, 그 태그를 서버 `.env`의 `TAG`에 적어 둔다.
+그래서 서버에서 손으로 `docker compose up -d`를 해도 마지막으로 배포한 버전이 뜬다.
+Caddyfile이 바뀐 배포에서는 Caddy 컨테이너도 다시 만든다.
 
 ## 6. 운영
 
 ```bash
 docker compose ps                         # 상태 (api는 healthy여야 함)
 docker compose logs -f api scheduler      # 로그
-docker compose pull && docker compose up -d   # 수동 업데이트
+docker compose pull && docker compose up -d   # .env의 TAG 버전으로 다시 띄우기
+# 수동으로 최신 main 이미지를 올리려면 .env의 TAG를 latest로 바꾸고 위 줄을 실행한다
 ```
 
 **되돌리기**: `.env`의 `TAG`를 이전 커밋 태그(`sha-xxxxxxx`)로 바꾸고 `docker compose up -d`를 실행한다. 마이그레이션은 되돌리지 않으므로, 스키마가 바뀐 배포를 되돌릴 때는 아래 백업을 먼저 복구한다.

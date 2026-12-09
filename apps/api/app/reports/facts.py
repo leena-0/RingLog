@@ -615,4 +615,6 @@ def fmt_num(value: float, unit: str = "") -> str:
 def fmt_delta(value: float, unit: str = "") -> str:
     if round(value, 3) == 0:
         return f"0{unit}"
-    return ("+" if value > 0 else "−") + fmt_num(abs(value), unit)
+    # 빼기는 – (U+2013). 수학 기호 U+2212는 리포트 글꼴(NanumGothic)에 없어서
+    # 쓰면 다른 한글 글꼴이 함께 담겨 PDF가 커진다
+    return ("+" if value > 0 else "–") + fmt_num(abs(value), unit)

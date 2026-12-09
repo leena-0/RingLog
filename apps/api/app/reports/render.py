@@ -1,7 +1,8 @@
 """리포트 HTML → PDF (WeasyPrint).
 
-WeasyPrint는 Pango(시스템 라이브러리)가 필요하다. Docker 이미지에는 Pango와 한글 폰트
-(fonts-nanum)를 설치한다. 로컬 macOS는 `brew install pango` 후 쓸 수 있다.
+WeasyPrint는 Pango(시스템 라이브러리)가 필요하다. Docker 이미지에는 Pango를 설치한다.
+한글 글꼴은 저장소의 fonts/NanumGothic*.ttf를 쓴다 (아래 FONTS_DIR).
+로컬 macOS는 `brew install pango` 후 쓸 수 있다.
 Windows는 MSYS2에서 `pacman -S mingw-w64-x86_64-pango`를 설치하고
 환경 변수 WEASYPRINT_DLL_DIRECTORIES=C:\msys64\mingw64\bin 을 둔다.
 API 서버가 Pango 없이도 뜨도록 weasyprint는 PDF를 만들 때 불러온다.
@@ -25,9 +26,28 @@ from app.reports.periods import PeriodKind
 
 TEMPLATES = Path(__file__).parent / "templates"
 
-# PDF에 넣는 한글 폰트. 앞에서부터 설치된 것을 쓴다.
-# Docker: fonts-nanum(NanumGothic) / macOS: Apple SD Gothic Neo
+# PDF 글꼴은 저장소에 넣은 NanumGothic(보통·굵게, SIL OFL 1.1, fonts/OFL.txt) 하나로 고정한다.
+# 서버에 어떤 글꼴이 깔려 있든 같은 결과가 나오고, PDF에는 쓴 글자만 담겨(서브셋) 작다.
+# (Noto Sans CJK가 쓰이면 서브셋해도 한 건이 약 300KB였다.)
+FONTS_DIR = Path(__file__).parent / "fonts"
+REPORT_FONT = "Ringtopia Report"
+_FONT_FILES = {400: "NanumGothic.ttf", 700: "NanumGothicBold.ttf"}
+
+# 기본 글꼴에 없는 글자(이모지, 일본어 등 일지 원문에 섞인 것)만 아래 글꼴에서 가져온다.
+# 그 글자만 담기므로 그런 글자가 없는 리포트는 크기가 늘지 않는다.
 KOREAN_FONTS = ["NanumGothic", "Noto Sans CJK KR", "Noto Sans KR", "Apple SD Gothic Neo"]
+EMOJI_FONTS = ["Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji"]
+
+
+def font_faces() -> Markup:
+    """저장소 글꼴을 PDF 기본 글꼴로 쓰는 @font-face. 경로는 file:// 주소라 서버 위치와 상관없다."""
+    rules = [
+        f'@font-face {{ font-family: "{REPORT_FONT}"; font-weight: {weight}; '
+        f'src: url("{(FONTS_DIR / name).as_uri()}"); }}'
+        for weight, name in _FONT_FILES.items()
+    ]
+    return Markup("\n  ".join(rules))
+
 
 _env = Environment(
     loader=FileSystemLoader(TEMPLATES),
@@ -111,7 +131,10 @@ def render_html(facts: ReportFacts, narrative: Narrative) -> str:
         f=facts,
         n=narrative,
         rule=RECOGNITION_RULE,
-        fonts=Markup(", ".join(css_string(name) for name in KOREAN_FONTS)),
+        font_faces=font_faces(),
+        fonts=Markup(
+            ", ".join(css_string(name) for name in [REPORT_FONT, *KOREAN_FONTS, *EMOJI_FONTS])
+        ),
         status_word=STATUS_WORD,
         trend_word=TREND_WORD,
         link_word=LINK_WORD,

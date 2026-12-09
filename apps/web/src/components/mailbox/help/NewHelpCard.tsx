@@ -14,7 +14,7 @@ export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
   const goals = village.data?.goals.filter((g) => g.stage !== "completed") ?? [];
 
   return (
-    <div className="border-l-2 border-[#91b487] bg-[#f0f3e9] px-5 py-5">
+    <div className="border-l-2 border-[var(--color-leaf-base)] bg-[var(--color-leaf-soft)] px-5 py-5">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -31,7 +31,7 @@ export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
             maxLength={100}
             autoFocus
             placeholder="예: PG 테스트 서버 결제 승인 타임아웃"
-            className="min-h-12 rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-4 text-[16px] outline-none focus:border-[#729268]"
+            className="min-h-12 rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-4 text-[16px] outline-none focus:border-[var(--color-leaf-deep)]"
           />
         </label>
         <label className="mt-3 flex flex-col gap-1.5">
@@ -39,7 +39,7 @@ export function NewHelpCard({ onCancel }: { onCancel: () => void }) {
           <select
             value={goalId ?? ""}
             onChange={(e) => setGoalId(e.target.value ? Number(e.target.value) : null)}
-            className="min-h-12 rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-3 text-[16px] outline-none focus:border-[#729268]"
+            className="min-h-12 rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-3 text-[16px] outline-none focus:border-[var(--color-leaf-deep)]"
           >
             <option value="">선택 안 함</option>
             {goals.map((g) => (

@@ -138,6 +138,7 @@ export interface Goal {
   companyGoalTitle: string;
   title: string; // = 건물 이름
   doneCriteria: string;
+  createdById: number; // 만든 사람. 목표 삭제는 이 사람만
   isShared: boolean;
   members: GoalMember[];
   workDays: number; // 참여자 합계
@@ -166,6 +167,8 @@ export interface GoalDetail extends Goal {
   myLinks: MyLink[];
   /** 층마다 완성된 날. 공동 목표는 모든 참여자 작업일을 합쳐 계산하고, 누가 일했는지는 없다 */
   floorCompletedOn: { floor: number; date: ISODate }[];
+  /** 이번 분기 목표만 고치거나 지울 수 있다 */
+  editable: boolean;
 }
 
 /**
@@ -289,6 +292,9 @@ export interface HelpReport {
   guide: { headline: string; steps: string[]; check: string }; // 해결 가이드
 }
 
+/** 리포트 직접 수정. 보낸 섹션만 바뀐다. 동료의 '참고한 해결'은 고칠 수 없다 */
+export type HelpReportEdit = Partial<Pick<HelpReport, "detail" | "task" | "blocker" | "guide">>;
+
 export interface HelpCardDetail extends HelpCard {
   messages: HelpMessage[];
   targets: HelpTarget[];
@@ -366,6 +372,9 @@ export interface CreateGoalInput {
   doneCriteria: string;
   memberIds: number[]; // 본인 외 공동 참여자
 }
+
+/** 목표 수정. 보낸 항목만 바뀐다. memberIds는 본인 외 참여자 전체 */
+export type UpdateGoalInput = Partial<CreateGoalInput>;
 
 /** 시연 도구: 일지 한 건을 처리한 결과 */
 export interface ParsedItem {

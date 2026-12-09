@@ -7,9 +7,9 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
@@ -19,10 +19,12 @@ from app.models import (
     Department,
     Flower,
     Goal,
+    GoalAlias,
     GoalKpi,
     GoalLink,
     GoalMember,
     GoalStatus,
+    HelpCard,
     ItemType,
     Journal,
     JournalItem,
@@ -86,6 +88,7 @@ class GoalOut(BaseModel):
     company_goal_title: str
     title: str  # = 건물 이름
     done_criteria: str
+    created_by_id: int  # 만든 사람. 목표 삭제는 이 사람만 할 수 있다
     is_shared: bool
     members: list[MemberOut]
     work_days: int  # 참여자 합계
@@ -116,6 +119,7 @@ class FloorCompletionOut(BaseModel):
 class GoalDetailOut(GoalOut):
     my_links: list[MyLinkOut]  # 본인 일지만
     floor_completed_on: list[FloorCompletionOut]  # 층마다 완성된 날 (누가 일했는지는 없음)
+    editable: bool  # 이번 분기 목표만 고치거나 지울 수 있다
 
 
 class RingOut(BaseModel):
@@ -194,6 +198,15 @@ class GoalIn(BaseModel):
     member_ids: list[int] = []  # 본인 외 공동 참여자
 
 
+class GoalPatch(BaseModel):
+    """목표 수정. 보낸 항목만 바꾼다. member_ids는 본인 외 참여자 전체 목록."""
+
+    company_goal_id: int | None = None
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    done_criteria: str | None = Field(default=None, min_length=2, max_length=2000)
+    member_ids: list[int] | None = None
+
+
 # ---------- 도우미 ----------
 
 
@@ -259,6 +272,54 @@ def _my_goal(db: Session, goal_id: int, me: User) -> Goal:
 
 @router.get("/village", response_model=VillageOut)
 def village(db: DB, me: CurrentUser) -> VillageOut:
+    """현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
+    return village_of(db, me)
+
+
+class SnapshotProfileOut(BaseModel):
+    user_id: int
+    person_id: str | None
+    character_id: str | None
+    outfit_id: str | None
+    land_id: str | None
+    village_name: str
+
+
+class VillageSnapshotOut(BaseModel):
+    village: VillageOut
+    profile: SnapshotProfileOut
+
+
+def village_snapshot(db: Session, me: User) -> VillageSnapshotOut:
+    """Slack 홈 탭 마을 그림에 필요한 것만. 그림에 안 쓰는 꽃 내용(문제·해결)은 비운다."""
+    v = village_of(db, me)
+    hidden = {"topic": "", "problem": "", "solution": ""}
+    v.flowers = [f.model_copy(update=hidden) for f in v.flowers]
+    return VillageSnapshotOut(
+        village=v,
+        profile=SnapshotProfileOut(
+            user_id=me.id,
+            person_id=me.person_id,
+            character_id=me.character_id,
+            outfit_id=me.outfit_id,
+            land_id=me.land_id,
+            village_name=me.village_name or f"{me.name}의 마을",
+        ),
+    )
+
+
+@router.get("/slack/village-snapshot", response_model=VillageSnapshotOut)
+def slack_village_snapshot(token: str, db: DB) -> VillageSnapshotOut:
+    """웹 서버가 Slack 홈 탭 마을 그림을 그릴 때 부른다. 로그인 대신 홈 탭이 넣은 서명 token."""
+    from app.slack.village_image import read_token
+
+    user = db.get(User, read_token(token) or 0)
+    if user is None:
+        raise HTTPException(status_code=404, detail="마을을 찾을 수 없어요")
+    return village_snapshot(db, user)
+
+
+def village_of(db: Session, me: User) -> VillageOut:
     """현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃, 우체통 숫자."""
     q = _quarter(db, me)
     past = db.scalars(
@@ -335,7 +396,13 @@ def goal_detail(goal_id: int, db: DB, me: CurrentUser) -> GoalDetailOut:
     ]
     [view] = goal_views(db, [goal])
     floors = [FloorCompletionOut(floor=f, date=d) for f, d in floor_completions(db, goal)]
-    return GoalDetailOut(**view.as_dict(), my_links=links, floor_completed_on=floors)
+    q = current_quarter(db, me.company_id)
+    return GoalDetailOut(
+        **view.as_dict(),
+        my_links=links,
+        floor_completed_on=floors,
+        editable=q is not None and goal.quarter_id == q.id,
+    )
 
 
 def _kpis_for(db: Session, quarter: Quarter, me: User) -> list[Kpi]:
@@ -390,6 +457,86 @@ def complete_goal(goal_id: int, db: DB, me: CurrentUser) -> GoalOut:
         goal.completed_at = datetime.now()
         db.commit()
     return _goals_out(db, [goal])[0]
+
+
+def _editable(db: Session, goal_id: int, me: User) -> tuple[Goal, Quarter]:
+    """이번 분기 내 목표만 고치거나 지울 수 있다. 지난 분기 목표는 나이테(기록)라 그대로 둔다."""
+    goal = _my_goal(db, goal_id, me)
+    q = _quarter(db, me)
+    if goal.quarter_id != q.id:
+        raise HTTPException(status_code=409, detail="지난 분기 목표는 고치거나 지울 수 없어요")
+    return goal, q
+
+
+def _linked_users(db: Session, goal_id: int) -> set[int]:
+    """이 목표에 일지 연결(확정·대기)이 있는 사람."""
+    return set(
+        db.scalars(
+            select(Journal.user_id)
+            .join(JournalItem, JournalItem.journal_id == Journal.id)
+            .join(GoalLink, GoalLink.journal_item_id == JournalItem.id)
+            .where(GoalLink.goal_id == goal_id, GoalLink.status != LinkStatus.REJECTED)
+        )
+    )
+
+
+@router.patch("/goals/{goal_id}", response_model=GoalOut)
+def update_goal(goal_id: int, body: GoalPatch, db: DB, me: CurrentUser) -> GoalOut:
+    """목표 수정. 참여자 누구나 이름·완료 기준·상위 목표·동료를 고칠 수 있다.
+
+    이미 이 목표에 일지가 연결된 동료는 뺄 수 없다. (층수 계산에 들어가 있다)
+    """
+    goal, q = _editable(db, goal_id, me)
+    if body.company_goal_id is not None and body.company_goal_id != goal.company_goal_id:
+        company = db.get(CompanyGoal, body.company_goal_id)
+        if company is None or company.quarter_id != q.id:
+            raise HTTPException(status_code=400, detail="이번 분기 상위 목표를 골라 주세요")
+        goal.company_goal_id = company.id
+    if body.title is not None:
+        goal.title = " ".join(body.title.split())
+    if body.done_criteria is not None:
+        goal.done_criteria = body.done_criteria.strip()
+    if body.member_ids is not None:
+        current = {m.user_id for m in goal.members}
+        wanted = {me.id, *body.member_ids}  # 고치는 사람은 빠지지 않는다
+        added, removed = wanted - current, current - wanted
+        if added:
+            found = set(
+                db.scalars(
+                    select(User.id).where(User.id.in_(added), User.company_id == me.company_id)
+                )
+            )
+            if found != added:  # 없는 사람, 다른 회사 사람
+                raise HTTPException(status_code=400, detail="없는 동료가 있어요")
+        if removed & _linked_users(db, goal.id):
+            raise HTTPException(
+                status_code=409, detail="이 목표에 일지가 연결된 동료는 뺄 수 없어요"
+            )
+        goal.members = [m for m in goal.members if m.user_id not in removed] + [
+            GoalMember(user_id=i) for i in sorted(added)
+        ]
+        goal.is_shared = len(wanted) > 1
+    db.commit()
+    db.refresh(goal)
+    return _goals_out(db, [goal])[0]
+
+
+@router.delete("/goals/{goal_id}", status_code=204)
+def delete_goal(goal_id: int, db: DB, me: CurrentUser) -> Response:
+    """목표 삭제. 만든 사람만 지울 수 있다. 공동 목표면 모든 참여자에게서 사라진다.
+
+    일지는 남고 이 목표와의 연결만 지운다. (그 업무는 다시 '목표 밖 업무'가 된다)
+    배운 별칭도 지우고, 이 목표로 만든 막힌 일 카드는 목표 없이 남는다.
+    """
+    goal, _ = _editable(db, goal_id, me)
+    if goal.created_by_id != me.id:
+        raise HTTPException(status_code=403, detail="목표를 만든 사람만 지울 수 있어요")
+    db.execute(delete(GoalLink).where(GoalLink.goal_id == goal.id))
+    db.execute(delete(GoalAlias).where(GoalAlias.goal_id == goal.id))
+    db.execute(update(HelpCard).where(HelpCard.goal_id == goal.id).values(goal_id=None))
+    db.delete(goal)
+    db.commit()
+    return Response(status_code=204)
 
 
 # ---------- 회사 목표 ----------

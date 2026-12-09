@@ -1,4 +1,4 @@
-const COLORS = ["#FFB5CB", "#B9E6D3", "#CDBFFF", "#FFD2B3", "#BFE6FF"];
+const COLORS = ["#FFB5CB", "var(--color-leaf-line)", "#CDBFFF", "#FFD2B3", "#BFE6FF"];
 
 export function Avatar({ name, id, size = 36, color }: { name: string; id: number; size?: number; color?: string }) {
   return (

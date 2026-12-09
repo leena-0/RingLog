@@ -34,6 +34,9 @@ services:
 
   web:
     image: ${IMAGE_PREFIX:-ghcr.io/leena-0/ringtopia}-web:${TAG:-latest}
+    environment:
+      # Slack 홈 탭 마을 그림을 그릴 때 웹 서버가 API를 직접 부르는 주소 (도커 내부망)
+      API_INTERNAL_URL: http://api:8000
     restart: unless-stopped
 
   # API. 시작할 때 DB 마이그레이션을 먼저 돌린다 (docker-entrypoint.sh)
@@ -55,7 +58,7 @@ services:
         condition: service_healthy
 
   # 일지 분류·막힌 일 도우미·리포트 문장 LLM. COMPOSE_PROFILES=llm일 때만 띄운다.
-  # CPU만으로도 돌지만 느리다 (qwen3:8b는 메모리 8GB 이상 권장). GPU 서버면 deploy 섹션을 추가한다.
+  # CPU만으로도 돌지만 느리다 (gemma3:4b는 메모리 4GB 정도 쓴다). GPU 서버면 deploy 섹션을 추가한다.
   ollama:
     image: ollama/ollama:latest
     profiles: ["llm"]
@@ -69,7 +72,7 @@ services:
     profiles: ["llm"]
     environment:
       OLLAMA_HOST: ollama:11434
-    entrypoint: ["sh", "-c", "sleep 5 && ollama pull ${LLM_MODEL:-qwen3:8b} && ollama pull ${HELP_MODEL:-gemma3:4b} && ollama pull ${EMBED_MODEL:-bge-m3}"]
+    entrypoint: ["sh", "-c", "sleep 5 && ollama pull ${LLM_MODEL:-gemma3:4b} && ollama pull ${EMBED_MODEL:-bge-m3}"]
     depends_on:
       - ollama
     restart: "no"

@@ -130,7 +130,7 @@ function WorkForm({ me, departments }: { me: Me; departments: Department[] }) {
       </div>
       <div className="mt-5 flex items-center justify-end gap-3">
         <FormError message={error} />
-        {saved && !dirty && <span role="status" className="text-sm text-[#5f7d52]">저장했어요</span>}
+        {saved && !dirty && <span role="status" className="text-sm text-[var(--color-leaf-deep)]">저장했어요</span>}
         <button type="submit" className="candy candy-mint" disabled={!dirty || busy || !departmentId}>{busy ? "저장 중…" : "저장"}</button>
       </div>
     </form>

@@ -10,7 +10,7 @@ import { NAV, isActive } from "./nav";
 
 /** PC(1024px 이상)에서 왼쪽에 고정되는 메뉴 */
 export function Sidebar({ me, badge }: { me: User; badge?: number }) {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   return (
     <aside className="hidden lg:flex fixed inset-y-0 left-0 z-20 w-64 flex-col gap-6 border-r-2 border-line bg-paper/80 backdrop-blur px-5 py-7">
       <Link href="/" aria-label="Ringtopia 홈" className="flex items-center px-2">

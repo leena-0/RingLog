@@ -12,7 +12,7 @@ export function GoalCard({ goal, index }: { goal: Goal; index: number }) {
   return (
     <Link
       href={`/goals/${goal.id}`}
-      className="group flex items-center gap-4 border-b border-[#deded0] py-4 transition-colors hover:bg-[#edf1e7]"
+      className="group flex items-center gap-4 border-b border-[#deded0] py-4 transition-colors hover:bg-[var(--color-leaf-soft)]"
     >
       <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg font-semibold text-[14px]" style={{ background: c.wall }}>
         {goal.stage === "lot" ? "부지" : goal.stage === "completed" ? "완공" : `${goal.floors}F`}
@@ -29,7 +29,7 @@ export function GoalCard({ goal, index }: { goal: Goal; index: number }) {
       {goal.stage !== "completed" && goal.stage !== "lot" && (
         <Pill tone={goal.craneActive ? "lemon" : "gray"}>{goal.craneActive ? "크레인 가동" : "멈춤"}</Pill>
       )}
-      <span className="text-lg text-[#708861] transition-transform group-hover:translate-x-1" aria-hidden="true">↗</span>
+      <span className="text-lg text-[var(--color-leaf-deep)] transition-transform group-hover:translate-x-1" aria-hidden="true">↗</span>
     </Link>
   );
 }

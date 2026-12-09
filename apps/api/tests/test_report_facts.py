@@ -327,4 +327,4 @@ def test_fmt_num(value: float, unit: str, expected: str) -> None:
 
 
 def test_fmt_delta() -> None:
-    assert (fmt_delta(10, "명"), fmt_delta(-0.15, "%"), fmt_delta(1e-9)) == ("+10명", "−0.15%", "0")
+    assert (fmt_delta(10, "명"), fmt_delta(-0.15, "%"), fmt_delta(1e-9)) == ("+10명", "–0.15%", "0")

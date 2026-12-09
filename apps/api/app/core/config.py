@@ -72,17 +72,16 @@ class Settings(BaseSettings):
     # Ollama 기본값(4096)으로는 앞부분이 잘린다.
     report_llm_num_ctx: int = 16384
 
-    # 항목 분류·목표 추천 LLM (로컬 Ollama)
+    # LLM (로컬 Ollama). 일지 분류·목표 연결, 리포트 문장, 막힌 일 도우미 모두 이 모델을 쓴다.
+    # experiments/help_agent_models 비교에서 gemma3:4b가 속도·품질 균형이 가장 좋아 통일했다.
     llm_base_url: str = "http://localhost:11434"
-    llm_model: str = "qwen3:8b"
+    llm_model: str = "gemma3:4b"
     llm_timeout: float = 120
-    # 일지 → 목표 연결 전용 모델. 비우면 llm_model. 연결은 짧은 질문이라 작은 모델(qwen3:4b 등)로
-    # 빠르게 돌릴 수 있다. 어떤 모델이 충분히 정확한지는 app.evals.link_goals로 비교한다.
+    # 일지 → 목표 연결만 다른 모델로 돌릴 때. 비우면 llm_model.
+    # 어떤 모델이 충분히 정확한지는 app.evals.link_goals로 비교한다.
     link_model: str = ""
-    # 막힌 일 도우미 대화(답 판단·항목 정리·다시 묻기) 전용 모델. 비우면 llm_model.
-    # experiments/help_agent_models 비교에서 gemma3:4b가 속도·품질 균형이 가장 좋았다.
-    # 해결 경험 요약·가이드 작성은 비교하지 않아 llm_model 그대로 쓴다.
-    help_model: str = "gemma3:4b"
+    # 막힌 일 도우미 대화(답 판단·항목 정리·다시 묻기)만 다른 모델로 돌릴 때. 비우면 llm_model.
+    help_model: str = ""
     # 대화 한 번의 응답 토큰 한도. 정상 응답은 100~200토큰. 모델이 같은 말을 반복하면
     # 2048토큰까지 1분 넘게 생성하므로 짧게 끊는다.
     help_max_tokens: int = 512

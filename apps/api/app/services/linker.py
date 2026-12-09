@@ -16,7 +16,7 @@
 
 '오늘 한 일' 섹션이 없는 일지는 목표에 연결하지 않는다. ([문제]·[해결] 쌍만 저장)
 LLM 호출과 일지마다의 결과는 Langfuse에 모델·프롬프트 지문 태그와 함께 남는다.
-모델 비교: uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b
+모델 비교: uv run python -m app.evals.link_goals --models gemma3:4b qwen3:8b
 
     uv run python -m app.services.linker          # 처리 안 된 일지를 모두 처리
     uv run python -m app.services.linker --all    # 모든 일지를 다시 처리

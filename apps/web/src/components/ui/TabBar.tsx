@@ -8,7 +8,7 @@ import { NAV, isActive } from "./nav";
 
 
 export function TabBar({ badge }: { badge?: number }) {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   return (
     <nav aria-label="주요 메뉴" className="fixed bottom-0 inset-x-0 z-20 pb-safe lg:hidden">
       <div className="mx-auto max-w-md px-4">

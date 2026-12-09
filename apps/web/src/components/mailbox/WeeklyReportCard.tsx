@@ -75,7 +75,7 @@ export function WeeklyReportCard() {
         <p className="detail-kicker mt-5">AT A GLANCE</p>
         <div className="mt-3 grid grid-cols-3 gap-2 lg:grid-cols-1">
           <div className="border-t border-[#e0d9bd] py-2"><div className="text-[12px] text-ink-soft">확인 필요</div><div className="text-xl font-bold">{r.pendingCount}건</div></div>
-          <div className="border-t border-[#cbdccc] py-2"><div className="text-[12px] text-ink-soft">도움 주고받음</div><div className="text-xl font-bold">{r.helpGiven + r.helpReceived}회</div></div>
+          <div className="border-t border-[var(--color-leaf-line)] py-2"><div className="text-[12px] text-ink-soft">도움 주고받음</div><div className="text-xl font-bold">{r.helpGiven + r.helpReceived}회</div></div>
           <div className="border-t border-[#e0cbd2] py-2"><div className="text-[12px] text-ink-soft">받은 꽃</div><div className="text-xl font-bold">{r.flowersReceived}송이</div></div>
         </div>
       <div className="detail-rule mt-5 pt-5">

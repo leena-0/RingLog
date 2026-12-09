@@ -53,9 +53,11 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | 메서드 | 경로 | 응답 | 비고 |
 | --- | --- | --- | --- |
 | GET | `/api/village` | `Village` | 현재 분기, 내 목표(건물), 지난 분기 나이테, 내 정원 꽃(내 해결 경험이 도움이 된 일), 우체통 숫자(확인 필요 연결) |
-| GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. `floor_completed_on: [{floor, date}]`는 층마다 완성된 날(누가 일했는지는 없음). 본인이 참여자가 아니면 404 |
+| GET | `/api/goals/{id}` | `GoalDetail` | **`my_links`는 로그인한 본인 일지만**. `floor_completed_on: [{floor, date}]`는 층마다 완성된 날(누가 일했는지는 없음). `editable`: 이번 분기 목표라 고치거나 지울 수 있는지. 본인이 참여자가 아니면 404 |
 | POST | `/api/goals` | `Goal` (201) | 사원이 만드는 하위 목표. body: `company_goal_id`(관리자가 정한 이번 분기 상위 목표), `title, done_criteria, member_ids` (본인은 자동 포함). 이번 분기 내 부서·전사 KPI가 있으면 '기여 대상'으로 자동 연결하고, 없으면 KPI 없이 정성 목표로 만든다 |
 | POST | `/api/goals/{id}/complete` | `Goal` | 완료 신고 → `completed_at` 기록. 참여자만 (아니면 404) |
+| PATCH | `/api/goals/{id}` | `Goal` | 목표 수정. body는 보낸 항목만 바뀜: `company_goal_id, title, done_criteria, member_ids`(본인 외 참여자 전체). 참여자 누구나. 이번 분기 목표만(지난 분기 409). 일지가 연결된 동료를 빼면 409 |
+| DELETE | `/api/goals/{id}` | 204 | 목표 삭제. **만든 사람만**(아니면 403). 이번 분기 목표만(409). 일지는 남고 이 목표와의 연결·별칭만 지움. 막힌 일 카드는 목표 없이 남음 |
 | GET | `/api/company-goals?quarter=current` | `CompanyGoal[]` | 관리자가 정한 이번 분기 상위 목표(`source: "manual"`). 레몬베이스 동기화는 나중에 |
 | GET | `/api/users` | `User[]` | 공동 목표 참여자 고르기용 (본인 제외) |
 | GET | `/api/quarters/{id}/album` | `Album` | 지난 분기 내 목표와 꽃 |
@@ -99,9 +101,10 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | GET | `/api/help-cards` | `HelpCard[]` | 내 카드만. 최근 것 먼저 |
 | POST | `/api/help-cards` | `HelpCardDetail` (201) | body: `title, goal_id?`. 인사와 첫 질문이 같이 생김. 목표는 내가 참여한 것만 (400) |
 | GET | `/api/help-cards/{id}` | `HelpCardDetail` | **분기**: `status = reported`면 리포트 화면, 아니면 대화 화면 |
-| POST | `/api/help-cards/{id}/messages` | `HelpCardDetail` | body: `text`. AI가 항목을 정리하고 다음 질문. 대화가 끝난 카드는 409 |
+| POST | `/api/help-cards/{id}/messages` | `HelpCardDetail` | body: `text` (공백 빼고 1~500자, 넘으면 422). AI가 항목을 정리하고 다음 질문. 대화가 끝난 카드는 409. 저장하는 글은 길이를 묶어 둔다: 정리 항목 300자, 해결 경험 제목 40·요약 300·이유 150자, 가이드 한 줄 요약 120·단계 5개×200·확인 방법 200자 |
 | POST | `/api/help-cards/{id}/solutions` | `HelpCardDetail` | 동료 해결 경험(익명) 최대 3개. `ready`면 언제든. 검색 서버가 꺼져 있으면 해결 경험 없이 `choosing`으로 넘긴다 ('맞는 게 없음' → 내 상황만으로 가이드) |
 | POST | `/api/help-cards/{id}/choose` | `HelpCardDetail` | body: `solution_id` (null = 맞는 게 없음). 꽃 + 리포트. 두 번 고르면 409 |
+| PATCH | `/api/help-cards/{id}/report` | `HelpCardDetail` | 리포트 직접 수정. body는 보낸 섹션만 바뀜: `detail, task, blocker`(`[{label, text}]`, 그 섹션 항목 라벨만, 빈 칸은 빠짐), `guide`(`{headline, steps(1~5개), check}`). 동료의 `solution`은 못 고침. 글자 수 한도는 AI가 쓸 때와 같음(넘으면 422). 리포트가 없으면 409, 다른 섹션 라벨·빈 가이드는 400 |
 | DELETE | `/api/help-cards/{id}` | 204 | 그 카드로 핀 꽃도 같이 사라짐 |
 | GET | `/api/flowers` | `Flower[]` | 내 정원의 꽃 (내 해결 경험이 도움이 된 일, 내 [문제]·[해결]). 누가 골랐는지는 없음 |
 

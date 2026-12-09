@@ -13,7 +13,7 @@ type Status = "ready" | "active" | "completed";
 
 const STATUS: Record<Status, { label: string; dot: string }> = {
   ready: { label: "준비", dot: "bg-[#b8b8ab]" },
-  active: { label: "진행 중", dot: "bg-[#7ba875]" },
+  active: { label: "진행 중", dot: "bg-[var(--color-leaf-deep)]" },
   completed: { label: "완공", dot: "bg-[#5b86b8]" },
 };
 
@@ -73,7 +73,7 @@ export function AllGoalsOverview({ scope }: { scope: GoalScope }) {
     return next;
   });
 
-  const selectClass = "min-h-9 rounded-md border border-[#dcdcd2] bg-[#fffdf9] px-3 text-[13px] text-ink-soft outline-none focus:border-[#78926b]";
+  const selectClass = "min-h-9 rounded-md border border-[#dcdcd2] bg-[#fffdf9] px-3 text-[13px] text-ink-soft outline-none focus:border-[var(--color-leaf-deep)]";
 
   return <section aria-label={SCOPE_LABEL[scope]} className="px-5 lg:px-0">
     <div className="mb-4 flex flex-wrap gap-2">
@@ -138,7 +138,7 @@ function unique(values: string[]) { return [...new Set(values)].sort(); }
 
 function GoalRow({ item, depth = 1 }: { item: CompanyGoalItem; depth?: number }) {
   const title = <span className="truncate">{item.title}</span>;
-  return <tr className="transition-colors hover:bg-[#f4f7ee]">
+  return <tr className="transition-colors hover:bg-[var(--color-leaf-soft)]">
     <th scope="row" className={`py-3.5 pr-3 font-medium ${depth ? "pl-9" : "pl-3"}`}>
       <span className="flex min-h-7 items-center gap-2">
         <span className="w-3 text-center text-[8px] text-ink-soft" aria-hidden="true">●</span>
@@ -154,7 +154,7 @@ function GoalRow({ item, depth = 1 }: { item: CompanyGoalItem; depth?: number })
 
 function Progress({ status, pct, detail }: { status: Status; pct?: number; detail?: string }) {
   if (pct !== undefined && pct > 0) {
-    return <span className="flex items-center gap-2"><span className="w-9 text-xs tabular-nums">{pct}%</span><span className="h-1 w-16 rounded-full bg-[#e3e6dc]"><span className="block h-full rounded-full bg-[#7ba875]" style={{ width: `${pct}%` }} /></span></span>;
+    return <span className="flex items-center gap-2"><span className="w-9 text-xs tabular-nums">{pct}%</span><span className="h-1 w-16 rounded-full bg-[#e3e6dc]"><span className="block h-full rounded-full bg-[var(--color-leaf-deep)]" style={{ width: `${pct}%` }} /></span></span>;
   }
   return <span className="flex items-center gap-1.5 text-xs">
     <span className={`size-1.5 rounded-[2px] ${STATUS[status].dot}`} aria-hidden="true" />

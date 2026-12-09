@@ -16,7 +16,7 @@ ollama (선택, COMPOSE_PROFILES=llm): 일지 분류, 막힌 일 도우미, 리�
 ## 1. 준비
 
 - **서버**: Docker Engine과 Compose v2. 80·443 포트가 열려 있어야 한다.
-  - Ollama를 같은 서버에서 돌리면 메모리 16GB 이상이 좋다. `qwen3:8b`는 CPU로도 돌지만, 평가 근거 PDF 한 건에 몇 분이 걸린다.
+  - Ollama를 같은 서버에서 돌리면 메모리 8GB 이상이 좋다(`gemma3:4b` + `bge-m3`). CPU로도 돌지만, 평가 근거 PDF 한 건에 몇 분이 걸릴 수 있다.
 - **도메인**: `DOMAIN`의 A 레코드를 서버 IP로 지정한다.
 - **이미지**: `main`에 머지하면 CD가 `ghcr.io/leena-0/ringtopia-web`, `ringtopia-api`로 올린다. 태그는 `latest`와 `sha-<커밋 7자리>` 두 가지다.
   - 패키지가 비공개라면 서버에서 한 번 로그인한다: `echo <read:packages 토큰> | docker login ghcr.io -u <GitHub 아이디> --password-stdin`

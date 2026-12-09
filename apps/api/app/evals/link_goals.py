@@ -6,7 +6,7 @@ LLM이 '오늘 한 일'의 업무와 상위 프로젝트를 뽑고(app/prompts/l
 (평가에서는 우체통에서 정답을 고른다고 보고, 정답이 후보에 있으면 맞은 것으로 센다.)
 
     uv run python -m app.evals.link_goals                        # .env의 LINK_MODEL
-    uv run python -m app.evals.link_goals --models qwen3:8b qwen3:4b
+    uv run python -m app.evals.link_goals --models gemma3:4b qwen3:8b
     uv run python -m app.evals.link_goals --models qwen3:4b --no-langfuse   # Langfuse 없이
 
 모델은 로컬 Ollama 모델 이름이다 (`ollama list`). 실행할 때마다 app/evals/reports/에

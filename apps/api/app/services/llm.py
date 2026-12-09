@@ -8,6 +8,9 @@ import httpx
 from app.core.config import settings
 from app.core.tracing import langfuse
 
+# think 옵션을 거절한 모델. 한 번 거절하면 다음부터는 처음부터 빼고 보낸다.
+_NO_THINK: set[str] = set()
+
 
 class LLMError(Exception):
     """LLM을 호출하지 못했거나 응답이 JSON이 아니다. 일지는 미처리로 남아 다시 시도된다."""
@@ -60,14 +63,16 @@ class OllamaLLM:
                 payload = {
                     "model": self.model,
                     "stream": False,
-                    "think": False,  # Qwen3 추론 모드를 끄면 훨씬 빠르다.
                     "format": schema,
                     "options": options,
                     "messages": messages,
                 }
+                if self.model not in _NO_THINK:
+                    payload["think"] = False  # Qwen3 추론 모드를 끄면 훨씬 빠르다.
                 res = self.client.post("/api/chat", json=payload)
                 if res.status_code == 400 and "think" in res.text:
                     # 추론 모드가 없는 모델(gemma3, exaone 등)은 think 옵션 없이 다시 보낸다.
+                    _NO_THINK.add(self.model)
                     payload.pop("think")
                     res = self.client.post("/api/chat", json=payload)
                 res.raise_for_status()
@@ -94,5 +99,5 @@ class OllamaLLM:
 
 
 def make_llm(model: str) -> LLM:
-    """로컬 Ollama 모델. 예: qwen3:8b, qwen3:4b, exaone3.5:2.4b"""
+    """로컬 Ollama 모델. 예: gemma3:4b, qwen3:8b, exaone3.5:2.4b"""
     return OllamaLLM(model=model)

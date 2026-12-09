@@ -37,15 +37,15 @@ export default function HelpCardPage() {
           confirming ? (
             <span className="flex items-center gap-1.5 text-[13px]">
               <span className="text-ink-soft">카드를 지울까요?</span>
-              <button type="button" className="rounded-full bg-pink-soft px-3 py-1.5" onClick={() => remove.mutate(card.id, { onSuccess: () => router.replace("/help") })}>
+              <button type="button" className="candy candy-sm candy-danger-solid" onClick={() => remove.mutate(card.id, { onSuccess: () => router.replace("/help") })}>
                 지우기
               </button>
-              <button type="button" className="rounded-full bg-white px-3 py-1.5" onClick={() => setConfirming(false)}>
+              <button type="button" className="candy candy-sm candy-white" onClick={() => setConfirming(false)}>
                 취소
               </button>
             </span>
           ) : (
-            <button type="button" className="rounded-full bg-paper/70 px-3 py-1.5 text-[13px] text-ink-soft" onClick={() => setConfirming(true)}>
+            <button type="button" className="candy candy-danger" onClick={() => setConfirming(true)}>
               카드 삭제
             </button>
           )

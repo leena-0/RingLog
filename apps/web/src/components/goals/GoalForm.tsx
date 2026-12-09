@@ -16,6 +16,7 @@ export function GoalForm({
   pending,
   error,
   note,
+  extra,
   onSubmit,
 }: {
   companies: CompanyGoal[];
@@ -26,6 +27,8 @@ export function GoalForm({
   pending: boolean;
   error: unknown;
   note?: React.ReactNode;
+  /** 저장 버튼 옆에 둘 것 (수정 화면의 목표 삭제 등) */
+  extra?: React.ReactNode;
   onSubmit: (input: CreateGoalInput) => void;
 }) {
   const [companyGoalId, setCompanyGoalId] = useState<number | null>(initial?.companyGoalId ?? null);
@@ -40,50 +43,55 @@ export function GoalForm({
     onSubmit({ companyGoalId, title, doneCriteria: criteria, memberIds: members });
   };
 
-  const field = "w-full rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-4 py-3 text-[16px] outline-none focus:border-[var(--color-leaf-deep)]";
-
   return (
-    <form onSubmit={submit} className="px-5 lg:px-0 max-w-3xl space-y-0">
-      <fieldset className="border-b border-[#deded0] pb-7">
-        <legend className="text-[17px] font-semibold"><span className="detail-kicker mr-3">01</span>상위 목표 고르기</legend>
-        <p className="text-[13px] text-ink-soft mb-2">관리자가 정한 이번 분기 상위 목표예요. 내 목표가 기여할 것을 하나 골라요</p>
-        <div className="divide-y divide-[#deded0] border-y border-[#deded0]">
-          {companies.map((c) => (
-            <label
-              key={c.id}
-              className={clsx(
-                "flex cursor-pointer items-start gap-3 px-3 py-4 transition-colors",
-                companyGoalId === c.id ? "bg-[var(--color-leaf-soft)]" : "hover:bg-[var(--color-leaf-soft)]",
-              )}
-            >
-              <input type="radio" name="company" className="mt-1 size-5 accent-[var(--color-leaf-deep)]" checked={companyGoalId === c.id} onChange={() => setCompanyGoalId(c.id)} />
-              <span className="flex-1">
-                <span className="block text-[16px]">{c.title}</span>
-                <span className="mt-1 flex flex-wrap gap-1.5">
-                  {c.source === "lemonbase" && <Pill tone="lemon">레몬베이스</Pill>}
-                  <Pill tone="sky">{c.kpi ? `KPI · ${c.kpi}` : "정성 목표"}</Pill>
+    <form onSubmit={submit} className="space-y-4 px-5 lg:px-0">
+      <fieldset className="cozy-card p-5 sm:p-6">
+        <StepTitle n={1} title="상위 목표 고르기" />
+        <p className="cozy-hint mb-3 mt-1">관리자가 정한 이번 분기 상위 목표예요. 내 목표가 기여할 것을 하나 골라요</p>
+        <div className="grid gap-2.5">
+          {companies.map((c) => {
+            const on = companyGoalId === c.id;
+            return (
+              <label
+                key={c.id}
+                className={clsx(
+                  "flex cursor-pointer items-start gap-3 rounded-2xl border-[1.5px] px-4 py-3.5 transition-[background,border-color,box-shadow]",
+                  on ? "border-[var(--color-leaf-deep)] bg-[var(--color-leaf-soft)] shadow-[0_0_0_3px_rgb(122_160_92_/_.15)]" : "border-[#e3d6c0] bg-[#fffdf9] hover:border-[#d3c1a2] hover:bg-[#fbf6ec]",
+                )}
+              >
+                <input type="radio" name="company" className="sr-only" checked={on} onChange={() => setCompanyGoalId(c.id)} />
+                <span aria-hidden="true" className={clsx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-[1.5px]", on ? "border-[var(--color-leaf-deep)] bg-[var(--color-leaf-deep)]" : "border-[#cdb995] bg-white")}>
+                  {on && <span className="size-2 rounded-full bg-white" />}
                 </span>
-              </span>
-            </label>
-          ))}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15.5px] font-bold text-[#3b3226]">{c.title}</span>
+                  <span className="mt-1.5 flex flex-wrap gap-1.5">
+                    {c.source === "lemonbase" && <Pill tone="lemon">레몬베이스</Pill>}
+                    <Pill tone="sky">{c.kpi ? `KPI · ${c.kpi}` : "정성 목표"}</Pill>
+                  </span>
+                </span>
+              </label>
+            );
+          })}
         </div>
       </fieldset>
 
-      <label className="flex flex-col gap-2 border-b border-[#deded0] py-7">
-        <span className="text-[17px] font-semibold"><span className="detail-kicker mr-3">02</span>내 목표 이름 <span className="text-[14px] font-normal text-ink-soft">(하위 목표)</span></span>
-        <input className={field} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 온보딩 가이드 리뉴얼" maxLength={40} />
-        <span className="text-[13px] text-ink-soft">이 이름이 그대로 건물 이름이 돼요</span>
-      </label>
+      <div className="cozy-card grid gap-5 p-5 sm:p-6">
+        <label className="flex flex-col gap-2">
+          <StepTitle n={2} title="내 목표 이름" note="하위 목표" />
+          <input className="cozy-field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 온보딩 가이드 리뉴얼" maxLength={40} />
+          <span className="cozy-hint">이 이름이 그대로 건물 이름이 돼요</span>
+        </label>
+        <label className="flex flex-col gap-2">
+          <StepTitle n={3} title="완료 기준" />
+          <textarea className="cozy-field min-h-28 resize-none py-3 leading-relaxed" value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="예: 신규 입사자 온보딩 가이드 5장 전체 공개" />
+          <span className="cozy-hint">AI가 일지를 이 목표에 연결할 때도 기준 문장으로 써요</span>
+        </label>
+      </div>
 
-      <label className="flex flex-col gap-2 border-b border-[#deded0] py-7">
-        <span className="text-[17px] font-semibold"><span className="detail-kicker mr-3">03</span>완료 기준</span>
-        <textarea className={clsx(field, "min-h-24 resize-none")} value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="예: 신규 입사자 온보딩 가이드 5장 전체 공개" />
-        <span className="text-[13px] text-ink-soft">AI가 일지를 이 목표에 연결할 때도 기준 문장으로 써요</span>
-      </label>
-
-      <fieldset className="border-b border-[#deded0] py-7">
-        <legend className="text-[17px] font-semibold"><span className="detail-kicker mr-3">04</span>함께하는 동료 <span className="text-[14px] font-normal text-ink-soft">(공동 목표일 때만)</span></legend>
-        <div className="mt-2 flex flex-wrap gap-2">
+      <fieldset className="cozy-card p-5 sm:p-6">
+        <StepTitle n={4} title="함께하는 동료" note="공동 목표일 때만" />
+        <div className="mt-3 flex flex-wrap gap-2">
           {colleagues.map((u) => {
             const on = members.includes(u.id);
             return (
@@ -92,7 +100,7 @@ export function GoalForm({
                 type="button"
                 aria-pressed={on}
                 onClick={() => setMembers((m) => (on ? m.filter((x) => x !== u.id) : [...m, u.id]))}
-                className={clsx("min-h-10 rounded-lg border px-4 text-[14px]", on ? "border-[var(--color-leaf-base)] bg-[var(--color-leaf-soft)]" : "border-[#d4d9ca] bg-[#fffdf8]")}
+                className={clsx("min-h-10 rounded-full border-[1.5px] px-4 text-[14px] font-semibold transition-colors", on ? "border-[var(--color-leaf-deep)] bg-[var(--color-leaf-soft)] text-[#3f5a36]" : "border-[#e3d6c0] bg-[#fffdf9] text-[#5d4a38] hover:bg-[#fbf6ec]")}
               >
                 {on ? "✓ " : "+ "}{u.name}
               </button>
@@ -101,12 +109,30 @@ export function GoalForm({
         </div>
       </fieldset>
 
-      {note && <p className="mt-6 border-l-2 border-[#dfbd68] bg-[#f8efd8] px-4 py-3 text-[14px]">{note}</p>}
+      {note && (
+        <p className="flex gap-3 rounded-2xl border border-[#ecd9a8] bg-[#fbf1d9] px-4 py-3 text-[14px] leading-relaxed text-[#5d4a38]">
+          <span aria-hidden="true">🌱</span><span>{note}</span>
+        </p>
+      )}
 
-      <button type="submit" className="candy candy-mint mt-6 w-full sm:w-auto" disabled={!ready || pending}>
-        {pending ? pendingLabel : submitLabel}
-      </button>
+      <div className="flex flex-col items-stretch gap-3 pt-1 sm:flex-row sm:items-center sm:justify-end">
+        {extra}
+        <button type="submit" className="candy candy-wood sm:min-w-48" disabled={!ready || pending}>
+          {pending ? pendingLabel : submitLabel}
+        </button>
+      </div>
       {Boolean(error) && <ErrorBox error={error} />}
     </form>
+  );
+}
+
+/** 단계 번호(나이테 원)와 제목 */
+function StepTitle({ n, title, note }: { n: number; title: string; note?: string }) {
+  return (
+    <span className="flex items-center gap-2.5 text-[17px] font-bold text-[#3b3226]">
+      <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-[#c99a63] bg-[#f3e3c4] text-[12px] font-extrabold text-[#7a5636]">{n}</span>
+      {title}
+      {note && <span className="text-[13px] font-medium text-[#8a7a64]">({note})</span>}
+    </span>
   );
 }

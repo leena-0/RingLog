@@ -18,7 +18,7 @@ export default function NewGoalPage() {
   if (companies.error) return <ErrorBox error={companies.error} />;
   if (companies.data.length === 0) {
     return (
-      <main>
+      <main className="mx-auto w-full max-w-2xl">
         <TopBar title="새 목표 등록" back="/goals" />
         <Empty>
           {admin ? (
@@ -36,7 +36,7 @@ export default function NewGoalPage() {
   }
 
   return (
-    <main>
+    <main className="mx-auto w-full max-w-2xl">
       <TopBar title="새 목표 등록" back="/goals" sub="등록하면 마을에 부지가 생겨요" />
       <GoalForm
         companies={companies.data}

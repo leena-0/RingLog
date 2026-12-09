@@ -11,7 +11,7 @@ from app.models import User
 from app.models.guestbook import GuestbookEntry
 from app.reports.periods import utc_from_db
 from app.routers.me import UserOut
-from app.routers.village import DB, QuarterOut, VillageOut, _goals_out, _quarter
+from app.routers.village import DB, QuarterOut, VillageOut, _goals_out, _quarter, year_rings
 from app.services.village import my_goals, today
 
 router = APIRouter(prefix="/api/visits", tags=["visits"])
@@ -98,11 +98,10 @@ def visit(user_id: int, db: DB, me: CurrentUser):
     q = _quarter(db, me)
     mine = {g.id for g in my_goals(db, me.id, q.id)}
     shared = [g for g in my_goals(db, owner.id, q.id) if g.id in mine]
-    # Only retain geometry needed to draw shared buildings, never task details.
+    # 함께 세운 건물만 그린다. 이름은 둘 다 아는 공동 목표라 보여 주고, 다른 내용은 감춘다.
     goals = [
         g.model_copy(
             update={
-                "title": "함께 세운 건물",
                 "done_criteria": "",
                 "company_goal_title": "",
                 "members": [],
@@ -119,7 +118,11 @@ def visit(user_id: int, db: DB, me: CurrentUser):
             quarter=QuarterOut.of(q, q),
             today=today(),
             goals=goals,
-            rings=[],
+            # 나이테 개수만 맞춘다 (같은 회사라 같은 분기 수). 친구의 분기별 목표 수는 감춘다.
+            rings=[
+                r.model_copy(update={"goal_count": 0, "completed_count": 0})
+                for r in year_rings(db, owner, q)
+            ],
             flowers=[],
             mailbox_count=0,
         ),

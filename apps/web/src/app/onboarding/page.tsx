@@ -18,11 +18,8 @@ export default function OnboardingPage() {
 
   return (
     <main className="mx-auto max-w-md lg:max-w-5xl px-5 lg:px-10 pt-safe pb-12">
-      <header className="mt-2 mb-4 lg:mb-8">
-        <p className="text-[14px] text-ink-soft">처음 오셨네요</p>
-        <h1 className="font-[family-name:var(--font-display)] text-[28px] lg:text-[36px] leading-tight">{me.data.name}님의 마을을 만들어요</h1>
-      </header>
-      <ProfileEditor mode="onboarding" />
+      <h1 className="sr-only">{me.data.name}님의 마을 만들기</h1>
+      <div className="pt-6 lg:pt-10"><ProfileEditor mode="onboarding" /></div>
     </main>
   );
 }

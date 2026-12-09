@@ -193,6 +193,12 @@ const addDays = (date: ISODate, n: number) =>
   new Date(Date.parse(date + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 
 const currentQuarter = (s: MockStore) => s.quarters.find((q) => q.isCurrent)!;
+/** 올해 지난 분기 (최대 3개). 지난해 분기는 나이테에서 빠지고 기록만 남는다 */
+const yearPastQuarters = (s: MockStore) => {
+  const q = currentQuarter(s);
+  return s.quarters.filter((x) => !x.isCurrent && x.startDate.slice(0, 4) === q.startDate.slice(0, 4) && x.endDate < q.startDate)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+};
 
 export const mockApi: RingtopiaApi = {
   async visit(userId) {
@@ -202,9 +208,10 @@ export const mockApi: RingtopiaApi = {
     const q = currentQuarter(store);
     const goals = store.goals.filter(g => g.quarterId === q.id && g.memberIds.includes(me.id) && g.memberIds.includes(userId)).map(g => {
       const goal = computeGoal(store, g);
-      return {...goal, title: "함께 세운 건물", doneCriteria: "", companyGoalTitle: "", members: [], workDays: 0, lastWorkDate: null};
+      return {...goal, doneCriteria: "", companyGoalTitle: "", members: [], workDays: 0, lastWorkDate: null};
     });
-    return delay({owner, village: {quarter: q, today: store.today, goals, rings: [], flowers: [], mailboxCount: 0}});
+    const rings = yearPastQuarters(store).map(x => ({quarterId: x.id, label: x.label, goalCount: 0, completedCount: 0}));
+    return delay({owner, village: {quarter: q, today: store.today, goals, rings, flowers: [], mailboxCount: 0}});
   },
   async guestbook(userId) {
     requireUser(load());
@@ -294,8 +301,7 @@ export const mockApi: RingtopiaApi = {
     const me = requireUser(store);
     const q = currentQuarter(store);
     const mine = store.goals.filter((g) => g.memberIds.includes(me.id));
-    const rings = store.quarters
-      .filter((x) => !x.isCurrent)
+    const rings = yearPastQuarters(store)
       .map((x) => {
         const goals = mine.filter((g) => g.quarterId === x.id);
         return { quarterId: x.id, label: x.label, goalCount: goals.length, completedCount: goals.filter((g) => g.completedAt).length };

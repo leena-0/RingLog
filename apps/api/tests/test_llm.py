@@ -44,16 +44,19 @@ def test_make_llm_is_local_ollama() -> None:
 
 
 def test_retries_without_think_for_models_without_thinking() -> None:
-    llm = OllamaLLM(model="gemma3:4b")
+    llm = OllamaLLM(model="no-think-model")
     sent: list[dict] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         sent.append(body)
         if "think" in body:
-            return httpx.Response(400, json={"error": '"gemma3:4b" does not support thinking'})
+            return httpx.Response(400, json={"error": '"no-think-model" does not support thinking'})
         return httpx.Response(200, json={"message": {"content": "{}"}, "done_reason": "stop"})
 
     llm.client = httpx.Client(transport=httpx.MockTransport(handle), base_url="http://ollama")
     assert llm.complete_json("s", "u", {"type": "object"}) == {}
     assert ["think" in b for b in sent] == [True, False]
+    # 한 번 거절한 모델은 다음 호출부터 think 없이 한 번만 보낸다.
+    assert llm.complete_json("s", "u", {"type": "object"}) == {}
+    assert ["think" in b for b in sent] == [True, False, False]

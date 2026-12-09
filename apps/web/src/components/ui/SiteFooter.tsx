@@ -7,7 +7,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <Image src="/ensapia-logo.svg" alt="ENSAPIA (구 코코네 기업)" width={80} height={20} className="h-4 w-auto sm:h-5" />
         <div className="flex items-center gap-4 sm:gap-6">
-          <Link href="https://github.com/leena-0/RingLog" target="_blank" rel="noopener noreferrer" className="font-medium text-ink hover:underline">GitHub ↗</Link>
+          <Link href="https://github.com/leena-0/Ringtopia" target="_blank" rel="noopener noreferrer" className="font-medium text-ink hover:underline">GitHub ↗</Link>
           <span aria-label="천주 10M Heroes" className="inline-flex items-center gap-1 whitespace-nowrap font-semibold tracking-tight text-[#193d1e]">
             <svg viewBox="0 0 40 40" className="size-6 shrink-0" aria-hidden="true">
               <circle cx="20" cy="20" r="18" fill="#f4b92c" stroke="#4b3215" strokeWidth="2" />

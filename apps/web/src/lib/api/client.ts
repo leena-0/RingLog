@@ -30,6 +30,7 @@ import type {
  * 화면 코드는 어느 쪽인지 모른다.
  */
 export interface RingtopiaApi {
+  neighbors(): Promise<User[]>; // 놀러 갈 수 있는 이웃 (같은 회사, 가입을 마친 사람)
   visit(userId: number): Promise<import("./types").Visit>;
   guestbook(userId: number): Promise<import("./types").GuestbookEntry[]>;
   signGuestbook(userId: number, text: string): Promise<void>;
@@ -217,6 +218,7 @@ export const liveApi: RingtopiaApi = {
   completeGoal: (id) => http<Goal>(`/api/goals/${id}/complete`, { method: "POST" }),
   companyGoals: () => http<CompanyGoal[]>("/api/company-goals?quarter=current"),
   colleagues: () => http<User[]>("/api/users"),
+  neighbors: () => http<User[]>("/api/visits"),
   album: (quarterId) => http<Album>(`/api/quarters/${quarterId}/album`),
 
   pendingLinks: () => http<PendingLink[]>("/api/mailbox/pending-links"),

@@ -11,6 +11,7 @@ export const keys = {
   goal: (id: number) => ["goal", id] as const,
   companyGoals: ["companyGoals"] as const,
   colleagues: ["colleagues"] as const,
+  neighbors: ["neighbors"] as const,
   album: (id: number) => ["album", id] as const,
   pending: ["pendingLinks"] as const,
   helpCards: ["helpCards"] as const,
@@ -29,6 +30,7 @@ export const useVillage = (enabled = true) => useQuery({ queryKey: keys.village,
 export const useGoal = (id: number) => useQuery({ queryKey: keys.goal(id), queryFn: () => api.goal(id) });
 export const useCompanyGoals = () => useQuery({ queryKey: keys.companyGoals, queryFn: api.companyGoals });
 export const useColleagues = () => useQuery({ queryKey: keys.colleagues, queryFn: api.colleagues });
+export const useNeighbors = () => useQuery({ queryKey: keys.neighbors, queryFn: api.neighbors });
 export const useAlbum = (id: number) => useQuery({ queryKey: keys.album(id), queryFn: () => api.album(id) });
 export const usePendingLinks = () => useQuery({ queryKey: keys.pending, queryFn: api.pendingLinks });
 export const useHelpCards = () => useQuery({ queryKey: keys.helpCards, queryFn: api.helpCards });

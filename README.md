@@ -10,7 +10,7 @@ Ringtopia는 매일의 업무일지를 목표와 연결하고, 쌓인 작업을 
 ## 폴더 구조
 
 ```
-RingLog/
+Ringtopia/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   ├── workflows/

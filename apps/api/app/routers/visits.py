@@ -64,10 +64,32 @@ def read_guestbook_notifications(db: DB, me: CurrentUser):
 
 
 def owner_of(db, me, user_id):
+    """같은 회사에서 가입을 마친 사람의 마을. Slack 일지로만 생긴(가입 전) 사람은 마을이 없다."""
     owner = db.get(User, user_id)
-    if owner is None or not owner.is_active or owner.company_id != me.company_id:
+    if (
+        owner is None
+        or not owner.is_active
+        or owner.company_id != me.company_id
+        or owner.signed_up_at is None
+    ):
         raise HTTPException(404, "없는 마을이에요")
     return owner
+
+
+@router.get("", response_model=list[UserOut])
+def neighbors(db: DB, me: CurrentUser):
+    """놀러 갈 수 있는 이웃: 나를 뺀 같은 회사에서 가입을 마친 사람."""
+    users = db.scalars(
+        select(User)
+        .where(
+            User.id != me.id,
+            User.is_active.is_(True),
+            User.company_id == me.company_id,
+            User.signed_up_at.is_not(None),
+        )
+        .order_by(User.id)
+    )
+    return [UserOut.of(u).model_copy(update={"slack_user_id": None}) for u in users]
 
 
 @router.get("/{user_id}", response_model=VisitOut)

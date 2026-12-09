@@ -21,7 +21,9 @@ jobs:
       - name: Lowercase image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-${{ matrix.app }}" >> "$GITHUB_ENV"
 
+      # arm64 이미지가 필요할 때(IMAGE_PLATFORMS에 linux/arm64)만 에뮬레이터를 준비한다
       - uses: docker/setup-qemu-action@v3
+        if: contains(vars.IMAGE_PLATFORMS, 'arm64')
 
       - uses: docker/setup-buildx-action@v3
 
@@ -42,7 +44,10 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: apps/${{ matrix.app }}
-          platforms: linux/amd64,linux/arm64
+          # 배포 서버(GCP e2)는 amd64다. arm64는 amd64 러너에서 QEMU로 흉내 내 빌드하는데,
+          # Next.js 정적 페이지 생성이 SIGILL(Illegal instruction)로 죽어 기본에서 뺐다.
+          # ARM 서버(예: Oracle A1)로 옮기면 저장소 변수 IMAGE_PLATFORMS에 linux/arm64를 넣는다.
+          platforms: ${{ vars.IMAGE_PLATFORMS || 'linux/amd64' }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

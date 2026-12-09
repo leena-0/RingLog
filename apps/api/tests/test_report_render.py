@@ -205,7 +205,8 @@ class TestPdf:
 
         # 저장소 NanumGothic(보통·굵게)만 담긴다. 다른 한글 글꼴이 섞이면 PDF가 몇 배로 커진다.
         assert fonts and all(font_key(REPORT_FONT) in font_key(f) for f in fonts), fonts
-        assert len(pdf) < 150_000, len(pdf)
+        # 서브셋 뒤 약 50KB. 원본 TTF(VTT 표 포함)로 돌아가면 HarfBuzz 환경에서 200KB를 넘는다.
+        assert len(pdf) < 100_000, len(pdf)
         text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages)
         assert "개인 주간 리포트" in text
         assert "재시도 로직 수정" in text

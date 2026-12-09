@@ -1,7 +1,13 @@
-"""리포트 HTML → PDF (WeasyPrint).
+r"""리포트 HTML → PDF (WeasyPrint).
 
 WeasyPrint는 Pango(시스템 라이브러리)가 필요하다. Docker 이미지에는 Pango를 설치한다.
 한글 글꼴은 저장소의 fonts/NanumGothic*.ttf를 쓴다 (아래 FONTS_DIR).
+이 TTF는 원본에서 한자·힌팅·VTT 표(TSI*)를 뺀 것이다. HarfBuzz 서브셋은 모르는 표를 그대로
+PDF에 넣어서, 원본을 쓰면 PDF가 200KB 넘게 커진다. 다시 만들 때:
+  pyftsubset NanumGothic.ttf --no-hinting --drop-tables+=TSI0,TSI1,TSI2,TSI3,TSI5 \
+    --unicodes=U+0020-024F,U+02B0-02FF,U+1100-11FF,U+2000-2BFF,U+3000-303F,U+3130-318F,\
+U+3200-32FF,U+AC00-D7A3,U+FF00-FFEF \
+    --name-IDs='*' --name-legacy --name-languages='*' --notdef-outline
 로컬 macOS는 `brew install pango` 후 쓸 수 있다.
 Windows는 MSYS2에서 `pacman -S mingw-w64-x86_64-pango`를 설치하고
 환경 변수 WEASYPRINT_DLL_DIRECTORIES=C:\msys64\mingw64\bin 을 둔다.

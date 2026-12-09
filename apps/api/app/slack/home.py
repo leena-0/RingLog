@@ -55,7 +55,8 @@ def journal_template(goals: list[Goal]) -> str:
     return "\n".join(lines)
 
 
-STAGE_ICON = {"lot": "🌱", "frame": "🏗️", "building": "🏗️", "completed": "🏠"}
+# 목표 아이콘은 단계와 상관없이 통나무(나이테) 하나로 통일한다. 단계는 글(착공 전·공사 중·완공)로 보여 준다
+GOAL_ICON = "🪵"
 
 
 def _mrkdwn(value: str) -> str:
@@ -65,9 +66,7 @@ def _mrkdwn(value: str) -> str:
 
 def goal_progress(goal: dict) -> str:
     """목표 하나의 진행 상황 (mrkdwn). goal은 GoalView.as_dict()."""
-    stage, work_days, floors = goal["stage"], goal["work_days"], goal["floors"]
-    done = WORK_DAYS_PER_FLOOR if stage == "completed" else work_days % WORK_DAYS_PER_FLOOR
-    bar = "▰" * done + "▱" * (WORK_DAYS_PER_FLOOR - done)
+    stage, work_days = goal["stage"], goal["work_days"]
     if stage == "completed":
         status = "완공"
     elif stage == "lot":
@@ -76,10 +75,7 @@ def goal_progress(goal: dict) -> str:
         status = f"다음 층까지 {goal['next_floor_in']}일 · " + (
             "공사 중" if goal["crane_active"] else "최근 7일 작업 없음"
         )
-    return (
-        f"*{STAGE_ICON[stage]} {_mrkdwn(goal['title'])}*\n"
-        f"`{bar}`  {floors}층 · 작업일 {work_days}일 · {status}"
-    )
+    return f"*{GOAL_ICON} {_mrkdwn(goal['title'])}*\n작업일 {work_days}일 · {status}"
 
 
 def home_view(session: Session, user_id: int, name: str) -> dict:
@@ -180,12 +176,7 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
         blocks.append(
             {
                 "type": "context",
-                "elements": [
-                    _text(
-                        f"작업일 {WORK_DAYS_PER_FLOOR}일마다 한 층씩 올라가요. "
-                        "▰ = 이번 층에 쌓인 작업일"
-                    )
-                ],
+                "elements": [_text(f"작업일 {WORK_DAYS_PER_FLOOR}일마다 건물이 한 층씩 올라가요.")],
             }
         )
         blocks += [

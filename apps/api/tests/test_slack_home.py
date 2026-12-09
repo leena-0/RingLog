@@ -54,7 +54,7 @@ def test_home_shows_only_owners_city_and_mailbox(session: Session, monkeypatch) 
     assert texts(mine)[0] == "나의 마을"
     progress = next(t for t in texts(mine) if "온보딩 가이드" in t and "작업일" in t)
     assert progress == (  # 마지막 작업일(11/30)이 7일 전이라 공사가 멈춰 있다
-        "*🏗️ 온보딩 가이드*\n`▰▱▱▱▱`  0층 · 작업일 1일 · 다음 층까지 4일 · 최근 7일 작업 없음"
+        "*🪵 온보딩 가이드*\n작업일 1일 · 다음 층까지 4일 · 최근 7일 작업 없음"
     )
     assert any("저장된 리포트 1건 (안 읽음 1건)" in t for t in texts(mine))
     assert not any("온보딩 가이드" in t for t in texts(colleague))
@@ -126,12 +126,14 @@ def test_home_shows_village_picture_and_goal_links(session: Session, monkeypatch
 def test_goal_progress_by_stage() -> None:
     base = {"title": "결제 <모듈>", "next_floor_in": 3, "crane_active": True}
     assert home.goal_progress({**base, "stage": "building", "work_days": 27, "floors": 5}) == (
-        "*🏗️ 결제 &lt;모듈&gt;*\n`▰▰▱▱▱`  5층 · 작업일 27일 · 다음 층까지 3일 · 공사 중"
+        "*🪵 결제 &lt;모듈&gt;*\n작업일 27일 · 다음 층까지 3일 · 공사 중"
     )
     assert home.goal_progress(
         {**base, "stage": "completed", "work_days": 12, "floors": 2}
-    ).endswith("`▰▰▰▰▰`  2층 · 작업일 12일 · 완공")
-    assert "착공 전" in home.goal_progress({**base, "stage": "lot", "work_days": 0, "floors": 0})
+    ).endswith("\n작업일 12일 · 완공")
+    assert home.goal_progress({**base, "stage": "lot", "work_days": 0, "floors": 0}) == (
+        "*🪵 결제 &lt;모듈&gt;*\n작업일 0일 · 착공 전 · 첫 작업일을 기다려요"
+    )
 
 
 def test_image_token_rejects_tampering() -> None:

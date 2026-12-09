@@ -1,34 +1,79 @@
 import { useId } from "react";
+import { ArtSprite } from "@/components/village/ArtSprite";
 
-/** Warm timber and paper, scaled to sit entirely inside the meadow. */
-export function GuestbookBoard({ x, y, onOpen, unreadCount = 0 }: { x: number; y: number; onOpen: () => void; unreadCount?: number }) {
+/**
+ * 마을 방명록 게시판. 마을의 그림 건물처럼 수채화 느낌으로: 초록 기와 지붕, 나무 틀, 코르크판에 꽂힌 쪽지, 밑동의 꽃.
+ * 밑동(x, y) 기준이고 크기는 예전 게시판과 같다 (잔디 안에 쏙 들어가게).
+ */
+export function GuestbookBoard({ x, y, onOpen, unreadCount = 0 }: { x: number; y: number; /** 없으면 누를 수 없는 장식 (로그인 화면 그림 등) */ onOpen?: () => void; unreadCount?: number }) {
   const id = useId().replace(/:/g, "");
+  const u = (name: string) => `url(#${id}-${name})`;
   return (
-    <g transform={`translate(${x} ${y})`} role="button" tabIndex={0}
-      aria-label="방명록 열기 · 포스트잇 읽고 쓰기" className="guestbook-sign"
+    <g transform={`translate(${x} ${y})`} role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined}
+      aria-label={onOpen ? "방명록 열기 · 포스트잇 읽고 쓰기" : undefined} className="guestbook-sign"
       onClick={onOpen} onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); }
+        if (onOpen && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onOpen(); }
       }}>
       <defs>
-        <linearGradient id={`${id}-wood`} x2="1" y2="0"><stop stopColor="#987044" /><stop offset=".35" stopColor="#d2aa70" /><stop offset=".7" stopColor="#ba905b" /><stop offset="1" stopColor="#8c663f" /></linearGradient>
-        <linearGradient id={`${id}-roof`} x2="0" y2="1"><stop stopColor="#c6a276" /><stop offset=".45" stopColor="#a78358" /><stop offset="1" stopColor="#79613f" /></linearGradient>
-        <linearGradient id={`${id}-paper`} x2=".2" y2="1"><stop stopColor="#fff4cc" /><stop offset="1" stopColor="#e6d4a0" /></linearGradient>
+        <linearGradient id={`${id}-post`} x2="1" y2="0"><stop stopColor="#8a6040" /><stop offset=".4" stopColor="#c4925f" /><stop offset=".75" stopColor="#a87448" /><stop offset="1" stopColor="#7b5335" /></linearGradient>
+        <linearGradient id={`${id}-frame`} x2="0" y2="1"><stop stopColor="#d3a46d" /><stop offset=".5" stopColor="#b98450" /><stop offset="1" stopColor="#9b6a3e" /></linearGradient>
+        <linearGradient id={`${id}-roof`} x2="0" y2="1"><stop stopColor="#8fae78" /><stop offset=".55" stopColor="#6f8f5e" /><stop offset="1" stopColor="#56734a" /></linearGradient>
+        <linearGradient id={`${id}-cork`} x2="0" y2="1"><stop stopColor="#e6c99b" /><stop offset="1" stopColor="#d3b07c" /></linearGradient>
+        {/* 붓 자국처럼 가장자리를 살짝 흔들고, 종이·나무 결을 얹는다 */}
+        <filter id={`${id}-paint`} x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="2" seed="3" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" />
+        </filter>
+        <filter id={`${id}-grain`} x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="8" />
+          <feColorMatrix values="0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .15  0 0 0 .22 0" />
+          <feComposite in2="SourceGraphic" operator="in" />
+        </filter>
       </defs>
-      <ellipse cx={0} cy={7} rx={67} ry={9} fill="#697049" opacity={.18} />
+      <ellipse cx={0} cy={6} rx={66} ry={10} fill="#4d5535" opacity={.16} />
       <g transform="scale(.78)">
         <g className="guestbook-sign-body">
-          <path d="M-57-40L-59 9Q-53 15-47 9L-46-40M47-40L48 9Q54 15 60 9L59-40" fill={`url(#${id}-wood)`} stroke="#9c774b" strokeWidth={1.5} />
-          <rect x={-78} y={-121} width={156} height={109} rx={7} fill={`url(#${id}-wood)`} stroke="#987347" strokeWidth={2} />
-          <rect x={-68} y={-111} width={136} height={88} rx={3} fill="#be9e70" stroke="#a38054" strokeWidth={2} />
-          <path d="M-64-84H64M-64-55H64M-71-116V-18M72-116V-18" stroke="#e0c18a" strokeWidth={1.5} opacity={.5} />
-          <path d="M-89-119L-66-143Q0-149 66-143L89-119Z" fill={`url(#${id}-roof)`} stroke="#8d704a" strokeWidth={2} strokeLinejoin="round" />
-          <path d="M-47-142L-58-121M-10-145L-14-121M27-145L31-121M61-141L73-121" stroke="#e0c49a" strokeWidth={2.5} opacity={.7} />
-          <path d="M-88-119Q0-114 88-119" fill="none" stroke="#735e40" strokeWidth={4} strokeLinecap="round" />
-          <g transform="rotate(-7 -38 -80)"><path d="M-58-101H-19V-61L-28-54H-58Z" fill={`url(#${id}-paper)`} /><path d="M-28-54V-63H-19" fill="#cab77f" /><path d="M-50-86H-28M-50-77H-32" stroke="#b6a173" strokeWidth={1.5} /><circle cx={-39} cy={-98} r={2.5} fill="#ba8264" /></g>
-          <g transform="rotate(5 21 -76)"><path d="M-7-97H40V-50H-7Z" fill="#f2dfbd" /><path d="M2-80H29M2-70H23" stroke="#bca785" strokeWidth={1.5} /><circle cx={16} cy={-94} r={2.5} fill="#889263" /></g>
-          <path d="M42-76H62V-38H36V-69Z" fill="#dce2b6" />
-          <path d="M-69 8Q-85-2-78-10Q-65-9-64 4Q-66-17-57-17Q-51-10-61 9M56 10Q60-8 69-7Q77 1 61 11Q80-1 82 6Q79 15 58 13" fill="#8e9e59" />
-          <path d="M-65 8L-75-5M60 10L69 0" stroke="#b4c37a" strokeWidth={2} />
+          <g filter={u("paint")} strokeLinejoin="round" strokeLinecap="round">
+            {/* 기둥 */}
+            <path d="M-60 -36 L-61 8 Q-54 14 -47 8 L-47 -36 Z M47 -36 L47 8 Q54 14 61 8 L60 -36 Z" fill={u("post")} stroke="#6e4a2e" strokeWidth={2} />
+            {/* 나무 틀 + 코르크판 */}
+            <rect x={-80} y={-122} width={160} height={112} rx={10} fill={u("frame")} stroke="#6e4a2e" strokeWidth={2.5} />
+            <rect x={-69} y={-111} width={138} height={90} rx={5} fill={u("cork")} stroke="#9b6e43" strokeWidth={1.6} />
+            <rect x={-69} y={-111} width={138} height={90} rx={5} fill="#000" filter={u("grain")} />
+            {/* 쪽지들 */}
+            <g transform="rotate(-8 -38 -74)">
+              <rect x={-60} y={-101} width={42} height={44} rx={2} fill="#fff7dc" stroke="#d8c08c" strokeWidth={1.2} />
+              <path d="M-53 -86H-26M-53 -77H-30M-53 -68H-34" stroke="#c6ad7c" strokeWidth={1.6} />
+              <circle cx={-39} cy={-98} r={3.6} fill="#d9605a" stroke="#a8433f" strokeWidth={1} />
+            </g>
+            <g transform="rotate(6 14 -76)">
+              <rect x={-6} y={-102} width={40} height={40} rx={2} fill="#f8d9de" stroke="#dfb0b8" strokeWidth={1.2} />
+              <path d="M14 -76 C6 -84 -2 -76 6 -70 L14 -63 L22 -70 C30 -76 22 -84 14 -76 Z" fill="#e8869b" />
+              <circle cx={14} cy={-99} r={3.6} fill="#6f8f5e" stroke="#4e6644" strokeWidth={1} />
+            </g>
+            <g transform="rotate(-4 50 -58)">
+              <rect x={36} y={-80} width={28} height={40} rx={2} fill="#dfeccd" stroke="#b5c99a" strokeWidth={1.2} />
+              <path d="M41 -66H59M41 -58H55" stroke="#9cb581" strokeWidth={1.6} />
+              <circle cx={50} cy={-77} r={3.2} fill="#e5b850" stroke="#b58c2e" strokeWidth={1} />
+            </g>
+            <g transform="rotate(5 -20 -38)">
+              <rect x={-34} y={-50} width={30} height={22} rx={2} fill="#fff1c4" stroke="#dcc483" strokeWidth={1.2} />
+              <path d="M-29 -40H-10" stroke="#c9b06e" strokeWidth={1.5} />
+            </g>
+            {/* 초록 기와 지붕 (마을 건물 지붕색) */}
+            <path d="M-94 -118 L-70 -146 Q0 -156 70 -146 L94 -118 Q0 -126 -94 -118 Z" fill={u("roof")} stroke="#3f5a36" strokeWidth={2.5} />
+            <path d="M-80 -132 Q0 -142 80 -132 M-87 -124 Q0 -133 87 -124" fill="none" stroke="#aac79a" strokeWidth={2} opacity={.7} />
+            {[-60, -36, -12, 12, 36, 60].map((sx) => <path key={sx} d={`M${sx} -147 L${sx * 1.12} -121`} stroke="#4e6b43" strokeWidth={1.6} opacity={.55} />)}
+            <path d="M-96 -117 Q0 -125 96 -117" fill="none" stroke="#3f5a36" strokeWidth={4} />
+            {/* 지붕 위 작은 새싹 */}
+            <path d="M0 -152 L0 -164" stroke="#5f8a4b" strokeWidth={2.5} />
+            <path d="M0 -162 C-10 -172 -18 -164 -14 -158 C-8 -156 -3 -158 0 -162 Z M0 -162 C10 -172 18 -164 14 -158 C8 -156 3 -158 0 -162 Z" fill="#8cc06c" stroke="#4e7a3c" strokeWidth={1.2} />
+            {/* 기둥 밑 풀 */}
+            <path d="M-70 8 Q-80 -6 -74 -12 Q-66 -6 -64 4 Q-64 -14 -56 -16 Q-50 -8 -58 8 M56 8 Q58 -10 66 -12 Q74 -4 62 8 Q80 -4 82 4 Q78 12 58 12" fill="#8faf63" stroke="#5f7d3e" strokeWidth={1.2} />
+          </g>
+          {/* 밑동의 꽃 (마을 꽃 그림) */}
+          <g className="painted-flower"><ArtSprite cell={14} x={-92} y={-30} width={34} height={34} /></g>
+          <g className="painted-flower" style={{ animationDelay: "-1.4s" }}><ArtSprite cell={14} x={62} y={-26} width={28} height={28} /></g>
         </g>
       </g>
       <text textAnchor="middle" y={27} fontSize={15} fontWeight={600} fill="#725748">방명록</text>

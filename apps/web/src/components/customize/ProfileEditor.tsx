@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import type { Goal, Village } from "@/lib/api/types";
-import { CHARACTERS, DEFAULT_PERSON, HATS_ART_READY, LANDS, OUTFITS, PEOPLE, landFilter, landOf, personAvailable, type LandTheme } from "@/lib/customize";
+import { CHARACTERS, DEFAULT_PERSON, HATS_ART_READY, ISLAND_FILTER, LANDS, OUTFITS, PEOPLE, landOf, landSky, personAvailable, type LandTheme } from "@/lib/customize";
 import { useMe } from "@/lib/hooks/queries";
 import { PaintedBadge } from "../village/ArtSprite";
 import { Card } from "../ui/Card";
+import { LandBackdrop } from "../village/LandBackdrop";
 import { VillageScene } from "../village/VillageScene";
 
 const STEPS = ["캐릭터", "나이테 땅", "마을 이름"] as const;
@@ -32,10 +33,11 @@ const EXAMPLE_VILLAGE: Village = {
 /** 나이테 땅 고르기 카드 속 작은 그림 */
 function LandMini({ t }: { t: LandTheme }) {
   return (
-    <div className="overflow-hidden rounded-[16px]" style={{ background: t.sky[0] }}>
-      <svg viewBox="0 170 1536 760" className="block h-auto w-full" aria-hidden="true">
+    <div className="relative isolate overflow-hidden rounded-[16px]" style={{ background: landSky(t) }}>
+      <LandBackdrop land={t} still count={9} />
+      <svg viewBox="-110 40 1756 900" className="block h-auto w-full" aria-hidden="true">
         <image href="/art/ringlog-v1/island-rings.webp" width={1536} height={1024}
-          style={{ filter: landFilter(t.id) }} />
+          style={{ filter: ISLAND_FILTER }} />
       </svg>
     </div>
   );
@@ -67,7 +69,8 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-8 lg:items-start">
       <div className="lg:sticky lg:top-6">
-        <div className="rounded-[var(--radius-blob)] overflow-hidden shadow-[var(--shadow-soft)] border-2 border-paper">
+        <div className="relative isolate rounded-[var(--radius-blob)] overflow-hidden shadow-[var(--shadow-soft)] border-2 border-paper" style={{ background: landSky(theme) }}>
+          <LandBackdrop land={theme} />
           <VillageScene village={EXAMPLE_VILLAGE} preview onOpenGuestbook={() => undefined} theme={theme} me={{ personId, characterId, outfitId }} villageName={villageName || undefined} />
         </div>
         <p className="text-center text-[13px] text-ink-soft mt-2">예시 마을 미리보기 · 고르는 대로 바로 바뀌어요</p>
@@ -83,7 +86,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                 aria-current={i === step ? "step" : undefined}
                 className={clsx(
                   "w-full min-h-11 rounded-full font-[family-name:var(--font-display)] text-[14px] border-2",
-                  i === step ? "border-[#8a6a4f] bg-[#8a6a4f] text-[#fffaf0]" : i < step ? "border-[#b9dfc1] bg-[#e4f2e3] text-[#3f5a3a]" : "bg-paper border-line text-ink-soft",
+                  i === step ? "border-[#8a6a4f] bg-[#8a6a4f] text-[#fffaf0]" : i < step ? "border-[var(--color-leaf-glass)] bg-[var(--color-leaf-soft)] text-[var(--color-leaf-ink)]" : "bg-paper border-line text-ink-soft",
                 )}
               >
                 {i + 1}. {s}
@@ -109,7 +112,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                     onClick={() => setPersonId(person.id)}
                     className={clsx(
                       "flex flex-col items-center gap-1 rounded-[18px] border-2 bg-paper py-2 transition-transform active:scale-95 disabled:cursor-not-allowed",
-                      personId === person.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : ready ? "border-line hover:border-[#b9dfc1]" : "border-dashed border-line opacity-60",
+                      personId === person.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : ready ? "border-line hover:border-[var(--color-leaf-glass)]" : "border-dashed border-line opacity-60",
                     )}
                   >
                     {ready
@@ -131,7 +134,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   onClick={() => setCharacterId(c.id)}
                   className={clsx(
                     "flex flex-col items-center rounded-[22px] border-2 bg-paper pt-2 pb-2.5 transition-transform active:scale-95",
-                    characterId === c.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[#b9dfc1]",
+                    characterId === c.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[var(--color-leaf-glass)]",
                   )}
                 >
                   <PaintedBadge person={personId} kind={c.id} outfitId={outfitId} size={76} />
@@ -168,7 +171,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   type="button"
                   aria-pressed={landId === l.id}
                   onClick={() => setLandId(l.id)}
-                  className={clsx("rounded-[22px] border-2 bg-paper p-2 text-left transition-transform active:scale-95", landId === l.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[#b9dfc1]")}
+                  className={clsx("rounded-[22px] border-2 bg-paper p-2 text-left transition-transform active:scale-95", landId === l.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[var(--color-leaf-glass)]")}
                 >
                   <LandMini t={l} />
                   <span className="block font-[family-name:var(--font-display)] text-[15px] mt-1.5 px-1">{l.name}</span>

@@ -11,9 +11,16 @@
   --color-pink: #ff9ebb;
   --color-pink-deep: #e0638b;
   --color-pink-soft: #ffe3ec;
-  --color-mint: #9be3c8;
-  --color-mint-deep: #4fae8a;
-  --color-mint-soft: #e2f7ee;
+  --color-mint: #a7bf8f; /* = leaf. 예전 민트는 잎새 초록으로 통일 */
+  --color-mint-deep: #6f8f5e;
+  --color-mint-soft: #eef3e6;
+  /* Ringtopia 잎새 초록: 초록은 이 여섯 가지만 쓴다 (글자, 진한, 기본, 유리 버튼, 테두리, 연한 바탕) */
+  --color-leaf-ink: #4e6644;
+  --color-leaf-deep: #6f8f5e;
+  --color-leaf-base: #a7bf8f;
+  --color-leaf-glass: #b7cba3;
+  --color-leaf-line: #c9d6b8;
+  --color-leaf-soft: #eef3e6;
   --color-lemon: #ffe28a;
   --color-lemon-deep: #e2ad37;
   --color-lemon-soft: #fff6d6;
@@ -108,7 +115,7 @@ body {
 }
 .candy:focus-visible { outline: 2px solid color-mix(in srgb, var(--glass-tint) 80%, #3f4035); outline-offset: 2px; }
 .candy:disabled { opacity: 0.5; }
-.candy-mint { --glass-tint: var(--color-mint); }
+.candy-mint { --glass-tint: var(--color-leaf-glass); }
 .candy-lemon { --glass-tint: var(--color-lemon); }
 .candy-white { --glass-tint: #ffffff; border-color: rgb(255 255 255 / 0.8); }
 @media (prefers-reduced-motion: reduce) {
@@ -151,7 +158,7 @@ body {
 .map-tooltip { animation: tooltip-in 120ms ease-out both; }
 
 .painted-goal, .painted-mailbox, .painted-flower-hit { cursor: pointer; }
-.painted-goal:focus-visible, .painted-mailbox:focus-visible { outline: 2px solid #6f9469; outline-offset: 4px; }
+.painted-goal:focus-visible, .painted-mailbox:focus-visible { outline: 2px solid var(--color-leaf-deep); outline-offset: 4px; }
 .painted-village { overflow: visible; }
 .painted-detail .painted-goal { cursor: default; } /* 목표 상세의 건물은 눌러서 갈 곳이 없다 */
 .painted-flower { transform-origin: bottom center; transform-box: fill-box; animation: flower-breeze 4s ease-in-out infinite; }
@@ -190,14 +197,14 @@ body {
 .goal-label-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -.01em; font-size: max(9px, 1.75cqw); }
 .goal-label-meta { font-size: max(7px, .9cqw); font-weight: 600; color: #6c6650; margin-top: .25em; }
 .ring-label { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; padding: .15em .5em; cursor: pointer; white-space: nowrap; font-size: max(8px, 1.5cqw); font-weight: 700; color: #77522e; text-shadow: 0 0 2px #ffe9c1, 0 0 2px #ffe9c1, 0 1px 0 #ffe9c1; }
-.ring-label:focus-visible { outline: 2px solid #6f9469; outline-offset: 2px; border-radius: 8px; }
+.ring-label:focus-visible { outline: 2px solid var(--color-leaf-deep); outline-offset: 2px; border-radius: 8px; }
 /* 건물·꽃: 마우스를 올린 그것만 통통 */
 .goal-body, .flower-hop { transform-box: view-box; } /* 기준점(밑동)은 요소마다 style로 지정 */
 .painted-goal:hover .goal-body, .painted-goal:focus-visible .goal-body { animation: building-boing 650ms cubic-bezier(.215,.61,.355,1); }
 .painted-flower-hit:hover .flower-hop, .painted-flower-hit:focus-visible .flower-hop { animation: flower-hop 600ms cubic-bezier(.215,.61,.355,1); }
 @keyframes building-boing { 0% { transform: scale(1, 1); } 22% { transform: scale(1.05, .9); } 50% { transform: scale(.97, 1.06); } 75% { transform: scale(1.01, .99); } 100% { transform: scale(1, 1); } }
 @keyframes flower-hop { 0% { transform: none; } 20% { transform: scale(1.15, .75); } 45% { transform: translateY(-7px) scale(.92, 1.15) rotate(-6deg); } 70% { transform: translateY(0) scale(1.05, .95) rotate(4deg); } 100% { transform: none; } }
-.goal-label:focus-visible { outline: 2px solid #6f9469; outline-offset: 2px; border-radius: 8px; }
+.goal-label:focus-visible { outline: 2px solid var(--color-leaf-deep); outline-offset: 2px; border-radius: 8px; }
 .flower-card { position: absolute; translate: -50% calc(-100% - 10px); width: max-content; max-width: min(300px, 70cqw); background: #fffaf0; border: 1px solid #d8c4a2; border-radius: 14px; padding: 10px 14px; box-shadow: 0 8px 24px rgb(80 60 30 / .18); font-size: 13px; color: #4b5141; animation: tooltip-in 140ms ease-out both; z-index: 5; }
 .flower-card::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; background: #fffaf0; border-right: 1px solid #d8c4a2; border-bottom: 1px solid #d8c4a2; transform: translateX(-50%) rotate(45deg); }
 
@@ -237,8 +244,8 @@ body {
 .guestbook-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 26px 28px 22px; border-bottom: 1px solid #b99c7133; background: linear-gradient(180deg, #fff8e8ed, #f7ecd7ed); }
 .guestbook-close { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; font-size: 28px; background: #e9dcc6; color: #745d41; }
 .guestbook-close:hover { background: #dfcdb0; }
-.guestbook-write, .sticky-submit { min-height: 42px; border-radius: 12px; padding: 8px 16px; background: linear-gradient(#a8b58a, #829466); color: #fffdf5; font-size: 14px; font-weight: 600; border: 1px solid #7d8b60; box-shadow: 0 3px 0 #687951, inset 0 1px 0 #d5dfbd; }
-.guestbook-write:hover, .sticky-submit:hover { background: #6e7a56; }
+.guestbook-write, .sticky-submit { min-height: 42px; border-radius: 12px; padding: 8px 16px; background: linear-gradient(var(--color-leaf-base), var(--color-leaf-deep)); color: #fffdf5; font-size: 14px; font-weight: 600; border: 1px solid var(--color-leaf-deep); box-shadow: 0 3px 0 var(--color-leaf-deep), inset 0 1px 0 var(--color-leaf-line); }
+.guestbook-write:hover, .sticky-submit:hover { background: var(--color-leaf-deep); }
 .sticky-submit:disabled { opacity: .5; cursor: default; }
 .guestbook-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 28px 22px; padding: 20px 30px 36px; }
 .sticky-note { position: relative; min-width: 0; min-height: 220px; padding: 30px 21px 20px; border-radius: 2px 3px 18px 2px; box-shadow: 2px 7px 9px #5c4c3024, inset 0 1px 0 #ffffff80; }
@@ -275,24 +282,24 @@ body {
 }
 .detail-shell .detail-title { color: #3b3226; }
 .detail-shell .detail-back { border: 1px solid #d8d8c9; border-radius: 12px; background: #fffdf8; transition: background 150ms ease, transform 150ms ease; }
-.detail-shell .detail-back:hover { background: #e9efd9; transform: translateX(-2px); }
+.detail-shell .detail-back:hover { background: var(--color-leaf-soft); transform: translateX(-2px); }
 .detail-shell .text-ink-soft { color: #73776a; }
 .detail-shell .border-line { border-color: #deded0; }
 .detail-shell .bg-paper { background: #fffdf9; }
 .detail-shell .candy { min-height: 42px; padding-inline: 18px; font-size: 14px; font-weight: 700; }
 .detail-shell .candy-white { --glass-tint: #fffdf8; border-color: rgb(215 215 201 / 0.7); }
-.detail-shell .candy-mint { --glass-tint: #b9dfc1; }
+.detail-shell .candy-mint { --glass-tint: var(--color-leaf-glass); }
 .detail-shell .rounded-\[var\(--radius-blob\)\] { border-radius: 16px; }
 .detail-shell .shadow-\[var\(--shadow-soft\)\] { box-shadow: none; }
 .detail-shell .border-2 { border-width: 1px; }
 .detail-kicker { color: #a07a52; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .detail-rule { border-top: 1px solid #d9d9ca; }
 .detail-section-title { font-size: 18px; font-weight: 750; letter-spacing: -.025em; }
-.detail-action { color: #566f43; font-size: 13px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
-.detail-action:hover { color: #324b2e; }
+.detail-action { color: var(--color-leaf-ink); font-size: 13px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.detail-action:hover { color: var(--color-leaf-deep); }
 
 /* 섬 뿌리에 박힌 작은 황금 현판. 위치와 폭은 마을 장면에 맞춰 움직인다. */
-.village-nameplate-anchor { position: absolute; z-index: 2; width: clamp(70px, 10cqw, 115px); transform: translate(-50%, -50%); pointer-events: none; }
+.village-nameplate-anchor { position: absolute; z-index: 2; width: max-content; min-width: clamp(70px, 10cqw, 115px); transform: translate(-50%, -50%); pointer-events: none; }
 .village-nameplate { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .village-nameplate-board {
   position: relative; display: flex; align-items: center; justify-content: center;
@@ -305,7 +312,7 @@ body {
 .village-nameplate-screw { position: absolute; z-index: 1; top: 50%; width: 7px; height: 7px; border: 1px solid #daa006; border-radius: 50%; background: #f4bd0f; box-shadow: inset 0 1px 1px #ffe768, 0 1px 2px #a36a0f; transform: translateY(-50%); }
 .village-nameplate-screw:first-child { left: 3px; }
 .village-nameplate-screw:last-child { right: 3px; }
-.village-nameplate-name { position: relative; z-index: 1; margin: 0; font-family: var(--font-display); font-size: clamp(7px, .7cqw, 9px); line-height: 1.15; font-weight: 600; text-align: center; overflow-wrap: anywhere; color: #725748; }
+.village-nameplate-name { position: relative; z-index: 1; margin: 0; font-family: var(--font-display); font-size: clamp(7px, .7cqw, 9px); line-height: 1.15; font-weight: 600; text-align: center; white-space: nowrap; color: #725748; }
 .village-nameplate-owner { font-size: 11px; font-weight: 600; color: #9a7b5c; }
 .village-nameplate-sub { font-size: 12px; color: var(--color-ink-soft); }
 
@@ -394,3 +401,19 @@ body {
   box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.45), inset 0 -3px 6px rgb(70 45 25 / 0.25), 0 8px 16px -8px rgb(110 75 40 / 0.6);
 }
 .ring-hero-kicker { margin-bottom: 2px; color: #a07a52; font-size: 11px; font-weight: 800; letter-spacing: .14em; }
+
+/* ---------- 나이테 땅(계절) 배경: components/village/LandBackdrop.tsx ---------- */
+.land-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.land-particle { position: absolute; top: -6%; animation: land-fall var(--dur) linear var(--delay) infinite; }
+.land-shape { display: block; width: calc(11px * var(--size)); height: calc(8px * var(--size)); opacity: .75; animation: land-sway 3.6s ease-in-out var(--delay) infinite alternate; }
+.land-leaf { background: var(--color-leaf-base); border-radius: 0 80% 0 80%; }
+.land-petal { background: #f4b4c8; border-radius: 80% 0 80% 0; }
+.land-snow { width: calc(7px * var(--size)); height: calc(7px * var(--size)); background: #fff; border-radius: 50%; box-shadow: 0 0 4px rgba(255,255,255,.9); opacity: .9; }
+.land-maple { background: #e58b4c; border-radius: 30% 70% 30% 70%; }
+.land-backdrop.is-still { z-index: 1; } /* 작은 카드는 섬이 거의 다 덮어서, 멈춘 잎은 섬 앞에 둔다 */
+.land-backdrop.is-still .land-particle, .land-backdrop.is-still .land-shape { animation: none; }
+@keyframes land-fall { from { top: -6%; } to { top: 104%; } }
+@keyframes land-sway { from { transform: translateX(calc(var(--drift) * -.5)) rotate(-25deg); } to { transform: translateX(var(--drift)) rotate(35deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .land-particle, .land-shape { animation: none; }
+}

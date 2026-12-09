@@ -40,7 +40,7 @@ export function GoalForm({
     onSubmit({ companyGoalId, title, doneCriteria: criteria, memberIds: members });
   };
 
-  const field = "w-full rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-4 py-3 text-[16px] outline-none focus:border-[#729268]";
+  const field = "w-full rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-4 py-3 text-[16px] outline-none focus:border-[var(--color-leaf-deep)]";
 
   return (
     <form onSubmit={submit} className="px-5 lg:px-0 max-w-3xl space-y-0">
@@ -53,10 +53,10 @@ export function GoalForm({
               key={c.id}
               className={clsx(
                 "flex cursor-pointer items-start gap-3 px-3 py-4 transition-colors",
-                companyGoalId === c.id ? "bg-[#e9efdf]" : "hover:bg-[#f0f2e9]",
+                companyGoalId === c.id ? "bg-[var(--color-leaf-soft)]" : "hover:bg-[var(--color-leaf-soft)]",
               )}
             >
-              <input type="radio" name="company" className="mt-1 size-5 accent-[#728d61]" checked={companyGoalId === c.id} onChange={() => setCompanyGoalId(c.id)} />
+              <input type="radio" name="company" className="mt-1 size-5 accent-[var(--color-leaf-deep)]" checked={companyGoalId === c.id} onChange={() => setCompanyGoalId(c.id)} />
               <span className="flex-1">
                 <span className="block text-[16px]">{c.title}</span>
                 <span className="mt-1 flex flex-wrap gap-1.5">
@@ -92,7 +92,7 @@ export function GoalForm({
                 type="button"
                 aria-pressed={on}
                 onClick={() => setMembers((m) => (on ? m.filter((x) => x !== u.id) : [...m, u.id]))}
-                className={clsx("min-h-10 rounded-lg border px-4 text-[14px]", on ? "border-[#8aab80] bg-[#e9efdf]" : "border-[#d4d9ca] bg-[#fffdf8]")}
+                className={clsx("min-h-10 rounded-lg border px-4 text-[14px]", on ? "border-[var(--color-leaf-base)] bg-[var(--color-leaf-soft)]" : "border-[#d4d9ca] bg-[#fffdf8]")}
               >
                 {on ? "✓ " : "+ "}{u.name}
               </button>

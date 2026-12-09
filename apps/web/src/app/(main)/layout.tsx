@@ -5,7 +5,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { ErrorBox, Loading } from "@/components/ui/States";
-import { landOf } from "@/lib/customize";
+import { LandBackdrop } from "@/components/village/LandBackdrop";
+import { landOf, landSky } from "@/lib/customize";
 import { useGuestbookNotifications, useMe } from "@/lib/hooks/queries";
 
 /** 로그인한 사람만 들어오는 영역. */
@@ -32,7 +33,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   return (
     // 모든 페이지가 같은 틀: 헤더는 위에 고정, 스크롤은 헤더 아래 본문에서만. 그래서 로고·상단 탭이 페이지마다 같은 자리에 있다
-    <div className={home ? "flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: `linear-gradient(to bottom, ${landOf(me.data.profile.landId).sky[0]}, ${landOf(me.data.profile.landId).sky[1]})` } : undefined}>
+    <div className={home ? "relative isolate flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: landSky(landOf(me.data.profile.landId)) } : undefined}>
+      {home && <LandBackdrop land={landOf(me.data.profile.landId)} />}
       <SiteHeader me={me.data} />
       {Boolean(guestbook.data?.unreadCount) && <button type="button"
         className="fixed right-4 top-28 z-30 max-w-[min(90vw,320px)] rounded-2xl border-2 border-[#c39962] bg-[#fff5dc] px-4 py-3 text-left text-sm font-semibold text-[#725748] shadow-lg sm:top-20"

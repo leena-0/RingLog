@@ -54,10 +54,10 @@ export default function GoalDetailPage() {
           <section aria-labelledby="links-title" className="min-w-0">
             <div className="flex items-end justify-between gap-3 border-b border-[#d9d9ca] pb-3"><div><p className="detail-kicker">WORK JOURNAL</p><h2 id="links-title" className="detail-section-title mt-1">이 건물을 올린 내 일지</h2></div><span className="text-sm text-ink-soft">내 작업일 {myDays}일</span></div>
             {g.myLinks.length === 0 && <Empty>아직 연결된 일지가 없어요. Slack 일지 채널에 평소처럼 써 주세요.</Empty>}
-            <ol className="ml-1 border-l border-[#ccd5bf]">
+            <ol className="ml-1 border-l border-[var(--color-leaf-line)]">
               {Object.entries(byDate).map(([date, items]) => (
                 <li key={date} className="relative border-b border-[#e2e2d7] py-5 pl-6 last:border-0">
-                  <span className="absolute -left-[5px] top-7 size-[9px] rounded-full border-2 border-[#769368] bg-[#f7f5ef]" aria-hidden="true" />
+                  <span className="absolute -left-[5px] top-7 size-[9px] rounded-full border-2 border-[var(--color-leaf-deep)] bg-[#f7f5ef]" aria-hidden="true" />
                   <div className="flex flex-wrap items-center justify-between gap-2"><time className="text-sm font-bold">{shortDate(date)}</time>{floorsDoneOn(date).length > 0 && <Pill tone="mint">🎉 {floorsDoneOn(date).join("·")}층 완성{g.isShared ? " · 함께" : ""}</Pill>}</div>
                   <ul className="mt-3 space-y-3">{items.map((l) => <li key={l.linkId} className="text-[14px] leading-relaxed"><p>{l.parentText && <span className="text-ink-soft">{l.parentText} › </span>}{l.text}</p><p className="mt-1 text-xs text-ink-soft">확신 {percent(l.confidence)}{l.slackPermalink && <a href={l.slackPermalink} target="_blank" rel="noreferrer" className="detail-action ml-3">Slack 원문 ↗</a>}</p></li>)}</ul>
                 </li>
@@ -96,9 +96,9 @@ function GoalBuilding({ goal }: { goal: Goal }) {
   const top = buildingHeight(goal) + 40 * BUILDING_SCALE; // 크레인·공사 중단 표시까지
   const bottom = 60; // 건물 앞 참여자
   return (
-    <div className="painted-detail flex h-56 items-end justify-center overflow-hidden rounded-2xl bg-[#e9efdf] px-2 pt-3" aria-hidden="true" inert>
+    <div className="painted-detail flex h-56 items-end justify-center overflow-hidden rounded-2xl bg-[var(--color-leaf-soft)] px-2 pt-3" aria-hidden="true" inert>
       <svg viewBox={`-100 ${-top} 300 ${top + bottom}`} preserveAspectRatio="xMidYMax meet" className="block h-full w-full">
-        <ellipse cx={20} cy={8} rx={120} ry={18} fill="#C8F1DE" />
+        <ellipse cx={20} cy={8} rx={120} ry={18} fill="#dde7d0" />
         <PaintedBuilding goal={goal} x={0} y={0} onHover={() => {}} />
       </svg>
     </div>
@@ -123,5 +123,5 @@ function DeleteBox({ shared, deleting, setDeleting, pending, error, onDelete }: 
 }
 
 function CompleteBox({ confirming, setConfirming, pending, onComplete }: { confirming: boolean; setConfirming: (v: boolean) => void; pending: boolean; onComplete: () => void }) {
-  return confirming ? <div className="rounded-xl border border-[#b8d5b8] bg-[#eaf3e7] p-4"><p className="font-bold">완료 기준을 채웠나요?</p><p className="mt-1 text-sm text-ink-soft">완공하면 크레인이 철수하고 창문에 불이 켜져요.</p><div className="mt-4 flex gap-2"><button type="button" className="candy candy-white flex-1" onClick={() => setConfirming(false)}>아직이요</button><button type="button" className="candy candy-mint flex-1" disabled={pending} onClick={onComplete}>완공하기</button></div></div> : <button type="button" className="candy candy-mint w-full" onClick={() => setConfirming(true)}>완료 신고</button>;
+  return confirming ? <div className="rounded-xl border border-[var(--color-leaf-line)] bg-[var(--color-leaf-soft)] p-4"><p className="font-bold">완료 기준을 채웠나요?</p><p className="mt-1 text-sm text-ink-soft">완공하면 크레인이 철수하고 창문에 불이 켜져요.</p><div className="mt-4 flex gap-2"><button type="button" className="candy candy-white flex-1" onClick={() => setConfirming(false)}>아직이요</button><button type="button" className="candy candy-mint flex-1" disabled={pending} onClick={onComplete}>완공하기</button></div></div> : <button type="button" className="candy candy-mint w-full" onClick={() => setConfirming(true)}>완료 신고</button>;
 }

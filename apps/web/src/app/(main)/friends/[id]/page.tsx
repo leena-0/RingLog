@@ -5,7 +5,8 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { landOf } from "@/lib/customize";
+import { LandBackdrop } from "@/components/village/LandBackdrop";
+import { landOf, landSky } from "@/lib/customize";
 import { VillageScene } from "@/components/village/VillageScene";
 import { GuestbookDialog } from "@/components/guestbook/GuestbookDialog";
 import { ErrorBox, Loading } from "@/components/ui/States";
@@ -21,7 +22,8 @@ export default function VisitPage() {
 
   return (
     <main className="-mb-2">
-      <div className="relative mx-auto mt-4 max-w-3xl">
+      <div className="relative isolate mx-auto mt-4 max-w-3xl overflow-hidden rounded-[var(--radius-blob)]" style={{ background: landSky(landOf(owner.profile?.landId)) }}>
+        <LandBackdrop land={landOf(owner.profile?.landId)} />
         <Link href="/" className="candy candy-white absolute left-2 top-2 z-10"
           style={{ minHeight: 36, padding: "0 14px", fontSize: 14 }}>
           ← 나의 마을로 돌아가기

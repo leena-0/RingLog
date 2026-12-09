@@ -42,9 +42,9 @@ export function TopBar({ title, back, right, sub, icon, kicker }: {
   }
 
   return (
-    <header className="detail-header pt-safe lg:pt-2 px-5 lg:px-0 pb-4 lg:pb-6 mb-2">
+    <header className="detail-header pt-safe px-5 lg:px-0 pb-4 lg:pb-5 mb-2">
       {back && (
-        <Link href={back} aria-label="뒤로" className="detail-back -ml-2 mb-2 grid size-11 place-items-center">
+        <Link href={back} aria-label="뒤로" className="detail-back -ml-2 mb-1 grid size-10 place-items-center">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </Link>
       )}

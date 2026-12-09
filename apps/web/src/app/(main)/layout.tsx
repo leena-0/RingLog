@@ -48,7 +48,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         <SiteFooter />
       </> : (
         <div ref={scroller} className="detail-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-9">{children}</div>
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pt-3 pb-6 sm:px-6 sm:pt-5 sm:pb-9">{children}</div>
           <SiteFooter />
         </div>
       )}

@@ -1,12 +1,15 @@
 import { SproutBadge } from "../village/Sprout";
+import { Agent } from "./Agent";
 
-export function Loading({ label = "불러오는 중" }: { label?: string }) {
-  return (
-    <div role="status" className="grid place-items-center gap-2 py-16 text-ink-soft">
-      <SproutBadge size={64} />
+/** 불러오는 중. fullscreen이면 화면 전체를 서비스 베이지 배경으로 덮는다 (로그인 확인 등 틀이 그려지기 전) */
+export function Loading({ label = "불러오는 중", fullscreen = false }: { label?: string; fullscreen?: boolean }) {
+  const body = (
+    <div role="status" className="grid place-items-center gap-3 py-16 text-ink-soft">
+      <Agent pose="arms" size={fullscreen ? 120 : 88} className="agent-hop" />
       <span className="font-[family-name:var(--font-display)]">{label}…</span>
     </div>
   );
+  return fullscreen ? <div className="detail-shell grid min-h-dvh place-items-center">{body}</div> : body;
 }
 
 export function ErrorBox({ error }: { error: unknown }) {

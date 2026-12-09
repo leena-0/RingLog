@@ -27,9 +27,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
     else if (me.data && !me.data.profile) router.replace("/onboarding"); // 캐릭터·땅을 아직 안 골랐으면
   }, [me.isSuccess, me.data, router]);
 
-  if (me.isPending) return <Loading label="마을로 가는 중" />;
+  if (me.isPending) return <Loading label="마을로 가는 중" fullscreen />;
   if (me.isError) return <ErrorBox error={me.error} />;
-  if (!me.data || !me.data.signedUp || !me.data.profile) return <Loading label="마을로 가는 중" />;
+  if (!me.data || !me.data.signedUp || !me.data.profile) return <Loading label="마을로 가는 중" fullscreen />;
 
   return (
     // 모든 페이지가 같은 틀: 헤더는 위에 고정, 스크롤은 헤더 아래 본문에서만. 그래서 로고·상단 탭이 페이지마다 같은 자리에 있다

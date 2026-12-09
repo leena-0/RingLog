@@ -55,7 +55,7 @@ from app.services.embeddings import Embedder, OllamaEmbedder
 from app.services.embeddings import normalize as unit
 from app.services.goal_mapping import Embed, GoalInfo, map_items, normalize
 from app.services.journal_structure import Section, Structure, parse_structure
-from app.services.llm import LLM, LLMError, make_llm
+from app.services.llm import LLM, LLMError, default_llm
 from app.services.prompts import Prompt, load_prompt
 from app.services.resolutions import mask, parse_pairs
 
@@ -98,8 +98,8 @@ def goals_prompt() -> Prompt:
 
 
 def link_llm() -> LLM:
-    """일지 연결 전용 모델. LINK_MODEL이 비어 있으면 LLM_MODEL을 쓴다."""
-    return make_llm(settings.link_model or settings.llm_model)
+    """일지 연결 전용 모델. LINK_MODEL이 비어 있으면 LLM_MODEL을 쓴다. (Ollama일 때)"""
+    return default_llm(settings.link_model or None)
 
 
 def goal_infos(candidates: list[Candidate]) -> list[GoalInfo]:

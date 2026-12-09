@@ -29,7 +29,7 @@ from app.core.tracing import langfuse
 from app.reports.facts import Evidence, PriorityCandidate, ReportFacts
 from app.reports.periods import PeriodKind
 from app.services.kpis import Trend
-from app.services.llm import LLM, OllamaLLM
+from app.services.llm import LLM, default_llm
 
 logger = logging.getLogger("ringlog.reports")
 
@@ -811,9 +811,9 @@ def verify_narrative(facts: ReportFacts, n: Narrative, llm: LLM) -> None:
 # ---------- 호출 ----------
 
 
-def report_llm() -> OllamaLLM:
+def report_llm() -> LLM:
     """리포트용 LLM. 입력이 길어 일지 분류보다 시간과 토큰을 넉넉히 준다."""
-    return OllamaLLM(
+    return default_llm(
         timeout=settings.report_llm_timeout, max_tokens=3072, num_ctx=settings.report_llm_num_ctx
     )
 

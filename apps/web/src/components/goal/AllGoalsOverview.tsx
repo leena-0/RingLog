@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
-import { useCompanyGoalItems, useCompanySummary, useMe } from "@/lib/hooks/queries";
+import { useCompanyGoalItems, useCompanySummary, useDepartments, useMe } from "@/lib/hooks/queries";
 import type { BuildingStage, CompanyGoalItem } from "@/lib/api/types";
 import { outfitColor } from "@/lib/customize";
 
@@ -41,7 +41,12 @@ export function AllGoalsOverview({ scope }: { scope: GoalScope }) {
     if (scope === "team") return me?.departmentId != null && item.departmentIds.includes(me.departmentId);
     return true;
   });
-  const departments = unique(scoped.flatMap((g) => g.departmentNames));
+  const companyDepartments = useDepartments().data ?? [];
+  // 전체 목표에서는 아직 목표가 없는 부서도 고를 수 있게 회사 부서를 모두 보여 준다
+  const departments = unique([
+    ...(scope === "all" ? companyDepartments.map((d) => d.name) : []),
+    ...scoped.flatMap((g) => g.departmentNames),
+  ]);
   const owners = unique(scoped.flatMap((g) => g.ownerNames));
 
   if (summaries.isPending || items.isPending) return <Loading />;

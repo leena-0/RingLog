@@ -60,8 +60,16 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   useEffect(() => {
     if (!openFlower) return;
     const close = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenFlower(null); };
+    // 마을 그림 밖(하늘, 화면 다른 곳)을 눌러도 닫는다. 꽃과 창 안을 누른 것만 빼고.
+    const closeOutside = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.(".painted-flower-hit, .flower-card")) setOpenFlower(null);
+    };
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    document.addEventListener("pointerdown", closeOutside);
+    return () => {
+      window.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", closeOutside);
+    };
   }, [openFlower]);
   const hover = (name: string | null, x: number, y: number) => setTooltip(name && !preview ? { name, x, y } : null);
   // 건물 밑동을 잔디 뒤쪽 호에 놓는다. 비율로 계산하면 섬 높이를 늘려도 같은 자리에 남는다.

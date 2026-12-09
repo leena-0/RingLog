@@ -1,6 +1,14 @@
-"""LLM 호출부. 다른 모델(예: Jev)로 바꿀 때는 LLM 프로토콜만 맞춰 구현하면 된다."""
+"""LLM 호출부. 다른 모델(예: Jev)로 바꿀 때는 LLM 프로토콜만 맞춰 구현하면 된다.
+
+- OllamaLLM: 로컬 Ollama (기본값). 데이터가 서버 밖으로 나가지 않는다.
+- ClaudeCodeLLM: Claude Code 헤드리스(`claude -p`). GPU 없는 서버에서도 빠르다.
+앱은 default_llm()으로 만들고, LLM_PROVIDER로 둘 중 하나를 고른다.
+"""
 
 import json
+import os
+import subprocess
+import tempfile
 from typing import Any, Protocol
 
 import httpx
@@ -98,6 +106,132 @@ class OllamaLLM:
                 raise err from e
 
 
+class ClaudeCodeLLM:
+    """Claude Code 헤드리스(`claude -p`). JSON 스키마는 --json-schema로 넘기고
+    결과의 structured_output을 돌려준다.
+
+    일지 원문이 프롬프트에 들어가므로 Claude가 아무것도 실행할 수 없게 막는다.
+    - 도구를 모두 끄고(--tools ""), MCP 서버와 사용자·프로젝트 설정을 읽지 않는다.
+    - 빈 임시 폴더에서 실행하고 세션을 저장하지 않는다.
+    인증은 로그인된 Claude Code 또는 CLAUDE_CODE_OAUTH_TOKEN(`claude setup-token`)을 쓴다.
+    호출마다 Langfuse에 generation을 남긴다.
+    """
+
+    def __init__(
+        self,
+        model: str = settings.claude_model,
+        timeout: float = settings.llm_timeout,
+        effort: str = settings.claude_effort,
+        binary: str = settings.claude_bin,
+    ) -> None:
+        self.model = model
+        self.timeout = timeout
+        self.effort = effort
+        self.binary = binary
+
+    def command(self, system: str, schema: dict[str, Any]) -> list[str]:
+        cmd = [self.binary, "-p", "--model", self.model, "--output-format", "json"]
+        cmd += ["--json-schema", json.dumps(schema, ensure_ascii=False)]
+        cmd += ["--system-prompt", system]
+        cmd += ["--tools", "", "--strict-mcp-config", "--setting-sources", ""]
+        cmd += ["--no-session-persistence"]
+        if self.effort:
+            cmd += ["--effort", self.effort]
+        return cmd
+
+    def run(self, cmd: list[str], user: str) -> subprocess.CompletedProcess[str]:
+        """테스트에서 바꿔 끼운다. 사용자 프롬프트는 프로세스 목록에 보이지 않게 stdin으로 준다."""
+        with tempfile.TemporaryDirectory(prefix="ringtopia-llm-") as cwd:
+            return subprocess.run(
+                cmd,
+                input=user,
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                cwd=cwd,
+                env={**os.environ, "DISABLE_AUTOUPDATER": "1"},
+                check=False,
+            )
+
+    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+        with langfuse().start_as_current_observation(
+            name="claude-code",
+            as_type="generation",
+            model=self.model,
+            model_parameters={"effort": self.effort},
+            input=messages,
+        ) as gen:
+            try:
+                proc = self.run(self.command(system, schema), user)
+                try:
+                    body = json.loads(proc.stdout)
+                except ValueError:
+                    detail = (proc.stderr or proc.stdout).strip()[-300:]
+                    raise LLMError(
+                        f"claude {self.model} 호출 실패 (종료 코드 {proc.returncode}): {detail}"
+                    ) from None
+                usage = body.get("usage") or {}
+                gen.update(
+                    output=body.get("result"),
+                    usage_details={
+                        "input": usage.get("input_tokens", 0)
+                        + usage.get("cache_read_input_tokens", 0)
+                        + usage.get("cache_creation_input_tokens", 0),
+                        "output": usage.get("output_tokens", 0),
+                    },
+                    cost_details={"total": body.get("total_cost_usd") or 0},
+                    metadata={
+                        "subtype": body.get("subtype"),
+                        "total_ms": body.get("duration_ms"),
+                        "api_ms": body.get("duration_api_ms"),
+                    },
+                )
+                if body.get("is_error") or proc.returncode != 0:
+                    raise LLMError(
+                        f"claude {self.model} 오류 ({body.get('subtype')}): "
+                        f"{str(body.get('result'))[:300]}"
+                    )
+                out = body.get("structured_output")
+                if not isinstance(out, dict):
+                    raise LLMError(f"claude {self.model} 응답에 JSON 결과가 없음")
+                return out
+            except (subprocess.TimeoutExpired, OSError, LLMError) as e:
+                err = (
+                    e
+                    if isinstance(e, LLMError)
+                    else LLMError(f"claude {self.model} 호출 실패: {e}")
+                )
+                gen.update(level="ERROR", status_message=str(err))
+                raise err from e
+
+
 def make_llm(model: str) -> LLM:
-    """로컬 Ollama 모델. 예: gemma3:4b, qwen3:8b, exaone3.5:2.4b"""
+    """모델 이름으로 만든다. 평가(app.evals)에서 모델을 비교할 때 쓴다.
+
+    예: gemma3:4b, qwen3:8b (로컬 Ollama), claude:haiku, claude:sonnet (Claude Code)
+    """
+    if model.startswith("claude:"):
+        return ClaudeCodeLLM(model=model.removeprefix("claude:"))
     return OllamaLLM(model=model)
+
+
+def default_llm(
+    model: str | None = None,
+    *,
+    timeout: float = settings.llm_timeout,
+    max_tokens: int = 2048,
+    num_ctx: int | None = None,
+) -> LLM:
+    """앱이 쓰는 LLM. LLM_PROVIDER=claude_code면 Claude Code, 아니면 로컬 Ollama.
+
+    model·max_tokens·num_ctx는 Ollama에만 쓴다. Claude Code는 CLAUDE_MODEL 하나를 쓴다.
+    """
+    if settings.llm_provider == "claude_code":
+        return ClaudeCodeLLM(timeout=timeout)
+    return OllamaLLM(
+        model=model or settings.llm_model, timeout=timeout, max_tokens=max_tokens, num_ctx=num_ctx
+    )

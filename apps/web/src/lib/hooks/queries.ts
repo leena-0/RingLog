@@ -113,6 +113,10 @@ export function useHelpCardActions(id: number) {
         qc.invalidateQueries({ queryKey: keys.village }); // 꽃
       },
     }),
+    editReport: useMutation({
+      mutationFn: (edit: import("../api/types").HelpReportEdit) => api.editHelpReport(id, edit),
+      onSuccess,
+    }),
   };
 }
 

@@ -102,6 +102,7 @@ Slack 이벤트는 HTTP로 받습니다 (`POST /slack/events`, Slack 앱의 Even
 | POST | `/api/help-cards/{id}/messages` | `HelpCardDetail` | body: `text` (공백 빼고 1~500자, 넘으면 422). AI가 항목을 정리하고 다음 질문. 대화가 끝난 카드는 409. 저장하는 글은 길이를 묶어 둔다: 정리 항목 300자, 해결 경험 제목 40·요약 300·이유 150자, 가이드 한 줄 요약 120·단계 5개×200·확인 방법 200자 |
 | POST | `/api/help-cards/{id}/solutions` | `HelpCardDetail` | 동료 해결 경험(익명) 최대 3개. `ready`면 언제든. 검색 서버가 꺼져 있으면 해결 경험 없이 `choosing`으로 넘긴다 ('맞는 게 없음' → 내 상황만으로 가이드) |
 | POST | `/api/help-cards/{id}/choose` | `HelpCardDetail` | body: `solution_id` (null = 맞는 게 없음). 꽃 + 리포트. 두 번 고르면 409 |
+| PATCH | `/api/help-cards/{id}/report` | `HelpCardDetail` | 리포트 직접 수정. body는 보낸 섹션만 바뀜: `detail, task, blocker`(`[{label, text}]`, 그 섹션 항목 라벨만, 빈 칸은 빠짐), `guide`(`{headline, steps(1~5개), check}`). 동료의 `solution`은 못 고침. 글자 수 한도는 AI가 쓸 때와 같음(넘으면 422). 리포트가 없으면 409, 다른 섹션 라벨·빈 가이드는 400 |
 | DELETE | `/api/help-cards/{id}` | 204 | 그 카드로 핀 꽃도 같이 사라짐 |
 | GET | `/api/flowers` | `Flower[]` | 내 정원의 꽃 (내 해결 경험이 도움이 된 일, 내 [문제]·[해결]). 누가 골랐는지는 없음 |
 

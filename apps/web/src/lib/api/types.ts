@@ -289,6 +289,9 @@ export interface HelpReport {
   guide: { headline: string; steps: string[]; check: string }; // 해결 가이드
 }
 
+/** 리포트 직접 수정. 보낸 섹션만 바뀐다. 동료의 '참고한 해결'은 고칠 수 없다 */
+export type HelpReportEdit = Partial<Pick<HelpReport, "detail" | "task" | "blocker" | "guide">>;
+
 export interface HelpCardDetail extends HelpCard {
   messages: HelpMessage[];
   targets: HelpTarget[];

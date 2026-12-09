@@ -11,7 +11,7 @@ from functools import cache
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -197,6 +197,29 @@ class MessageIn(BaseModel):
     ]
 
 
+class ReportRowIn(BaseModel):
+    label: str
+    text: Annotated[str, StringConstraints(max_length=help_agent.ANSWER_MAX)]
+
+
+class GuideIn(BaseModel):
+    headline: Annotated[str, StringConstraints(max_length=help_agent.GUIDE_HEADLINE_MAX)]
+    steps: Annotated[
+        list[Annotated[str, StringConstraints(max_length=help_agent.GUIDE_STEP_MAX)]],
+        Field(max_length=help_agent.GUIDE_STEPS),
+    ]
+    check: Annotated[str, StringConstraints(max_length=help_agent.GUIDE_CHECK_MAX)] = ""
+
+
+class ReportEditIn(BaseModel):
+    """리포트 직접 수정. 보낸 섹션만 바뀐다."""
+
+    detail: list[ReportRowIn] | None = None
+    task: list[ReportRowIn] | None = None
+    blocker: list[ReportRowIn] | None = None
+    guide: GuideIn | None = None
+
+
 class ChooseIn(BaseModel):
     solution_id: int | None  # None: 맞는 게 없음 → 내 상황만으로 가이드
 
@@ -297,6 +320,21 @@ def choose(card_id: int, body: ChooseIn, db: DB, me: CurrentUser, llm: Agent) ->
         help_agent.choose(db, llm, card, body.solution_id)
     except help_agent.ChooseError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
+    db.commit()
+    return detail(db, card)
+
+
+@router.patch("/help-cards/{card_id}/report", response_model=HelpCardDetail)
+def edit_report(card_id: int, body: ReportEditIn, db: DB, me: CurrentUser) -> HelpCardDetail:
+    """리포트를 직접 고친다. 상세 정보·담당 업무·막힌 점·해결 가이드만.
+
+    리포트가 없으면 409, 잘못된 항목은 400.
+    """
+    card = _card(db, card_id, me)
+    try:
+        help_agent.edit_report(card, body.model_dump(exclude_none=True))
+    except help_agent.EditError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
     db.commit()
     return detail(db, card)
 

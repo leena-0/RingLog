@@ -3,8 +3,10 @@
     uv run python -m app.reports.scheduler --once          # 한 번만 확인 (cron, 운영 방식)
     uv run python -m app.reports.scheduler                 # 1분마다 확인하며 계속 실행
     uv run python -m app.reports.scheduler --once --no-slack --now 2026-12-07T09:00
+    uv run python -m app.reports.scheduler --once --user 1   # 한 사람 것만 (시연·시험용)
 
 운영은 API·봇과 같은 서버, 같은 .env(DATABASE_URL)로 cron에서 --once를 돌린다.
+Windows에서도 돈다(잠금은 msvcrt). PDF를 만들려면 Pango가 필요하다(app/reports/render.py).
 scripts/report-cron.sh와 crontab 예시 참고. 시각 판단은 서버 시간대가 아니라 settings.timezone
 기준이라 cron은 10분마다 돌리면 된다. (월요일 09:00 주간 리포트는 09:10 전에 만들어진다)
 
@@ -27,7 +29,6 @@ scripts/report-cron.sh와 crontab 예시 참고. 시각 판단은 서버 시간�
 """
 
 import argparse
-import fcntl
 import logging
 import sys
 import tempfile
@@ -37,6 +38,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import IO
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 from sqlalchemy import make_url, select, union, update
 from sqlalchemy.exc import IntegrityError
@@ -168,13 +175,19 @@ def generate_due(
     render: Renderer = render_pdf,
     result: RunResult | None = None,
     base_url_for: BaseUrlFor | None = None,
+    only_user: int | None = None,
 ) -> RunResult:
-    """base_url_for가 있으면 회사마다 Slack 원문 링크 주소를 거기서 얻는다."""
+    """base_url_for가 있으면 회사마다 Slack 원문 링크 주소를 거기서 얻는다.
+
+    only_user가 있으면 그 사람 리포트만 만든다. (시연·시험용 --user)
+    """
     result = result or RunResult()
     for company_id, period in _due(session, now):
         kind = KIND_OF[period.kind]
         url = base_url_for(company_id) if base_url_for else slack_base_url
         for user_id in users_for(session, period, company_id):
+            if only_user is not None and user_id != only_user:
+                continue
             if _exists(session, user_id, kind, period):
                 result.skipped += 1
                 continue
@@ -208,11 +221,12 @@ def deliver_pending(
     now: datetime,
     result: RunResult | None = None,
     refresh_home: HomeRefresher | None = None,
+    only_user: int | None = None,
 ) -> RunResult:
-    """아직 DM을 못 보낸 최근 우체통 항목을 보낸다."""
+    """아직 DM을 못 보낸 최근 우체통 항목을 보낸다. only_user가 있으면 그 사람 것만."""
     result = result or RunResult()
     delivered: list[str] = []
-    rows = session.execute(
+    query = (
         select(MailboxItem, User)
         .join(User, User.id == MailboxItem.user_id)
         .where(
@@ -222,7 +236,10 @@ def deliver_pending(
             User.slack_user_id.is_not(None),
         )
         .order_by(MailboxItem.id)
-    ).all()
+    )
+    if only_user is not None:
+        query = query.where(MailboxItem.user_id == only_user)
+    rows = session.execute(query).all()
     for item, user in rows:
         claimed = session.execute(
             update(MailboxItem)
@@ -278,13 +295,14 @@ def run_once(
     render: Renderer = render_pdf,
     refresh_home: HomeRefresher | None = None,
     base_url_for: BaseUrlFor | None = None,
+    only_user: int | None = None,
 ) -> RunResult:
     result = generate_due(
         session, now, llm=llm, slack_base_url=slack_base_url, render=render,
-        base_url_for=base_url_for,
+        base_url_for=base_url_for, only_user=only_user,
     )  # fmt: skip
     if deliverer is not None:
-        deliver_pending(session, deliverer, now, result, refresh_home)
+        deliver_pending(session, deliverer, now, result, refresh_home, only_user=only_user)
     return result
 
 
@@ -299,16 +317,38 @@ def lock_path(database_url: str) -> Path:
 @contextmanager
 def single_run(path: Path) -> Iterator[bool]:
     """잠금을 잡으면 True. 다른 실행이 잡고 있으면 기다리지 않고 False."""
-    with open(path, "a") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with open(path, "a+") as f:
+        if not _try_lock(f):
             yield False
             return
         try:
             yield True
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            _unlock(f)
+
+
+def _try_lock(f: IO[str]) -> bool:
+    """기다리지 않고 배타 잠금을 잡는다. Windows는 msvcrt, 그 밖은 fcntl."""
+    if sys.platform == "win32":
+        f.seek(0)
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _unlock(f: IO[str]) -> None:
+    if sys.platform == "win32":
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def main() -> None:
@@ -324,6 +364,9 @@ def main() -> None:
     parser.add_argument("--no-slack", action="store_true", help="Slack DM을 보내지 않는다")
     parser.add_argument("--no-llm", action="store_true", help="LLM 없이 숫자와 근거만 넣는다")
     parser.add_argument("--interval", type=int, default=60, help="확인 간격(초)")
+    parser.add_argument(
+        "--user", type=int, help="이 사용자 id의 리포트만 만들고 보낸다 (시연·시험용)"
+    )
     args = parser.parse_args()
 
     llm = None if args.no_llm else report_llm()
@@ -339,7 +382,7 @@ def main() -> None:
             with SessionLocal() as session:
                 r = run_once(
                     session, args.now or local_now(), llm=llm, deliverer=deliverer,
-                    refresh_home=refresh_home, base_url_for=base_url_for,
+                    refresh_home=refresh_home, base_url_for=base_url_for, only_user=args.user,
                 )  # fmt: skip
             if r.created or r.sent or r.failed or r.send_failed:
                 logger.info(

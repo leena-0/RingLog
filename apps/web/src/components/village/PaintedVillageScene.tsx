@@ -40,7 +40,10 @@ interface Props {
 
 const CHARACTER_SIZE = 200;
 const AVATAR_BAND = 563 / ISLAND_SRC_HEIGHT; // 잔디 앞쪽, 나이테 시작 전
-const BUILDING_ROW_GAP = 100;
+/** 둘째 줄 건물은 첫 줄보다 이만큼 앞에 선다 */
+const BUILDING_ROW_GAP = 70;
+/** 둘째 줄부터는 가운데(아바타 자리)를 비우고 첫 줄 건물 사이사이에 엇갈려 선다. 건물 수별 x */
+const FRONT_ROW_X: Record<number, number[]> = { 1: [737.5], 2: [462.5, 737.5], 3: [325, 875, 600] };
 /** 건물 사이 간격: 크레인 팔(오른쪽 약 180)이 옆 건물에 닿지 않도록 */
 const BUILDING_GAP = 275;
 /**
@@ -71,7 +74,9 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   const slotSpecs = village.goals.map((goal, i) => {
     const row = Math.floor(i / 3);
     const columns = Math.min(3, village.goals.length - row * 3);
-    const x = 600 + ((i % 3) - (columns - 1) / 2) * BUILDING_GAP;
+    const x = row === 0
+      ? 600 + ((i % 3) - (columns - 1) / 2) * BUILDING_GAP
+      : FRONT_ROW_X[columns][i % 3];
     return { goal, x, row, arc: backArcRatio(x) };
   });
   // 섬 크기는 사람마다 같게 둔다 (건물 한 줄 기준). 둘째 줄 건물은 같은 섬 안에서 앞쪽에 선다.

@@ -92,7 +92,8 @@ export function PaintedFace({ person, kind, outfitId, size = 28 }: { person?: st
 
 /** 마을과 같은 그림 캐릭터 전신 (옷 색 포함). HTML 안에서 쓴다 */
 export function PaintedBadge({ person, kind, outfitId, bare, size = 64 }: { person?: string | null; kind?: string | null; outfitId?: string | null; bare?: boolean; size?: number }) {
-  return <svg width={size} height={size} viewBox="-50 -100 100 100" aria-hidden="true" className="shrink-0">
+  // 모자 없는 그림(bare)은 머리 위가 비어 아래로 처져 보여서, 위아래 여백이 같도록 조금 올린다
+  return <svg width={size} height={size} viewBox={bare ? "-50 -94 100 100" : "-50 -100 100 100"} aria-hidden="true" className="shrink-0">
     <PaintedCharacter person={person} kind={kind} outfitId={outfitId} bare={bare} x={0} y={0} size={100} />
   </svg>;
 }

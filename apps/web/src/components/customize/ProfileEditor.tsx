@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
+import { startTour } from "@/lib/tour";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import type { Goal, Village } from "@/lib/api/types";
@@ -60,6 +61,8 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
     setSaving(true);
     await api.saveProfile({ personId, characterId, outfitId, landId, villageName: villageName || `${me.data?.name ?? ""}의 마을` });
     await qc.invalidateQueries();
+    // 처음 마을을 만든 사람은 링링이 안내부터
+    if (mode === "onboarding" && me.data) startTour(me.data.id);
     router.replace("/");
   };
 
@@ -67,13 +70,13 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
   const theme = landOf(landId);
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-8 lg:items-start">
-      <div className="lg:sticky lg:top-6">
+    <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10 lg:items-start">
+      {/* 넓은 화면: 오른쪽 고르기 칸이 스크롤돼도 미리보기는 화면 세로 가운데쯤에 머문다 */}
+      <div className="lg:sticky lg:top-4">
         <div className="relative isolate rounded-[var(--radius-blob)] overflow-hidden shadow-[var(--shadow-soft)] border-2 border-paper" style={{ background: landSky(theme) }}>
           <LandBackdrop land={theme} />
           <VillageScene village={EXAMPLE_VILLAGE} preview onOpenGuestbook={() => undefined} theme={theme} me={{ personId, characterId, outfitId }} villageName={villageName || undefined} />
         </div>
-        <p className="text-center text-[13px] text-ink-soft mt-2">예시 마을 미리보기 · 고르는 대로 바로 바뀌어요</p>
       </div>
 
       <div className="mt-5 lg:mt-0">
@@ -108,17 +111,17 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                     key={person.id}
                     type="button"
                     aria-pressed={personId === person.id}
+                    aria-label={ready ? person.name : `${person.name} (그림 준비 중)`}
                     disabled={!ready}
                     onClick={() => setPersonId(person.id)}
                     className={clsx(
-                      "flex flex-col items-center gap-1 rounded-[18px] border-2 bg-paper py-2 transition-transform active:scale-95 disabled:cursor-not-allowed",
+                      "flex flex-col items-center rounded-[18px] border-2 bg-paper py-2 transition-transform active:scale-95 disabled:cursor-not-allowed",
                       personId === person.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : ready ? "border-line hover:border-[var(--color-leaf-glass)]" : "border-dashed border-line opacity-60",
                     )}
                   >
                     {ready
                       ? <PaintedBadge person={person.id} outfitId={outfitId} bare size={84} />
                       : <span className="grid size-[84px] place-items-center rounded-full bg-[#efe8da] text-[11px] text-ink-soft" aria-hidden="true">준비 중</span>}
-                    <span className="font-[family-name:var(--font-display)] text-[14px]">{person.name}{!ready && <span className="sr-only"> (그림 준비 중)</span>}</span>
                   </button>
                 );
               })}
@@ -131,14 +134,14 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
                   key={c.id}
                   type="button"
                   aria-pressed={characterId === c.id}
+                  aria-label={c.name}
                   onClick={() => setCharacterId(c.id)}
                   className={clsx(
-                    "flex flex-col items-center rounded-[22px] border-2 bg-paper pt-2 pb-2.5 transition-transform active:scale-95",
+                    "flex flex-col items-center rounded-[22px] border-2 bg-paper py-2 transition-transform active:scale-95",
                     characterId === c.id ? "border-[#8a6a4f] bg-[#f3e6cf]" : "border-line hover:border-[var(--color-leaf-glass)]",
                   )}
                 >
                   <PaintedBadge person={personId} kind={c.id} outfitId={outfitId} size={76} />
-                  <span className="font-[family-name:var(--font-display)] text-[15px]">{c.name}</span>
                 </button>
               ))}
             </div>
@@ -200,7 +203,8 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
           </section>
         )}
 
-        <div className="mt-6 flex gap-2">
+        {/* 단계 버튼은 스크롤해도 아래에 붙어 있어, 저장·다음을 찾으려고 내려가지 않아도 된다 */}
+        <div className="profile-actions">
           {step > 0 && (
             <button type="button" className="candy candy-white flex-1" onClick={() => setStep((s) => s - 1)}>
               이전

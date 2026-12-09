@@ -115,6 +115,32 @@ def test_full_flow(client: TestClient, users: dict) -> None:
         == 409
     )  # fmt: skip
 
+    # 리포트는 직접 고칠 수 있다 (보낸 섹션만, 동료의 '참고한 해결'은 그대로)
+    url = f"/api/help-cards/{cid}/report"
+    edit = {
+        "blocker": [{"label": "막힌 점", "text": "  승인 API가 30초 넘게 걸림 "}],
+        "guide": {
+            "headline": "타임아웃을 10초로",
+            "steps": ["설정 변경", " ", "재시도 추가"],
+            "check": "c",
+        },
+    }
+    edited = client.patch(url, json=edit, headers=me).json()["report"]
+    assert edited["blocker"] == [{"label": "막힌 점", "text": "승인 API가 30초 넘게 걸림"}]
+    assert edited["guide"] == {
+        "headline": "타임아웃을 10초로",
+        "steps": ["설정 변경", "재시도 추가"],
+        "check": "c",
+    }
+    assert edited["solution"]["summary"] == sol["summary"]
+    wrong = {"detail": [{"label": "막힌 점", "text": "x"}]}  # 다른 섹션 항목
+    assert client.patch(url, json=wrong, headers=me).status_code == 400
+    too_long = {"blocker": [{"label": "막힌 점", "text": "가" * 301}]}
+    assert client.patch(url, json=too_long, headers=me).status_code == 422
+    no_steps = {"guide": {"headline": "h", "steps": [], "check": ""}}
+    assert client.patch(url, json=no_steps, headers=me).status_code == 400
+    assert client.patch(url, json=edit, headers=h(users["이예린"])).status_code == 404
+
     # 해결 경험 주인 정원에 꽃. 누가 골랐는지는 없다.
     [flower] = client.get("/api/flowers", headers=h(users["이예린"])).json()
     assert flower["topic"] == "PG 결제 타임아웃"
@@ -179,3 +205,7 @@ def test_blank_message_is_rejected(client: TestClient, users: dict) -> None:
     card = client.get(f"/api/help-cards/{cid}", headers=me).json()
     assert card["title"] == "막힌 일" and len(card["messages"]) == 1
     assert client.post("/api/help-cards", json={"title": " a "}, headers=me).status_code == 422
+    too_long = {"text": "가" * 501}  # 답 한 번은 500자까지
+    assert (
+        client.post(f"/api/help-cards/{cid}/messages", json=too_long, headers=me).status_code == 422
+    )

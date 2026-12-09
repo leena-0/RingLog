@@ -12,6 +12,8 @@ export interface MockGoal {
   title: string;
   doneCriteria: string;
   memberIds: number[];
+  /** 만든 사람. 없으면 첫 참여자 */
+  createdById?: number;
   completedAt: ISODate | null;
   /** 지난 분기 목표는 링크 대신 고정 작업일 */
   staticWorkDays?: Record<number, number>;

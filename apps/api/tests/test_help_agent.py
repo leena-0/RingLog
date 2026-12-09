@@ -370,6 +370,21 @@ class TestChoose:
         with pytest.raises(ChooseError):  # 두 번 고를 수 없다 → 꽃도 한 송이
             help_agent.choose(session, llm_with(), card, pick.id)
 
+    def test_long_guide_is_clipped(self, session: Session, world: dict) -> None:
+        """LLM이 길게 써도 리포트에는 정해진 글자 수 안으로 줄여 저장한다."""
+        card = self._ready(session, world)
+        long = "타임아웃을 늘려 보세요 " * 40
+        guide = {"headline": long, "steps": [long] * 8, "check": long}
+        help_agent.choose(session, llm_with(guide=guide), card, card.solutions[0].id)
+        g = card.report["guide"]
+        assert len(g["headline"]) <= help_agent.GUIDE_HEADLINE_MAX and g["headline"].endswith("…")
+        assert len(g["steps"]) == help_agent.GUIDE_STEPS
+        assert all(len(s) <= help_agent.GUIDE_STEP_MAX for s in g["steps"])
+        assert len(g["check"]) <= help_agent.GUIDE_CHECK_MAX
+        for s in card.solutions:
+            assert len(s.title) <= help_agent.SOLUTION_TITLE_MAX
+            assert len(s.summary) <= help_agent.SOLUTION_SUMMARY_MAX
+
     def test_none_fits_gives_general_guide_without_flower(
         self, session: Session, world: dict
     ) -> None:
@@ -396,3 +411,9 @@ def test_embeddings_follow_resolutions(session: Session, world: dict) -> None:
     session.delete(world["r"]["far"])
     session.commit()
     assert len(session.scalars(select(ResolutionEmbedding)).all()) == 6
+
+
+def test_clip() -> None:
+    assert help_agent.clip("  짧은   글 ", 10) == "짧은 글"
+    out = help_agent.clip("가나다 라마바 사아자 차카타 파하", 12)
+    assert len(out) <= 12 and out.endswith("…") and not out.endswith(" …")

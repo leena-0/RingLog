@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import type { CompanyGoalInput, CreateGoalInput } from "../api/types";
+import type { CompanyGoalInput, CreateGoalInput, UpdateGoalInput } from "../api/types";
 
 /** 서버 상태는 전부 여기서 TanStack Query로 가져온다. 키를 한곳에 모아 갱신을 쉽게 한다. */
 export const keys = {
@@ -84,6 +84,14 @@ export function useCreateGoal() {
   const invalidate = useInvalidateAll();
   return useMutation({ mutationFn: (input: CreateGoalInput) => api.createGoal(input), onSuccess: invalidate });
 }
+export function useUpdateGoal(id: number) {
+  const invalidate = useInvalidateAll();
+  return useMutation({ mutationFn: (input: UpdateGoalInput) => api.updateGoal(id, input), onSuccess: invalidate });
+}
+export function useDeleteGoal() {
+  const invalidate = useInvalidateAll();
+  return useMutation({ mutationFn: (id: number) => api.deleteGoal(id), onSuccess: invalidate });
+}
 export function useCompleteGoal() {
   const invalidate = useInvalidateAll();
   return useMutation({ mutationFn: (id: number) => api.completeGoal(id), onSuccess: invalidate });
@@ -112,6 +120,10 @@ export function useHelpCardActions(id: number) {
         onSuccess(card);
         qc.invalidateQueries({ queryKey: keys.village }); // 꽃
       },
+    }),
+    editReport: useMutation({
+      mutationFn: (edit: import("../api/types").HelpReportEdit) => api.editHelpReport(id, edit),
+      onSuccess,
     }),
   };
 }

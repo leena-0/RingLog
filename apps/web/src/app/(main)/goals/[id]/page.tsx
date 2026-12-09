@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { useState } from "react";
 import { FloorProgress } from "@/components/ui/FloorProgress";
@@ -10,7 +11,7 @@ import { PaintedFace } from "@/components/village/ArtSprite";
 import { BUILDING_SCALE, PaintedBuilding, buildingHeight } from "@/components/village/PaintedBuilding";
 import type { Goal } from "@/lib/api/types";
 import { shortDate, percent } from "@/lib/format";
-import { useCompleteGoal, useGoal, useMe } from "@/lib/hooks/queries";
+import { useCompleteGoal, useDeleteGoal, useGoal, useMe } from "@/lib/hooks/queries";
 
 export default function GoalDetailPage() {
   const router = useRouter();
@@ -18,7 +19,9 @@ export default function GoalDetailPage() {
   const me = useMe();
   const { data: g, isPending, error } = useGoal(id);
   const complete = useCompleteGoal();
+  const remove = useDeleteGoal();
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   if (isPending) return <Loading />;
@@ -66,6 +69,21 @@ export default function GoalDetailPage() {
             <section><p className="detail-kicker">DONE WHEN</p><h2 className="detail-section-title mt-1">완료 기준</h2><p className="mt-3 text-sm leading-7">{g.doneCriteria}</p></section>
             {g.isShared && <section className="detail-rule pt-6"><h2 className="detail-section-title">함께 짓는 사람</h2><ul className="mt-3 space-y-3">{g.members.map((m) => <li key={m.userId} className="flex items-center gap-2"><PaintedFace person={m.personId} kind={m.characterId} outfitId={m.outfitId} size={36} /><span className="min-w-0 flex-1 truncate text-sm">{m.name}{m.userId === me.data?.id ? " (나)" : ""}</span><span className="text-xs text-ink-soft">{m.workDays}일</span></li>)}</ul><p className="mt-3 text-xs leading-relaxed text-ink-soft">층수는 모두의 작업일을 합쳐 계산해요. 일지에는 내 기록만 보여요.</p></section>}
             {!done && <section className="detail-rule pt-6"><p className="mb-3 text-xs leading-relaxed text-ink-soft">완료 기준을 채웠다면 건물을 완공할 수 있어요.</p><CompleteBox confirming={confirming} setConfirming={setConfirming} pending={complete.isPending} onComplete={() => complete.mutate(g.id, { onSuccess: () => router.replace("/") })} /></section>}
+            {g.editable && (
+              <section className="detail-rule pt-6" aria-label="목표 관리">
+                <Link href={`/goals/${g.id}/edit`} className="candy candy-white w-full">목표 수정</Link>
+                {g.createdById === me.data?.id && (
+                  <DeleteBox
+                    shared={g.isShared}
+                    deleting={deleting}
+                    setDeleting={setDeleting}
+                    pending={remove.isPending}
+                    error={remove.error}
+                    onDelete={() => remove.mutate(g.id, { onSuccess: () => router.replace("/goals") })}
+                  />
+                )}
+              </section>
+            )}
           </aside>
         </div>
       </div>
@@ -83,6 +101,23 @@ function GoalBuilding({ goal }: { goal: Goal }) {
         <ellipse cx={20} cy={8} rx={120} ry={18} fill="#C8F1DE" />
         <PaintedBuilding goal={goal} x={0} y={0} onHover={() => {}} />
       </svg>
+    </div>
+  );
+}
+        
+function DeleteBox({ shared, deleting, setDeleting, pending, error, onDelete }: { shared: boolean; deleting: boolean; setDeleting: (v: boolean) => void; pending: boolean; error: unknown; onDelete: () => void }) {
+  if (!deleting) return <button type="button" className="detail-action mt-4 block text-sm text-[#a2574a]" onClick={() => setDeleting(true)}>목표 삭제</button>;
+  return (
+    <div role="alertdialog" aria-labelledby="delete-title" className="mt-4 rounded-xl border border-[#e5c3bb] bg-[#fbefec] p-4">
+      <p id="delete-title" className="font-bold">이 목표를 지울까요?</p>
+      <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+        건물과 층수가 사라져요. 일지는 남고 이 목표와의 연결만 지워져요.{shared ? " 함께 짓는 동료의 마을에서도 사라져요." : ""} 되돌릴 수 없어요.
+      </p>
+      {error ? <p role="alert" className="mt-2 text-sm text-[#a2574a]">{error instanceof Error ? error.message : "지우지 못했어요"}</p> : null}
+      <div className="mt-4 flex gap-2">
+        <button type="button" className="candy candy-white flex-1" onClick={() => setDeleting(false)}>취소</button>
+        <button type="button" className="candy flex-1 !bg-[#c96b5c] !text-white" disabled={pending} onClick={onDelete}>{pending ? "지우는 중…" : "삭제"}</button>
+      </div>
     </div>
   );
 }

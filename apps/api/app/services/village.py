@@ -120,6 +120,7 @@ class GoalView:
             "company_goal_title": self.company_goal_title,
             "title": g.title,
             "done_criteria": g.done_criteria or "",
+            "created_by_id": g.created_by_id,
             "is_shared": len(self.members) > 1,
             "members": [vars(m) for m in self.members],
             "work_days": wd,

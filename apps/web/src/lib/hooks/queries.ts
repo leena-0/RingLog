@@ -4,6 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { CompanyGoalInput, CreateGoalInput, UpdateGoalInput } from "../api/types";
 
+/** 해결 노트에 보내는 답. base는 보낼 때 대화에 있던 말 수 (답이 도착했는지 화면이 알아보는 데 쓴다, HelpChat) */
+export type HelpSend = { text: string; base: number };
+
 /** 링링이 답·해결 경험 찾기·해결 방법 고르기를 기다리는 최소 시간 */
 const REPLY_MIN_MS = 3000;
 /** 요청이 ms보다 빨리 끝나도 ms까지 기다렸다가 결과를 돌려준다. 요청이 실패하면 기다리지 않고 바로 실패한다 */
@@ -132,7 +135,7 @@ export function useHelpCardActions(id: number) {
   const onSettled = () => qc.invalidateQueries({ queryKey: keys.helpCard(id) });
   return {
     // 답이 너무 빨리 와도 생각 중 표시가 번쩍했다 사라지지 않게 최소 3초는 보여 준다 (실패는 바로 알린다)
-    send: useMutation({ mutationKey: helpMutationKey("send", id), mutationFn: (text: string) => atLeast(api.sendHelpMessage(id, text), REPLY_MIN_MS), onSuccess, onSettled }),
+    send: useMutation({ mutationKey: helpMutationKey("send", id), mutationFn: ({ text }: HelpSend) => atLeast(api.sendHelpMessage(id, text), REPLY_MIN_MS), onSuccess, onSettled }),
     // 해결 경험 찾기·해결 방법 고르기도 같은 이유로 진행 표시를 최소 3초는 보여 준다
     find: useMutation({ mutationKey: helpMutationKey("find", id), mutationFn: () => atLeast(api.findSolutions(id), REPLY_MIN_MS), onSuccess, onSettled }),
     choose: useMutation({

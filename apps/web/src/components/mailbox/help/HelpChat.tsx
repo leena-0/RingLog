@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { HelpCardDetail, HelpTarget } from "@/lib/api/types";
-import { helpMutationKey, useHelpCardActions } from "@/lib/hooks/queries";
+import { helpMutationKey, useHelpCardActions, type HelpSend } from "@/lib/hooks/queries";
 import { Agent } from "../../ui/Agent";
 import { AgentSteps } from "./AgentSteps";
 import { SolutionPicker } from "./SolutionPicker";
@@ -101,10 +101,13 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
   const [text, setText] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   // 보내는 중인 답은 쿼리 캐시에서 읽는다. 화면을 나갔다 돌아와도 그대로 이어서 보인다.
-  const pending = useMutationState({
+  // 답이 오면 카드에 새 말이 먼저 들어가고, 아주 잠깐 뒤에 '보내는 중' 상태가 끝난다. 그 사이에 보낸 말과 생각 중 문구가
+  // 새 답 아래에 한 번 더 번쩍이지 않도록, 보낼 때보다 말이 늘어났으면 이미 도착한 것으로 보고 숨긴다.
+  const sending = useMutationState({
     filters: { mutationKey: helpMutationKey("send", card.id), status: "pending" },
-    select: (m) => m.state.variables as string,
-  }).at(-1) ?? null;
+    select: (m) => m.state.variables as HelpSend,
+  }).at(-1);
+  const pending = sending && card.messages.length <= sending.base ? sending.text : null;
   const finding = useIsMutating({ mutationKey: helpMutationKey("find", card.id) }) > 0;
   const choosingNow = useIsMutating({ mutationKey: helpMutationKey("choose", card.id) }) > 0;
   const choosing = card.status === "choosing";
@@ -118,9 +121,9 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
 
   const submit = () => {
     const t = text.trim();
-    if (!t || pending) return;
+    if (!t || sending) return;
     setText("");
-    send.mutate(t);
+    send.mutate({ text: t, base: card.messages.length });
   };
 
   const error = send.error ?? find.error ?? choose.error;
@@ -192,7 +195,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                   placeholder="편하게 적어 주세요. 한 번에 여러 개를 답해도 돼요."
                   className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-[#b3a48c] [field-sizing:content]"
                 />
-                <button type="submit" aria-label="보내기" className="candy candy-wood candy-icon" disabled={!text.trim() || Boolean(pending)}>
+                <button type="submit" aria-label="보내기" className="candy candy-wood candy-icon" disabled={!text.trim() || Boolean(sending)}>
                   <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
                 </button>
               </form>

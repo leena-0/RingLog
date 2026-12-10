@@ -8,16 +8,16 @@ type Sheet = "sprites" | "floors" | "characters-front" | "people" | "people-clot
 const SHEETS: Record<Sheet, { size: [number, number]; columns: number; ext: string }> = {
   sprites: { size: [1254, 1254], columns: 4, ext: "webp" },
   floors: { size: [2172, 724], columns: 3, ext: "webp" },
-  "characters-front": { size: [1536, 1024], columns: 3, ext: "png" },
+  "characters-front": { size: [1536, 1024], columns: 3, ext: "webp" },
   // 모자 없는 사람 4명 (PEOPLE 순서), 칸 512
-  people: { size: [2048, 512], columns: 4, ext: "png" },
-  // people.png와 같은 자리의 옷 영역(흰색). 옷 색은 여기에만 입힌다
-  "people-cloth": { size: [2048, 512], columns: 4, ext: "png" },
-  // 사람마다 머리에 맞춰 둔 모자 6종(HATS 순서). 사람 칸에 그대로 겹친다. scripts/art/hats.py로 만든다
-  "hats-girl1": { size: [2048, 1024], columns: 4, ext: "png" },
-  "hats-girl2": { size: [2048, 1024], columns: 4, ext: "png" },
-  "hats-boy1": { size: [2048, 1024], columns: 4, ext: "png" },
-  "hats-boy2": { size: [2048, 1024], columns: 4, ext: "png" },
+  people: { size: [2048, 512], columns: 4, ext: "webp" },
+  // people 그림과 같은 자리의 옷 영역(흰색). 옷 색은 여기에만 입힌다
+  "people-cloth": { size: [2048, 512], columns: 4, ext: "webp" },
+  // 사람마다 머리에 맞춰 둔 모자 6종(HATS 순서). 사람 칸에 그대로 겹친다. scripts/art/hats.py로 만든 PNG를 webp로 바꿔 쓴다 (크기가 4분의 1)
+  "hats-girl1": { size: [2048, 1024], columns: 4, ext: "webp" },
+  "hats-girl2": { size: [2048, 1024], columns: 4, ext: "webp" },
+  "hats-boy1": { size: [2048, 1024], columns: 4, ext: "webp" },
+  "hats-boy2": { size: [2048, 1024], columns: 4, ext: "webp" },
 };
 
 /** Draw a source rectangle without modifying the generated raster artwork. */

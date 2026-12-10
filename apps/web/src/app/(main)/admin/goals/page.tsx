@@ -176,7 +176,7 @@ function GoalRow({ goal }: { goal: AdminCompanyGoal }) {
   return (
     <div className="flex h-full flex-col rounded-2xl border border-[#ebe3d2] bg-[#fffdf8] p-4 shadow-[0_6px_16px_-14px_rgb(120_90_50/.45)]">
       <div className="flex flex-wrap gap-1.5">
-        <Pill tone="sky">{goal.kpi ? `KPI · ${goal.kpi}` : "정성 목표"}</Pill>
+        <Pill tone="sky" wrap>{goal.kpi ? `KPI · ${goal.kpi}` : "정성 목표"}</Pill>
       </div>
       <h3 className="mt-2 text-[17px] font-bold leading-snug text-[#3b3226]">{goal.title}</h3>
       <p className="mt-1 flex-1 text-[13px] text-ink-soft">이 상위 목표를 고른 목표 {goal.goalCount}개</p>

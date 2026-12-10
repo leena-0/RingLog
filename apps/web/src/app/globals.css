@@ -148,6 +148,8 @@ body {
   box-shadow: 0 1px 2px rgb(92 64 36 / .06) inset;
   transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
 }
+/* 여러 줄 칸: .cozy-field가 층 밖 규칙이라 py-3 같은 Tailwind 여백이 먹지 않는다. 글이 테두리에 붙지 않게 여기서 위아래 여백을 준다 */
+textarea.cozy-field { padding: 13px 16px; }
 .cozy-field::placeholder { color: #b3a48c; }
 .cozy-field:hover { border-color: #d3c1a2; }
 /* 고른 상위 목표 카드와 같은 테두리·연한 바깥 링. 글자 칸은 클릭해도 :focus-visible이 붙어서, 기본 초록 외곽선을 끄지 않으면 링이 두 겹이 된다 */

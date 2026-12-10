@@ -14,7 +14,7 @@ export function Sidebar({ me, badge }: { me: User; badge?: number }) {
   return (
     <aside className="hidden lg:flex fixed inset-y-0 left-0 z-20 w-64 flex-col gap-6 border-r-2 border-line bg-paper/80 backdrop-blur px-5 py-7">
       <Link href="/" aria-label="Ringtopia 홈" className="flex items-center px-2">
-        <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-8 w-auto" unoptimized />
+        <Image src="/ringtopia-logo-brown.webp" alt="Ringtopia" width={1520} height={507} className="h-8 w-auto" unoptimized />
       </Link>
 
       <nav aria-label="주요 메뉴">

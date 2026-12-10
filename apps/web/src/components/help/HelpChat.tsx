@@ -5,7 +5,7 @@ import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { HelpCardDetail, HelpTarget } from "@/lib/api/types";
 import { helpMutationKey, useHelpCardActions, type HelpSend } from "@/lib/hooks/queries";
-import { Agent } from "../../ui/Agent";
+import { Agent } from "../ui/Agent";
 import { AgentSteps } from "./AgentSteps";
 import { SolutionPicker } from "./SolutionPicker";
 

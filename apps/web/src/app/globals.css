@@ -157,6 +157,13 @@ select.cozy-field {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%238a6a48' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 16px center; background-size: 12px 8px;
 }
+/* 브라우저 기본 화살표를 쓰는 고르기 칸: 기본 화살표 위치는 CSS로 옮길 수 없어서(여백을 줘도 끝에 붙는다),
+   기본 화살표와 같은 크기·색의 꺾쇠로 바꿔 그리고 끝에서 띄운다. 층 밖 규칙이라 px-3 같은 Tailwind 클래스보다 우선한다 */
+select:not(.cozy-field):not([multiple]) {
+  appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23505050' stroke-width='0.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 16px center; background-size: 10px 6px;
+}
 .cozy-check { appearance: none; -webkit-appearance: none; flex-shrink: 0; width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid #cdb995; background: #fff; display: grid; place-items: center; cursor: pointer; transition: background 150ms ease, border-color 150ms ease; }
 .cozy-check:checked { background: var(--color-leaf-deep); border-color: var(--color-leaf-deep); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='10' viewBox='0 0 12 10'%3E%3Cpath d='M1.5 5.2 4.6 8 10.5 1.8' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: center; }
 .cozy-check:focus-visible { outline: 3px solid rgb(122 160 92 / .4); outline-offset: 2px; }

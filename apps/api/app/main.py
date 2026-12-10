@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import LOCAL_ENVIRONMENTS, production_problems, settings
@@ -18,6 +18,7 @@ from app.routers import (
     visits,
     workspaces,
 )
+from app.slack import home_refresh
 
 if problems := production_problems(settings):
     # 운영에서 위험한 설정으로 뜨지 않게 아예 멈춘다. (로그에 무엇을 고칠지 남는다)
@@ -31,6 +32,16 @@ app = FastAPI(
     redoc_url="/redoc" if local else None,
     openapi_url="/openapi.json" if local else None,
 )
+
+
+@app.middleware("http")
+async def refresh_slack_home(request: Request, call_next):
+    """마을을 바꾸는 요청이 성공하면 그 사람의 Slack 앱 홈 마을 그림도 다시 게시한다."""
+    response = await call_next(request)
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and response.status_code < 400:
+        home_refresh.schedule(getattr(request.state, "slack_user_id", None))
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,

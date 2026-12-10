@@ -51,23 +51,35 @@ export async function renderVillageImage({ village, profile }: VillageSnapshot):
   const doc = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${viewBox.join(" ")}" width="${width}" height="${height}">
 <defs>${inlined.defs}</defs>
 ${inlined.svg}
-${nameplate(profile.villageName, 600, y + height - 46)}
+${nameplate(profile.villageName, 600, nameplateY(svg) ?? y + height - 46)}
 </svg>`;
   const content = await sharp(Buffer.from(doc)).png().trim().resize({ height: CONTENT_HEIGHT }).toBuffer({ resolveWithObject: true });
 
-  // 2) 가로형 하늘 배경 가운데에 얹는다
+  // 2) 가로형 배경 가운데에 얹는다. 배경은 웹 마을과 같은 땅별 풍경 그림(아래 풍경이 보이게 자른다)
   const pad = Math.round(CONTENT_HEIGHT * 0.06);
   const canvasH = content.info.height + pad * 2;
   const canvasW = Math.max(content.info.width + pad * 2, Math.round(canvasH * ASPECT));
-  const backdrop = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasW}" height="${canvasH}">
-<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>
-<rect width="${canvasW}" height="${canvasH}" fill="url(#sky)"/>
-${cloud(canvasW * 0.12, canvasH * 0.16, 1)}${cloud(canvasW * 0.86, canvasH * 0.22, 0.85)}${cloud(canvasW * 0.93, canvasH * 0.62, 0.6)}${cloud(canvasW * 0.06, canvasH * 0.7, 0.55)}
-</svg>`;
-  return sharp(Buffer.from(backdrop))
+  return sharp(await backdrop(profile.landId, canvasW, canvasH, sky))
     .composite([{ input: content.data, left: Math.round((canvasW - content.info.width) / 2), top: pad }])
     .jpeg({ quality: 85 })
     .toBuffer();
+}
+
+/** 웹 마을 배경(bg-sky-<땅>.webp)을 가로형으로 자른 것. 그림이 없으면 같은 땅의 하늘색과 구름 */
+const SKY_ART = ["forest", "blossom", "snow", "autumn"];
+async function backdrop(landId: string | null, w: number, h: number, sky: readonly string[]): Promise<Buffer> {
+  const land = landOf(landId).id;
+  try {
+    const file = path.join(process.cwd(), "public", ART, `bg-sky-${SKY_ART.includes(land) ? land : "forest"}.webp`);
+    return await sharp(await readFile(file)).resize(w, h, { fit: "cover", position: "bottom" }).png().toBuffer();
+  } catch {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>
+<rect width="${w}" height="${h}" fill="url(#sky)"/>
+${cloud(w * 0.12, h * 0.16, 1)}${cloud(w * 0.86, h * 0.22, 0.85)}${cloud(w * 0.93, h * 0.62, 0.6)}${cloud(w * 0.06, h * 0.7, 0.55)}
+</svg>`;
+    return sharp(Buffer.from(svg)).png().toBuffer();
+  }
 }
 
 /** 웹 마을과 같은 모양의 구름 */
@@ -75,11 +87,32 @@ function cloud(cx: number, cy: number, scale: number) {
   return `<g transform="translate(${cx} ${cy}) scale(${scale})" fill="#fff" opacity="0.65"><ellipse cx="0" cy="12" rx="70" ry="17"/><ellipse cx="-30" cy="2" rx="27" ry="22"/><ellipse cx="12" cy="-4" rx="35" ry="29"/></g>`;
 }
 
-/** 웹에서는 HTML로 그리는 마을 이름 현판을 SVG로 간단히 */
+/** 웹과 같은 자리: 섬 그림(island-rings) 위에서 82% 높이 (PaintedVillageScene의 village-nameplate-anchor) */
+function nameplateY(svg: string): number | null {
+  const m = /island-rings\.webp" x="[-\d.]+" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)"/.exec(svg);
+  return m ? Number(m[1]) + Number(m[2]) * 0.82 : null;
+}
+
+/**
+ * 웹 마을의 이름 현판(.village-nameplate, globals.css)과 같은 모양·크기의 금색 현판을 SVG로.
+ * 웹 마을 그림(폭 1320)에서 현판은 글씨 9px·높이 23px·폭 최소 115px이라, 같은 장면 단위로 그린다.
+ * 노란 그라데이션 판 + 진한 금색 테두리·바깥 테 + 양끝 나사 + 갈색 글씨.
+ */
 function nameplate(name: string, cx: number, cy: number) {
-  const w = Math.max(160, [...name].length * 24 + 48);
-  return `<g transform="translate(${cx} ${cy})"><rect x="${-w / 2}" y="-22" width="${w}" height="44" rx="12" fill="#f4e2b4" stroke="#b58f4f" stroke-width="3"/>
-<text y="8" text-anchor="middle" font-size="22" font-weight="700" fill="#5b4527" font-family="Noto Sans CJK KR, Apple SD Gothic Neo, NanumGothic, sans-serif">${escapeXml(name)}</text></g>`;
+  const font = 9;
+  const textW = [...name].reduce((sum, ch) => sum + (/[\u3131-\uD79D]/.test(ch) ? font : font * 0.6), 0);
+  const w = Math.max(115, textW + 26 + 14);
+  const h = 23;
+  const x = -w / 2, y = -h / 2;
+  const screw = (sx: number) => `<circle cx="${sx}" cy="0" r="3.5" fill="#f4bd0f" stroke="#daa006" stroke-width="1"/>`;
+  return `<g transform="translate(${cx} ${cy})">
+<defs><linearGradient id="plate" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ffe047"/><stop offset="0.54" stop-color="#ffc516"/><stop offset="1" stop-color="#e9a607"/></linearGradient></defs>
+<rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 8}" rx="${h / 2 + 3}" fill="#a46a13"/>
+<rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="${h / 2 + 3}" fill="#b77b22"/>
+<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="url(#plate)" stroke="#d9910a" stroke-width="1.5"/>
+<rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="${h / 2 - 2}" fill="none" stroke="#f7d340" stroke-width="1"/>
+${screw(x + 3 + 3.5)}${screw(-x - 3 - 3.5)}
+<text y="${font * 0.36}" text-anchor="middle" font-size="${font}" font-weight="600" fill="#725748" font-family="Noto Sans CJK KR, Apple SD Gothic Neo, NanumGothic, sans-serif">${escapeXml(name)}</text></g>`;
 }
 
 function escapeXml(s: string) {

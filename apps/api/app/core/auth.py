@@ -18,7 +18,7 @@ import secrets
 import time
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Header, HTTPException, Response
+from fastapi import Cookie, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -115,10 +115,12 @@ def current_account(
 CurrentAccount = Annotated[User, Depends(current_account)]
 
 
-def current_user(me: CurrentAccount) -> User:
+def current_user(me: CurrentAccount, request: Request) -> User:
     """가입(부서·AI 분석 동의)을 마친 사용자. 웹 화면을 건너뛰고 API를 바로 불러도 막는다."""
     if me.signed_up_at is None or me.consented_at is None:
         raise HTTPException(status_code=403, detail="가입 정보를 먼저 입력해 주세요")
+    # 이 요청이 마을을 바꾸면 끝난 뒤 Slack 앱 홈도 다시 게시한다 (main.py의 미들웨어)
+    request.state.slack_user_id = me.slack_user_id
     return me
 
 

@@ -81,7 +81,6 @@ function GoalFields({ value, onChange }: { value: CompanyGoalInput; onChange: (v
           value={value.title}
           onChange={(e) => onChange({ ...value, title: e.target.value })}
           placeholder="예: 신규 입사자 경험 개선"
-          maxLength={200}
           required
         />
       </label>

@@ -220,17 +220,18 @@ export interface PendingLink {
 }
 
 /** 정기 작업이 우체통에 넣어 둔 리포트 PDF (GET /api/mailbox/reports) */
-export interface MailboxReport {
-  id: number;
-  kind: "weekly" | "quarter" | "half";
+/** 우체통 '소식' 한 줄. 도착한 리포트(주간·분기·반기)와 내 정원에 핀 꽃. 최근 것부터 */
+export interface MailboxNews {
+  key: string; // report:<id> / flower:<id>
+  kind: "weekly" | "quarter" | "half" | "flower";
   title: string;
-  periodStart: ISODate;
-  periodEnd: ISODate;
-  pendingLinkCount: number;
-  llmUsed: boolean;
+  body: string;
   createdAt: string;
-  readAt: string | null;
-  slackSentAt: string | null;
+  read: boolean; // 리포트는 PDF를 처음 받으면, 꽃은 알림을 누르면 읽음
+  reportId: number | null;
+  flowerId: number | null;
+  periodStart: ISODate | null;
+  periodEnd: ISODate | null;
 }
 
 /* ---------- 도움: 막힌 일 도우미 (AI 에이전트) ---------- */
@@ -302,37 +303,6 @@ export interface HelpCardDetail extends HelpCard {
   solutions: HelpSolution[];
   steps: HelpStep[]; // 에이전트가 거친 단계
   report: HelpReport | null;
-}
-
-export interface WeeklyReportGoalRow {
-  goalId: number;
-  title: string;
-  weekDays: number;
-  totalDays: number;
-  floors: number;
-}
-
-/** 막힌 점 → 해결 조치 → 현재 상태. 같은 일지의 [문제]·[해결] 쌍이 있으면 resolved */
-export interface WeeklyReportBlocker {
-  date: ISODate;
-  problem: string;
-  solution: string | null;
-  status: "resolved" | "unresolved";
-}
-
-export interface WeeklyReport {
-  weekStart: ISODate;
-  weekEnd: ISODate;
-  rows: WeeklyReportGoalRow[];
-  highlights: MyLink[];
-  idleGoals: string[];
-  outOfGoal: { date: ISODate; text: string }[];
-  /** 막힌 점과 해결. mock에는 없을 수 있다 */
-  blockers?: WeeklyReportBlocker[];
-  pendingCount: number;
-  helpGiven: number;
-  helpReceived: number;
-  flowersReceived: number;
 }
 
 export interface CompanyGoalSummary {

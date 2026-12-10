@@ -1,4 +1,4 @@
-"""우체통: 확인이 필요한 연결. API_CONTRACT의 '우체통' 부분.
+"""우체통: 확인이 필요한 연결과 소식(도착한 리포트·받은 꽃). API_CONTRACT의 '우체통' 부분.
 
 linker가 어느 목표인지 애매하다고 본 항목(goal_links.status = pending)을 본인이 고른다.
 한 항목에 후보 목표가 여럿이면 한 줄로 묶어 보여 주고, 고르면 나머지 후보는 거절한다.
@@ -14,9 +14,20 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.db import get_db
-from app.models import Goal, GoalLink, GoalMember, Journal, JournalItem, LinkSource, LinkStatus
+from app.models import (
+    Flower,
+    Goal,
+    GoalLink,
+    GoalMember,
+    Journal,
+    JournalItem,
+    LinkSource,
+    LinkStatus,
+    MailboxItem,
+)
 from app.reports.facts import slack_url
 from app.services.linker import remember_alias
+from app.services.notifications import news_for
 from app.slack import workspaces
 
 router = APIRouter(prefix="/api", tags=["mailbox"])
@@ -116,5 +127,54 @@ def resolve_link(link_id: int, body: ResolveIn, db: DB, me: CurrentUser) -> Resp
         if body.goal_id is not None:
             # 다음 일지부터 이 상위 이름은 이 목표로 바로 확정한다.
             remember_alias(db, me.id, item.parent_text, body.goal_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+# ---------- 소식: 도착한 리포트와 받은 꽃 ----------
+
+
+class NewsOut(BaseModel):
+    key: str  # report:<id> / flower:<id>
+    kind: str  # weekly / quarter / half / flower
+    title: str
+    body: str
+    created_at: datetime
+    read: bool
+    report_id: int | None
+    flower_id: int | None
+    period_start: date | None
+    period_end: date | None
+
+
+@router.get("/mailbox/news", response_model=list[NewsOut])
+def mailbox_news(db: DB, me: CurrentUser) -> list[NewsOut]:
+    """우체통 '소식'. 최근 것부터. 리포트는 PDF를 처음 열면 읽은 것이 된다."""
+    return [NewsOut(**n.__dict__) for n in news_for(db, me.id)]
+
+
+@router.post("/mailbox/flowers/{flower_id}/read", status_code=204)
+def read_flower(flower_id: int, db: DB, me: CurrentUser) -> Response:
+    flower = db.get(Flower, flower_id)
+    if flower is None or flower.owner_user_id != me.id:  # 남의 꽃은 없는 것처럼 404
+        raise HTTPException(status_code=404, detail="꽃 알림을 찾을 수 없어요")
+    if flower.read_at is None:
+        flower.read_at = datetime.now()
+        db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/mailbox/news/read-all", status_code=204)
+def read_all_news(db: DB, me: CurrentUser) -> Response:
+    """소식을 모두 읽음으로. (확인 필요 항목은 답해야 사라지므로 그대로 둔다)"""
+    now = datetime.now()
+    for r in db.scalars(
+        select(MailboxItem).where(MailboxItem.user_id == me.id, MailboxItem.read_at.is_(None))
+    ):
+        r.read_at = now
+    for f in db.scalars(
+        select(Flower).where(Flower.owner_user_id == me.id, Flower.read_at.is_(None))
+    ):
+        f.read_at = now
     db.commit()
     return Response(status_code=204)

@@ -5,7 +5,7 @@
     uv run python -m app.seed --reset   # 기존 데이터를 지우고 다시 넣는다
 
 - 회사 10M_Heroes(시연 Slack 워크스페이스)와 부서 3개(사업부, R&D, 경영관리).
-  이나영·이예린은 경영관리, 박서연은 R&D.
+  이나영·이예린은 경영관리, 박서연은 R&D. (시연 서버 데이터는 scripts/demo_seed.py가 따로 넣는다)
 - 사용자 3명. 시연은 이나영(id=1) 기준으로 본다.
   이나영·이예린은 실제 Slack 멤버와 같은 이름이다. Slack ID는 비워 두고,
   처음 Slack 메시지가 오면 이름으로 연결한다. 로컬 시연에서 SLACK_LINK_BY_NAME=true일 때만.
@@ -425,19 +425,24 @@ def add_criteria(session: Session, goal: Goal, specs: list[CriterionSpec]) -> No
 
 # 목표별 일지 문장 (수행, 내일 계획)
 DONE_TEXTS: dict[str, list[str]] = {
+    # 고객 온보딩 가이드 (상위 목표: 신규 고객 온보딩 경험 개선)
     "온보딩 가이드 리뉴얼": [
-        "가이드 1장 '회사 소개' 초안 작성",
-        "신규 입사자 인터뷰 내용 목차에 반영",
+        "가이드 1장 '서비스 시작하기' 초안 작성",
+        "리뷰 피드백 반영해서 2장 '첫 프로젝트 만들기' 수정",
+        "가이드 3장 '팀원 초대하기' 초안 작성",
+        "가이드 4장 '결제와 요금제' 초안 작성",
+        "신규 고객 인터뷰 내용 목차에 반영",
         "가이드 스크린샷 최신 화면으로 교체",
         "온보딩 체크리스트 중복 항목 정리",
-        "리뷰 피드백 반영해서 2장 수정",
     ],
+    # 기획(이나영)·고객성공(이예린)이 함께 하는 일. 개발 작업은 개발팀이 하고 여기에는 적지 않는다.
     "결제 모듈 안정화": [
-        "결제 실패 재시도 로직 수정",
-        "PG사 타임아웃 로그 분석",
-        "결제 승인 API 에러 코드 매핑 정리",
-        "결제 모듈 통합 테스트 케이스 추가",
-        "환불 중복 호출 버그 수정",
+        "결제 실패 유형별 원인 정리",
+        "PG사 타임아웃 로그 분석 결과 공유",
+        "결제 실패 재시도 정책 기획안 작성",
+        "PG사와 오류 코드 대응 방안 협의",
+        "결제 개선 QA 시나리오 작성",
+        "환불 중복 건 고객 응대 절차 정리",
     ],
     "고객 문의 자동 분류": [
         "고객 문의 카테고리 기준 정리",
@@ -447,6 +452,7 @@ DONE_TEXTS: dict[str, list[str]] = {
     "사내 디자인 시스템 정리": [
         "버튼 컴포넌트 variant 정리",
         "색상 토큰 이름 규칙 초안 작성",
+        "온보딩 화면 공통 컴포넌트 목록 작성",
     ],
     # 지난 분기
     "사내 위키 구조 개편": ["위키 카테고리 재분류", "오래된 위키 문서 정리", "위키 검색 태그 추가"],
@@ -454,7 +460,7 @@ DONE_TEXTS: dict[str, list[str]] = {
     "장애 대응 매뉴얼 작성": ["장애 유형 분류", "DB 장애 대응 절차 작성", "장애 훈련 결과 반영"],
 }
 PLAN_TEXTS: dict[str, list[str]] = {
-    "온보딩 가이드 리뉴얼": ["가이드 3장 리뷰 요청", "신규 입사자 추가 인터뷰"],
+    "온보딩 가이드 리뉴얼": ["가이드 3장 리뷰 요청", "신규 고객 추가 인터뷰"],
     "결제 모듈 안정화": ["재시도 로직 스테이징 배포", "결제 실패율 대시보드 확인"],
     "고객 문의 자동 분류": ["라벨링 기준 팀 공유"],
     "사내 디자인 시스템 정리": ["공통 컴포넌트 문서화"],
@@ -464,7 +470,7 @@ HARD_TEXTS = [
     "테스트 서버 응답이 느려 확인이 오래 걸림",
     "요구사항이 자주 바뀌어 일정 조정이 필요함",
 ]
-OFF_GOAL_TEXTS = ["팀 주간 회의 참석", "신규 입사자 노트북 세팅 지원", "분기 워크숍 장소 조사"]
+OFF_GOAL_TEXTS = ["팀 주간 회의 참석", "다음 분기 로드맵 초안 회의", "분기 워크숍 장소 조사"]
 # 어느 목표인지 애매한 문장 → 우체통 확인 대상
 AMBIGUOUS_TEXTS = ["결제 오류 발생 시 고객 안내 문서 작성", "결제 화면 사용법 문서화"]
 
@@ -519,11 +525,31 @@ SOLVED: dict[str, list[tuple[str, str]]] = {
     ],
     "온보딩 가이드 리뉴얼": [
         (
-            "신규 입사자마다 막히는 부분이 달라 목차 정하기 어려움",
-            "입사 3개월 이내 5명을 인터뷰해서 공통으로 막힌 순서대로 목차를 다시 배치",
+            "신규 고객마다 막히는 부분이 달라 목차 정하기 어려움",
+            "가입 3개월 이내 고객 5곳을 인터뷰해서 공통으로 막힌 순서대로 목차를 다시 배치",
         ),
     ],
 }
+# 온보딩 가이드 완료 기준. 근거는 그 장을 쓴 일지 문장이다. (app/seed.py·demo_seed.py 같이 쓴다)
+# 산출물 링크는 넣지 않는다. 예시 주소(wiki.example.com)가 내보낸 리포트에 그대로 찍혔다.
+GUIDE_CRITERIA = [
+    CriterionSpec(
+        "가이드 1~2장 초안 완성",
+        CriterionStatus.DONE,
+        [
+            "가이드 1장 '서비스 시작하기' 초안 작성",
+            "리뷰 피드백 반영해서 2장 '첫 프로젝트 만들기' 수정",
+        ],
+    ),
+    CriterionSpec(
+        "가이드 3~5장 초안 완성",
+        CriterionStatus.IN_PROGRESS,
+        ["가이드 3장 '팀원 초대하기' 초안 작성", "가이드 4장 '결제와 요금제' 초안 작성"],
+    ),
+    # 이름에 '완료'를 넣지 않는다. 상태(시작 전·완료)와 부딪힌다.
+    CriterionSpec("신규 고객 3곳 사용성 검토", CriterionStatus.TODO),
+]
+
 # 비공개 해결 예시. 도우미가 쓰지 않는다.
 PRIVATE_SOLVED = ("결제 장애 회고 일정이 계속 밀림", "팀장님께 회고를 주간 회의 고정 안건으로 요청")
 
@@ -544,13 +570,26 @@ def fill_goal_days(
     goal: Goal,
     days: list[date],
 ) -> None:
-    """days마다 goal 작업을 일지에 적는다. 계획, 잘된 점, 어려움, 목표 밖 업무도 섞는다."""
-    for day in days:
+    """days마다 goal 작업을 일지에 적는다. 계획, 잘된 점, 어려움, 목표 밖 업무도 섞는다.
+
+    같은 사람이 같은 목표의 같은 문장을 일주일 안에 다시 쓰지 않게 고른다.
+    (리포트에 '2장 수정'이 이틀 걸러 또 나오면 같은 일을 두 번 센 것처럼 읽힌다)
+    """
+    last_used: dict[str, date] = {}
+
+    def fresh(texts: list[str], day: date, skip: str | None = None) -> str:
+        pool = [t for t in texts if t != skip]
+        new = [t for t in pool if t not in last_used or (day - last_used[t]).days >= 7]
+        text = rng.choice(new) if new else min(pool, key=lambda t: last_used[t])
+        last_used[text] = day
+        return text
+
+    for day in sorted(days):
         texts = DONE_TEXTS[goal.title]
-        first = rng.choice(texts)
+        first = fresh(texts, day)
         lines = [Line(first, Section.TODAY, [goal])]
         if rng.random() < 0.4:  # 같은 날 같은 목표에 여러 항목 → 작업일은 1일
-            second = rng.choice([t for t in texts if t != first])
+            second = fresh(texts, day, skip=first)
             lines.append(Line(second, Section.TODAY, [goal]))
         if rng.random() < 0.15:
             lines.append(Line(rng.choice(OFF_GOAL_TEXTS), Section.TODAY))
@@ -598,7 +637,6 @@ PAST_GOALS = [
                 "자주 묻는 질문 30개 정리",
                 DONE,
                 ["FAQ 질문 수집", "FAQ 답변 초안 작성"],
-                "https://wiki.example.com/faq",
             ),
         ],
     ),
@@ -614,7 +652,6 @@ PAST_GOALS = [
                 "주요 장애 유형 10개 대응 절차 작성",
                 DONE,
                 ["장애 유형 분류", "DB 장애 대응 절차 작성"],
-                "https://wiki.example.com/incident-runbook",
             ),
             CriterionSpec("장애 훈련으로 절차 검증", DONE, ["장애 훈련 결과 반영"]),
         ],
@@ -706,7 +743,7 @@ def seed(session: Session) -> None:
         q4,
         onboarding_co,
         "온보딩 가이드 리뉴얼",
-        "가이드 5장 완성 후 신규 입사자 3명 검토",
+        "가이드 5장 완성 후 신규 고객 3곳 사용성 검토",
         [nayoung],
         [
             (
@@ -753,9 +790,10 @@ def seed(session: Session) -> None:
         [nayoung],
         [
             (
-                kpi["profit"],
+                kpi["churn"],
                 CONTRIB,
-                "공통 컴포넌트 재사용 → 화면 개발 시간 단축 → 개발 비용 절감 → 영업이익 개선",
+                "온보딩 화면에 공통 컴포넌트 적용 → 화면마다 다르던 버튼·안내 통일"
+                " → 신규 고객 30일 이탈률 감소",
             )
         ],
     )
@@ -826,18 +864,7 @@ def seed(session: Session) -> None:
         session,
         guide,
         [
-            CriterionSpec(
-                "가이드 1~2장 초안 완성",
-                DONE,
-                ["가이드 1장 '회사 소개' 초안 작성", "리뷰 피드백 반영해서 2장 수정"],
-                "https://wiki.example.com/onboarding/ch1-2",
-            ),
-            CriterionSpec(
-                "가이드 3~5장 초안 완성",
-                DOING,
-                ["신규 입사자 인터뷰 내용 목차에 반영", "가이드 스크린샷 최신 화면으로 교체"],
-            ),
-            CriterionSpec("신규 입사자 3명 검토 완료", TODO),
+            *GUIDE_CRITERIA,
         ],
     )
     add_criteria(

@@ -288,6 +288,7 @@ select:not(.cozy-field):not([multiple]) {
   100% { opacity: 0; transform: translate(-50%, -108%); }
 }
 @media (prefers-reduced-motion: reduce) { .speech-bubble { animation: none; } }
+/* 건물 이름표: 글씨만 (크림색 글씨 테두리로 배경 위에서도 읽힌다) */
 .goal-label { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; cursor: pointer; pointer-events: auto; background: none; border: 0; padding: 0 .4em; color: #3f3a2c; line-height: 1.15; text-shadow: 0 0 .25em #fffdf4, 0 0 .5em #fffdf4, 0 1px 0 #fffdf4; }
 /* 긴 이름은 이웃 건물 이름표와 겹치지 않게 폭을 정해 두 줄까지만 보이고 나머지는 …로 줄인다 (전체 이름은 마우스를 올리면 마을 말풍선과 같은 모양으로 보인다).
    한글은 낱말 단위로 줄을 바꾸고, 띄어쓰기 없이 긴 이름만 아무 데서나 끊는다 */
@@ -739,14 +740,122 @@ select:not(.cozy-field):not([multiple]) {
     #fffdf8; /* 여러 겹 배경에서 색은 맨 아래 한 겹에만 올 수 있어서, 유리 색은 같은 색 그라데이션 한 겹으로 둔다 */
 }
 
-/* 새 방명록 알림: 긴 이름 말풍선(.goal-label-full)·인사 말풍선과 같은 크림색·나무색 테두리 */
+/* 새 방명록 알림: 링링이가 방명록 포스트잇 한 장을 들고 오른쪽 아래로 뛰어 들어온다.
+   포스트잇은 방명록 게시판 메모(.sticky-note)와 같은 종이색·도토리 압정(.sticky-tape), 링링이 손 쪽으로 살짝 기울인다 */
 .guestbook-toast {
-  position: fixed; right: 16px; top: 112px; z-index: 30; display: block;
-  max-width: min(90vw, 320px); padding: 10px 16px; border-radius: 14px;
-  background: #fffaf0; border: 1px solid #c3ac87; box-shadow: 0 8px 20px rgb(80 60 30 / .16);
-  font-size: 14px; font-weight: 600; line-height: 1.4; color: #4b5141; text-align: left; word-break: keep-all; overflow-wrap: anywhere;
-  transition: background 150ms ease, transform 150ms ease;
+  position: fixed; right: 16px; bottom: 56px; z-index: 30; display: flex; align-items: flex-end;
+  width: min(360px, calc(100vw - 24px)); pointer-events: none;
+  animation: guestbook-toast-in 520ms cubic-bezier(.2, .9, .3, 1.25) both;
 }
-.guestbook-toast:hover { background: #fff6e4; transform: translateY(-1px); }
-.guestbook-toast:focus-visible { outline: 2px solid #b5855a; outline-offset: 3px; }
-@media (min-width: 640px) { .guestbook-toast { top: 80px; } }
+@keyframes guestbook-toast-in { from { opacity: 0; transform: translateX(40px) translateY(10px); } to { opacity: 1; transform: none; } }
+.guestbook-toast-note {
+  position: relative; flex: 1; min-width: 0; margin-right: -36px; margin-bottom: 30px; pointer-events: auto;
+  border-radius: 3px; background: #fbf0c8; rotate: -3deg; transform-origin: 100% 60%;
+  box-shadow: 0 1px 1px rgb(60 40 20 / .12), 0 16px 26px -16px rgb(60 40 20 / .6);
+  animation: guestbook-note-wave 2.8s ease-in-out 700ms infinite;
+}
+/* 종이 아래 모서리가 살짝 말려 올라간 그림자 */
+.guestbook-toast-note::after { content: ""; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; background: linear-gradient(135deg, transparent 50%, rgb(120 90 40 / .14) 50%, #f1e1a8 60%); border-radius: 0 0 3px 0; }
+@keyframes guestbook-note-wave { 0%, 100% { rotate: -3deg; } 50% { rotate: -1.2deg; } }
+.guestbook-toast-note .sticky-tape { left: 22px; }
+.guestbook-toast-main { display: block; width: 100%; padding: 20px 52px 16px 18px; text-align: left; border-radius: 3px; }
+.guestbook-toast-main:focus-visible, .guestbook-toast-close:focus-visible { outline: 2px solid #b5855a; outline-offset: 2px; }
+.guestbook-toast-cta { display: inline-block; margin-top: 8px; font-size: 12.5px; font-weight: 800; color: var(--color-bark); }
+.guestbook-toast-main:hover .guestbook-toast-cta { text-decoration: underline; text-underline-offset: 3px; }
+.guestbook-toast-close { position: absolute; top: 8px; right: 26px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; color: #a08a6c; transition: background 150ms ease, color 150ms ease; }
+.guestbook-toast-close:hover { background: rgb(160 120 60 / .14); color: #6b4a2b; }
+/* 링링이: 포스트잇 오른쪽 아래에 서서 종이 모서리를 든다 */
+.guestbook-toast-agent { position: relative; z-index: 1; flex-shrink: 0; width: 96px; height: auto; pointer-events: none; filter: drop-shadow(0 8px 10px rgb(60 40 20 / .22)); animation: agent-hop 1.6s ease-in-out infinite; transform-origin: 50% 100%; }
+@media (max-width: 640px) {
+  .guestbook-toast { left: 12px; right: 12px; width: auto; bottom: 52px; }
+  .guestbook-toast-agent { width: 78px; }
+  .guestbook-toast-note { margin-bottom: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .guestbook-toast, .guestbook-toast-note, .guestbook-toast-agent { animation: none; } }
+
+/* ---------- 지난 분기 앨범 ---------- */
+.album-cover {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px 20px;
+  padding: 22px 24px; border: 1px solid #ebe3d2; border-radius: 22px;
+  background: linear-gradient(135deg, rgb(255 246 214 / .9), rgb(255 253 248 / .95) 55%, rgb(238 243 230 / .9));
+  box-shadow: 0 1px 0 #fff inset, 0 12px 28px -20px rgb(120 90 50 / .45);
+}
+/* 나무 단면: 옅고 진한 나이테를 번갈아 그린 원. 가운데에 분기 이름 */
+.album-ring {
+  position: relative; grid-row: span 1; display: grid; place-items: center; width: 84px; aspect-ratio: 1; border-radius: 50%;
+  background:
+    radial-gradient(circle, #f6e2b8 0 16%, transparent 17%),
+    repeating-radial-gradient(circle, #e9c890 0 7px, #d6a865 7px 9px, #efd3a0 9px 15px, #c99556 15px 16px);
+  box-shadow: 0 0 0 5px #b98a55, 0 0 0 7px #8f6337, 0 10px 18px -8px rgb(90 60 30 / .6);
+}
+.album-ring span { position: relative; padding: 2px 8px; border-radius: 999px; background: rgb(255 251 241 / .92); font-family: var(--font-display); font-size: 15px; font-weight: 800; color: #6b4a2a; }
+.album-stats { grid-column: 1 / -1; }
+@media (min-width: 640px) {
+  .album-cover { grid-template-columns: auto minmax(0, 1fr); column-gap: 28px; }
+  .album-ring { width: 112px; grid-row: span 2; }
+  .album-stats { grid-column: 2; }
+}
+.album-stat { padding: 8px 12px; border-radius: 14px; background: rgb(255 255 255 / .7); box-shadow: 0 0 0 1px #ebe3d2 inset; }
+/* 건물 한 채를 담은 사진 카드 */
+.album-card {
+  display: block; overflow: hidden; height: 100%; border: 1px solid #ebe3d2; border-radius: 20px; background: rgb(255 253 248 / .95);
+  box-shadow: 0 8px 24px -18px rgb(120 90 50 / .45); transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.album-card:hover { transform: translateY(-3px) rotate(-.3deg); box-shadow: 0 16px 28px -18px rgb(120 90 50 / .55); }
+.album-card:focus-visible { outline: 2px solid var(--color-leaf-deep); outline-offset: 3px; }
+.album-card-art { height: 168px; padding: 10px 0 0; background: linear-gradient(180deg, #e3f1fb 0%, #f4f8ec 62%, #dfe9c9 62%, #d2e0b8 100%); border-bottom: 1px solid #ebe3d2; }
+@media (prefers-reduced-motion: reduce) { .album-card, .album-card:hover { transition: none; transform: none; } }
+
+/* ---------- 우체통 ---------- */
+.mailbox-count { min-width: 20px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; text-align: center; }
+.mailbox-count.is-alert { background: var(--color-lemon); color: #6b4f12; }
+.mailbox-count.is-new { background: var(--color-wood); color: #6b4a2b; }
+.news-box { overflow: hidden; border: 1px solid #ebe3d2; border-radius: 18px; background: rgb(255 253 248 / .95); }
+.news-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid #f1ebdd; }
+.news-row:first-child { border-top: 0; }
+.news-row.is-unread { background: #fffaf0; }
+.news-icon { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: #f6ecdc; color: var(--color-bark); }
+.news-icon.is-flower { background: var(--color-leaf-soft); color: var(--color-leaf-deep); }
+.news-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--color-ink-soft); }
+.news-row.is-unread .news-title { font-weight: 700; color: var(--color-ink); }
+.news-dot { flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px; background: var(--color-bark); }
+.news-body { margin-top: 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; color: var(--color-ink-soft); }
+.news-action { font-size: 13px; font-weight: 700; color: var(--color-bark); text-underline-offset: 3px; }
+.news-action:hover { text-decoration: underline; }
+.news-action:disabled { opacity: .5; }
+/* 확인할 일지: 왼쪽 작은 달력 + 오른쪽 내용. 소식 목록(.news-box)과 같은 종이 */
+.letter-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; padding: 16px 18px 18px;
+  border: 1px solid #ebe3d2; border-radius: 18px; background: rgb(255 253 248 / .95);
+  box-shadow: 0 8px 22px -20px rgb(120 90 50 / .5);
+}
+.date-tile {
+  align-self: start; display: flex; flex-direction: column; align-items: center; width: 52px; overflow: hidden; border-radius: 12px;
+  background: #fff; box-shadow: 0 0 0 1px #ebe3d2, 0 4px 10px -6px rgb(120 90 50 / .45); line-height: 1;
+}
+.date-tile-month { align-self: stretch; padding: 4px 0 3px; background: var(--color-bark); color: #fff8ee; font-size: 10.5px; font-weight: 800; text-align: center; letter-spacing: .02em; }
+.date-tile-day { padding-top: 6px; font-family: var(--font-display); font-size: 20px; font-weight: 800; color: #3b3226; }
+.date-tile-dow { padding: 3px 0 6px; font-size: 10.5px; font-weight: 700; color: var(--color-ink-soft); }
+.letter-choice {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--color-leaf-line); border-radius: 14px;
+  background: var(--color-leaf-soft); color: #3f4035; font-size: 14px; text-align: left; cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.letter-choice:hover:not(:disabled) { background: #e2ecd6; border-color: var(--color-leaf-deep); transform: translateY(-1px); }
+.letter-choice:focus-visible { outline: 2px solid var(--color-leaf-deep); outline-offset: 2px; }
+.letter-choice:disabled { opacity: .5; cursor: default; }
+.letter-choice.is-plain { justify-content: center; border-color: #e2dccd; background: #fffdf8; }
+.letter-meter { position: relative; flex-shrink: 0; width: 52px; height: 6px; overflow: hidden; border-radius: 999px; background: rgb(111 143 94 / .18); }
+.letter-meter span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--color-leaf-deep); }
+@media (max-width: 480px) { .letter-card { gap: 12px; padding: 14px; } .letter-meter { width: 32px; } .date-tile { width: 44px; } .date-tile-day { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { .letter-choice, .letter-choice:hover:not(:disabled) { transition: none; transform: none; } }
+
+/* 해결 가이드 리포트 옆 '링링이가 거친 단계': 리포트와 같은 흰 카드 + 세로 타임라인 */
+.ringring-steps { height: fit-content; padding: 20px; border: 1px solid #ebe3d2; border-radius: 22px; background: #fff; box-shadow: 0 8px 24px -16px rgb(120 90 50 / .28); }
+.ringring-timeline { margin-top: 16px; }
+.ringring-timeline-item { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
+/* 동그라미 사이를 잇는 선. 마지막 단계 아래에는 없다 */
+.ringring-timeline-item:not(:last-child)::before { content: ""; position: absolute; left: 14.5px; top: 32px; bottom: 2px; width: 1.5px; border-radius: 1px; background: #ecd6b2; }
+.ringring-timeline-item:last-child > div { padding-bottom: 0; }
+.ringring-timeline-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #fbf1e1; color: #9a6a40; box-shadow: 0 0 0 1px #ecd6b2 inset; }
+.ringring-timeline-item:last-child .ringring-timeline-icon { background: var(--color-leaf-soft); color: var(--color-leaf-deep); box-shadow: 0 0 0 1px var(--color-leaf-line) inset; }

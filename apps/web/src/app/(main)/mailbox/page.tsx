@@ -2,11 +2,10 @@
 
 import clsx from "clsx";
 import { useState } from "react";
-import { MailboxReports } from "@/components/mailbox/MailboxReports";
+import { MailboxNews } from "@/components/mailbox/MailboxNews";
 import { PendingLinks } from "@/components/mailbox/PendingLinks";
-import { WeeklyReportCard } from "@/components/mailbox/WeeklyReportCard";
 import { TopBar } from "@/components/ui/TopBar";
-import { useMailboxReports, usePendingLinks } from "@/lib/hooks/queries";
+import { useMailboxNews, usePendingLinks } from "@/lib/hooks/queries";
 
 const TABS = [
   { id: "confirm", label: "확인 필요" },
@@ -16,35 +15,32 @@ const TABS = [
 export default function MailboxPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("confirm");
   const pending = usePendingLinks();
-  const reports = useMailboxReports();
-  const counts = { confirm: pending.data?.length ?? 0, news: reports.data?.filter((r) => !r.readAt).length ?? 0 };
+  const news = useMailboxNews();
+  const counts = { confirm: pending.data?.length ?? 0, news: news.data?.filter((n) => !n.read).length ?? 0 };
 
   return (
     <main>
-      <TopBar title="우체통" icon="mailbox" kicker="MAILBOX" sub="확인이 필요한 일지와 도착한 리포트를 살펴보세요." />
-      <div role="tablist" aria-label="우체통 종류" className="mx-5 lg:mx-0 mb-6 flex gap-7 border-b border-[#d9d9ca]">
+      <TopBar title="우체통" icon="mailbox" kicker="MAILBOX" sub="확인이 필요한 일지와 도착한 리포트·꽃 소식을 살펴보세요." />
+      <div className="mx-5 mb-6 lg:mx-0"><div role="tablist" aria-label="우체통 종류" className="ring-tabs">
         {TABS.map((t) => (
           <button
             key={t.id}
             role="tab"
             type="button"
+            id={`mailbox-tab-${t.id}`}
+            aria-controls="mailbox-panel"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={clsx("-mb-px flex min-h-12 items-center gap-1 border-b-2 px-1 text-[15px] font-semibold transition-colors", tab === t.id ? "border-[var(--color-leaf-deep)] text-[#3f4035]" : "border-transparent text-ink-soft hover:text-[#3f4035]")}
+            className="ring-tab inline-flex items-center gap-1.5"
           >
             {t.label}
-            {counts[t.id] > 0 && <span className="ml-1 rounded-md bg-[var(--color-leaf-soft)] px-1.5 text-[11px] text-[var(--color-leaf-ink)]">{counts[t.id]}</span>}
+            {counts[t.id] > 0 && <span className={clsx("mailbox-count", t.id === "confirm" ? "is-alert" : "is-new")}>{counts[t.id]}</span>}
           </button>
         ))}
-      </div>
-      <div role="tabpanel" className="px-5 lg:px-0">
+      </div></div>
+      <div id="mailbox-panel" role="tabpanel" aria-labelledby={`mailbox-tab-${tab}`} className="px-5 lg:px-0">
         {tab === "confirm" && <PendingLinks />}
-        {tab === "news" && (
-          <div className="flex flex-col gap-7">
-            <MailboxReports />
-            <WeeklyReportCard />
-          </div>
-        )}
+        {tab === "news" && <MailboxNews />}
       </div>
     </main>
   );

@@ -32,7 +32,7 @@
 ---
 
 <div align="center">
-<img src="apps/web/public/art/agent/agent-legs.webp" alt="링링이" width="130" />
+<img src="apps/web/public/art/agent/agent-ringring.webp" alt="링링이" width="130" />
 
 **링링이** · 그루터기 단면에 새싹이 난 Ringtopia의 AI 도우미예요
 </div>

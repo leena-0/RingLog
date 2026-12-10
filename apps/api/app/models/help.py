@@ -97,3 +97,4 @@ class Flower(Base):
     problem_text: Mapped[str] = mapped_column(Text)
     solution_text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    read_at: Mapped[datetime | None]  # 정원 주인이 우체통 '소식'에서 이 꽃 알림을 읽은 시각

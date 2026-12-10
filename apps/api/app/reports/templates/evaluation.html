@@ -9,9 +9,9 @@
 
 <div class="tiles">
   <div class="tile"><b>{{ f.goals | length }}개</b><span>참여 목표</span></div>
-  <div class="tile"><b>{{ f.total_period_days }}일</b><span>작업일 (목표별 합)</span></div>
+  <div class="tile"><b>{{ f.total_period_days }}일</b><span>목표별 작업일 합계</span><small>같은 날 두 목표를 했으면 2일</small></div>
   <div class="tile"><b>{{ f.active_dates }}일</b><span>성과가 있는 날</span></div>
-  <div class="tile"><b>{{ f.total_done_items }}개</b><span>인정된 수행 항목</span></div>
+  <div class="tile"><b>{{ f.total_done_items }}개</b><span>인정된 수행 항목{% if f.multi_goal_items %} (중복 제외){% endif %}</span>{% if f.multi_goal_items %}<small>두 목표에 걸린 {{ f.multi_goal_items }}개는 한 번만 셈</small>{% endif %}</div>
   <div class="tile"><b>{{ f.resolved_blockers | length }}건</b><span>해결한 문제 (성과 집계 밖)</span></div>
 </div>
 
@@ -19,14 +19,16 @@
 <div class="rule">{{ rule }} KPI 값과 층수는 기간 마지막 날(목표 분기가 먼저 끝나면 분기 마지막 날) 기준이고, 달성률은 (현재값 – 시작값) ÷ (목표값 – 시작값)입니다. 측정 대상 KPI만 달성률을 계산합니다. 완료 기준 상태는 참여자가 보고한 값이며 패키지 생성 시점 기준입니다.</div>
 
 <h2>목표별 실질 진척도</h2>
+{% if f.multi_goal_items %}<p class="note">두 목표에 함께 연결된 수행 항목 {{ f.multi_goal_items }}개는 목표마다 근거로 보여 줍니다. 그래서 목표별 인정 항목을 더하면 위 합계({{ f.total_done_items }}개)보다 {{ f.multi_goal_items }}개 많습니다.</p>{% endif %}
 {% for g in f.goals %}
 <div class="goal">
+  <div class="keep">
   <div class="goal-head">
     <h3>{{ g.title }}<span class="badge">{{ "정량" if g.kind == "quantitative" else "정성" }}</span>{% if g.is_shared %}<span class="badge">공동</span>{% endif %}{% if g.status == "completed" %}<span class="badge">완공</span>{% endif %}</h3>
     <span class="dim">{{ g.company_title or "" }}</span>
   </div>
   <table>
-    <tr><th>기간 중 내 작업일</th><th>내 누적 작업일</th><th>건물 층수{% if g.is_shared %} (참여자 합){% endif %}</th><th>인정된 수행 항목</th></tr>
+    <thead><tr><th>기간 중 내 작업일</th><th>내 누적 작업일</th><th>건물 층수{% if g.is_shared %} (참여자 합){% endif %}</th><th>인정된 수행 항목</th></tr></thead>
     <tr>
       <td>{{ g.period_days }}일</td>
       <td>{{ g.my_total_days }}일</td>
@@ -34,20 +36,23 @@
       <td>{{ g.done_items }}개</td>
     </tr>
   </table>
+  </div>
   {% if g.kind == "quantitative" %}
     {% for k in g.kpis if k.role == "measured" %}
     <div><b>{{ k.name }}</b>: 시작 {{ k.baseline | num(k.unit) }} → 현재 {{ k.current | num(k.unit) }} → 목표 {{ k.target | num(k.unit) }} · 달성률 <b>{{ k.achievement_pct | num("%") }}</b></div>
     {% endfor %}
   {% endif %}
-  {{ m.kpi_table(g) }}
-  {% if g.done_criteria %}<div class="dim">완료 기준: {{ g.done_criteria }}</div>{% endif %}
+  <div class="keep">{{ m.kpi_table(g) }}</div>
+  <div class="keep">
+  {% if g.done_criteria %}<div class="dim label-line">완료 기준: {{ g.done_criteria }}</div>{% endif %}
   {{ m.criteria_table(g) }}
+  </div>
 
   <h3>임팩트 요약</h3>
   {% if g.goal_id in n.impacts %}
     {% for c in n.impacts[g.goal_id] %}
     <div class="claim"><span class="ai">AI 요약</span>{{ c.text }}
-      {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}
+      {{ m.quotes(c.evidence) }}
     </div>
     {% endfor %}
   {% else %}
@@ -62,10 +67,10 @@
 
 <h2>근거: 날짜별 수행 항목</h2>
 {% for g in f.goals if g.done_by_date %}
-  <h3>{{ g.title }} <span class="dim">· {{ g.period_days }}일</span></h3>
+  <h3>{{ g.title }} <span class="dim">· 작업일 {{ g.period_days }}일</span></h3>
   {% for day, evs in g.done_by_date %}
     <div class="day">{{ day | ymd }}</div>
-    {% for e in evs %}{{ m.quote(e, show_date=False) }}{% endfor %}
+    {{ m.quotes(evs, show_date=False) }}
   {% endfor %}
 {% else %}
   <p class="dim">인정된 수행 항목이 없습니다.</p>
@@ -91,7 +96,7 @@
   <p class="dim">AI가 위 근거로 작성한 초안입니다. 그대로 제출하지 말고, 일지에 없는 맥락과 본인의 판단을 더해 셀프리뷰로 다시 써 주세요.</p>
   {% for c in n.review %}
   <div class="claim"><span class="ai">AI 초안</span>{% if c.label %}<span class="badge">{{ c.label }}</span> {% endif %}{{ c.text }}
-    {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}
+    {{ m.quotes(c.evidence) }}
   </div>
   {% endfor %}
 {% else %}
@@ -102,7 +107,7 @@
 <p class="dim">확인 대기(pending)·거절(rejected) 연결은 작업일과 성과에 넣지 않았습니다.</p>
 {% if f.excluded %}
 <table>
-  <tr><th>날짜</th><th>항목</th><th>유형</th><th>목표</th><th>상태</th></tr>
+  <thead><tr><th>날짜</th><th>항목</th><th>유형</th><th>목표</th><th>상태</th></tr></thead>
   {% for x in f.excluded %}
   <tr>
     <td>{{ x.work_date | ymd }}</td>

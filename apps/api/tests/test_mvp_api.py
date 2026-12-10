@@ -28,7 +28,9 @@ from app.models import (
     JournalItem,
     LinkSource,
     LinkStatus,
+    MailboxItem,
     Quarter,
+    ReportKind,
     User,
 )
 from app.routers import village as village_router
@@ -233,7 +235,8 @@ class TestVillage:
         assert v["rings"] == [{"quarter_id": world["q3"].id, "label": "2026 Q3",
                                "goal_count": 1, "completed_count": 1}]  # fmt: skip
         assert [f["topic"] for f in v["flowers"]] == ["막힌 일"]
-        assert v["mailbox_count"] == 1  # 후보가 둘이어도 항목 하나
+        # 확인 필요 1건(후보가 둘이어도 항목 하나) + 읽지 않은 꽃 알림 1건
+        assert v["mailbox_count"] == 2
 
     def test_slack_village_snapshot(self, client: TestClient, world: dict) -> None:
         """Slack 홈 탭 그림용. 로그인 대신 서명한 token, 그림에 안 쓰는 꽃 내용은 비운다."""
@@ -485,3 +488,58 @@ class TestMailbox:
             )
         )
         assert statuses == {LinkStatus.REJECTED}  # 목표 밖 업무
+
+
+class TestMailboxNews:
+    def test_news_lists_reports_and_flowers(
+        self, client: TestClient, session: Session, world: dict
+    ) -> None:
+        na, ye = world["users"]["이나영"], world["users"]["이예린"]
+        session.add_all(
+            [
+                MailboxItem(user_id=na.id, kind=ReportKind.WEEKLY, period_start=date(2026, 11, 30),
+                            period_end=date(2026, 12, 6), title="11/30–12/6 주간 리포트",
+                            filename="w.pdf", pdf=b"%PDF", created_at=datetime(2026, 12, 7, 9)),
+                MailboxItem(user_id=na.id, kind=ReportKind.QUARTER, period_start=date(2026, 7, 1),
+                            period_end=date(2026, 9, 30), title="2026 Q3 평가 근거",
+                            filename="q.pdf", pdf=b"%PDF", created_at=datetime(2026, 10, 1, 9),
+                            read_at=datetime(2026, 10, 2)),
+                MailboxItem(user_id=ye.id, kind=ReportKind.WEEKLY, period_start=date(2026, 11, 30),
+                            period_end=date(2026, 12, 6), title="예린 주간", filename="y.pdf",
+                            pdf=b"%PDF", created_at=datetime(2026, 12, 7, 9)),
+            ]
+        )  # fmt: skip
+        session.commit()
+        news = client.get("/api/mailbox/news", headers=h(na)).json()
+        assert [(n["kind"], n["title"], n["read"]) for n in news] == [
+            ("weekly", "주간 리포트가 도착했어요", False),
+            ("flower", "정원에 꽃이 피었어요", False),
+            ("quarter", "분기 평가 근거 패키지가 도착했어요", True),
+        ]  # 최근 것부터, 남의 리포트는 없다
+        assert "막힌 일" in news[1]["body"] and news[1]["flower_id"]
+        assert news[0]["report_id"] and news[0]["period_end"] == "2026-12-06"
+        # 우체통 숫자 = 확인 필요 1 + 안 읽은 소식 2
+        assert client.get("/api/village", headers=h(na)).json()["mailbox_count"] == 3
+
+    def test_read_flower_and_read_all(
+        self, client: TestClient, session: Session, world: dict
+    ) -> None:
+        na, ye = world["users"]["이나영"], world["users"]["이예린"]
+        [flower] = client.get("/api/mailbox/news", headers=h(na)).json()
+        url = f"/api/mailbox/flowers/{flower['flower_id']}/read"
+        assert client.post(url, headers=h(ye)).status_code == 404  # 남의 꽃
+        assert client.post(url, headers=h(na)).status_code == 204
+        assert client.get("/api/mailbox/news", headers=h(na)).json()[0]["read"]
+        assert client.get("/api/village", headers=h(na)).json()["mailbox_count"] == 1
+        session.add(
+            MailboxItem(user_id=na.id, kind=ReportKind.HALF, period_start=date(2026, 7, 1),
+                        period_end=date(2026, 12, 31), title="반기", filename="h.pdf",
+                        pdf=b"%PDF")
+        )  # fmt: skip
+        session.commit()
+        assert client.get("/api/village", headers=h(na)).json()["mailbox_count"] == 2
+        assert client.post("/api/mailbox/news/read-all", headers=h(na)).status_code == 204
+        news = client.get("/api/mailbox/news", headers=h(na)).json()
+        assert all(n["read"] for n in news) and len(news) == 2
+        # 확인 필요 항목은 답해야 사라진다
+        assert client.get("/api/village", headers=h(na)).json()["mailbox_count"] == 1

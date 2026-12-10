@@ -16,7 +16,7 @@ export type CharacterId = (typeof CHARACTERS)[number]["id"];
 
 /**
  * 사람(얼굴·머리 모양). 모자(CHARACTERS)와 따로 고른다.
- * 그림: people.png(모자 없는 4명) + people-cloth.png(옷 영역) + hats-<사람>.png(그 사람 머리에 맞춘 모자 6종).
+ * 그림: people.webp(모자 없는 4명) + people-cloth.webp(옷 영역) + hats-<사람>.webp(그 사람 머리에 맞춘 모자 6종).
  * 고른 모자가 곧 안전모라서 공사장에서도 같은 모자를 쓴다. 그림은 apps/web/scripts/art/로 다시 만든다.
  */
 export const PEOPLE = [

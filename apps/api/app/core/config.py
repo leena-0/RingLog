@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = "gemma3:4b"
     llm_timeout: float = 120
+    # 마지막 요청 뒤 모델을 메모리에 남겨 두는 시간 (Ollama keep_alive). 기본 5분이면 한동안 일지가
+    # 없다가 들어올 때마다 모델을 다시 올리느라(CPU 서버에서 수십 초) 연결이 늦어진다.
+    llm_keep_alive: str = "30m"
     # 일지 → 목표 연결만 다른 모델로 돌릴 때. 비우면 llm_model.
     # 어떤 모델이 충분히 정확한지는 app.evals.link_goals로 비교한다.
     link_model: str = ""

@@ -42,19 +42,19 @@ export default function LoginPage() {
       <span className="login-cloud login-drift left-[40%] top-[3%] w-[90px] [animation-delay:-2s]" aria-hidden="true" />
       <LoginScene />
       {/* 앞쪽 큰 캐릭터: 왼쪽 여자, 오른쪽 남자, 가운데 아래 링링이 */}
-      <Hero person="girl2" kind="blossom" outfit="mint" className="login-wave bottom-[-3%] left-[-4%] w-[min(46vw,460px)]" />
-      <Hero person="boy1" kind="acorn" outfit="lemon" className="login-hop bottom-[-3%] right-[-4%] w-[min(46vw,460px)]" />
+      <Hero person="girl2" kind="blossom" outfit="mint" className="login-wave bottom-[-3%] left-[-4%] w-[min(46vw,calc(460*var(--u)))]" />
+      <Hero person="boy1" kind="acorn" outfit="lemon" className="login-hop bottom-[-3%] right-[-4%] w-[min(46vw,calc(460*var(--u)))]" />
       <Image src="/art/agent/agent-ringring.webp" alt="" width={360} height={404} unoptimized priority
-        className="login-bounce pointer-events-none absolute bottom-[19%] left-[calc(50%-min(30vw,330px))] z-[5] hidden w-[min(20vw,170px)] md:block" />
+        className="login-bounce pointer-events-none absolute bottom-[19%] left-[calc(50%-min(30vw,calc(330*var(--u))))] z-[5] hidden w-[min(20vw,calc(170*var(--u)))] md:block" />
       <div className="relative z-10 flex min-h-dvh flex-col items-center justify-between px-6 pb-safe pt-safe">
         <div className="mt-[4vh] text-center">
           <h1 className="login-pop mx-auto w-fit drop-shadow-[0_6px_0_rgb(255_255_255_/_.75)]">
-            <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-auto w-[min(92vw,760px)]" priority unoptimized />
+            <Image src="/ringtopia-logo-brown.webp" alt="Ringtopia" width={1520} height={507} className="h-auto w-[min(92vw,calc(760*var(--u)))]" priority unoptimized />
           </h1>
           <p className="login-ribbon mt-3">오늘의 업무가 <b>나의 역사</b>로 쌓이는 마을</p>
           <p className="login-sub mt-1.5">업무일지를 목표와 이어 건물과 나이테로 키우고,<br className="sm:hidden" /> 내 성장과 기여를 한눈에 돌아봐요</p>
         </div>
-        <div className="mb-[4vh] flex w-full max-w-sm flex-col gap-3">
+        <div className="mb-[4vh] flex w-full max-w-[calc(384*var(--u))] flex-col gap-3">
           {/* 좁은 화면에서는 링링이가 버튼에 가리지 않게 버튼 바로 위에 선다 */}
           <Image src="/art/agent/agent-ringring.webp" alt="" width={360} height={404} unoptimized className="login-bounce pointer-events-none -mb-2 ml-3 w-[92px] self-start md:hidden" />
           <Suspense fallback={null}>{API_MODE === "live" ? <LiveLogin /> : <DemoLogin />}</Suspense>
@@ -210,5 +210,5 @@ function SlackMark() {
     img.src = SLACK_MARK;
   }, []);
   // eslint-disable-next-line @next/next/no-img-element
-  return ready ? <img src={SLACK_MARK} alt="" width={24} height={24} className="size-6" /> : null;
+  return ready ? <img src={SLACK_MARK} alt="" width={24} height={24} className="size-[calc(24*var(--u,1px))]" /> : null;
 }

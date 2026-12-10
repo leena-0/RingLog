@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { GoalForm } from "@/components/goals/GoalForm";
+import { GoalForm } from "@/components/goal/GoalForm";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
 import { useColleagues, useCompanyGoals, useCreateGoal, useMe } from "@/lib/hooks/queries";

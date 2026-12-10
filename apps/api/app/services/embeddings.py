@@ -55,7 +55,14 @@ class OllamaEmbedder:
         if not texts:
             return []
         try:
-            res = self.client.post("/api/embed", json={"model": self.model, "input": list(texts)})
+            res = self.client.post(
+                "/api/embed",
+                json={
+                    "model": self.model,
+                    "input": list(texts),
+                    "keep_alive": settings.llm_keep_alive,
+                },
+            )
             res.raise_for_status()
             vectors = res.json()["embeddings"]
         except (httpx.HTTPError, KeyError, ValueError) as e:

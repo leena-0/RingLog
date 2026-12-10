@@ -34,14 +34,21 @@ export const keys = {
   departments: ["departments"] as const,
 };
 
+/**
+ * Slack 일지는 서버가 받아서 AI가 목표에 연결하기까지 시간이 걸린다(수 초~수십 초).
+ * 그동안 화면을 새로고침하지 않아도 건물·근거 일지·확인 필요가 바뀌도록, 화면을 보고 있는 동안만
+ * 이 간격으로 다시 불러온다. (다른 탭에 있을 때는 부르지 않는다. 내용이 같으면 화면도 그대로다)
+ */
+const LIVE = { refetchInterval: 15_000 } as const;
+
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
-export const useVillage = (enabled = true) => useQuery({ queryKey: keys.village, queryFn: api.village, enabled });
-export const useGoal = (id: number) => useQuery({ queryKey: keys.goal(id), queryFn: () => api.goal(id) });
+export const useVillage = (enabled = true) => useQuery({ queryKey: keys.village, queryFn: api.village, enabled, ...LIVE });
+export const useGoal = (id: number) => useQuery({ queryKey: keys.goal(id), queryFn: () => api.goal(id), ...LIVE });
 export const useCompanyGoals = () => useQuery({ queryKey: keys.companyGoals, queryFn: api.companyGoals });
 export const useColleagues = () => useQuery({ queryKey: keys.colleagues, queryFn: api.colleagues });
 export const useNeighbors = () => useQuery({ queryKey: keys.neighbors, queryFn: api.neighbors });
 export const useAlbum = (id: number) => useQuery({ queryKey: keys.album(id), queryFn: () => api.album(id) });
-export const usePendingLinks = () => useQuery({ queryKey: keys.pending, queryFn: api.pendingLinks });
+export const usePendingLinks = () => useQuery({ queryKey: keys.pending, queryFn: api.pendingLinks, ...LIVE });
 export const useHelpCards = () => useQuery({ queryKey: keys.helpCards, queryFn: api.helpCards });
 export const useHelpCard = (id: number) => useQuery({ queryKey: keys.helpCard(id), queryFn: () => api.helpCard(id) });
 export const useCompanySummary = () => useQuery({ queryKey: keys.company, queryFn: api.companySummary });

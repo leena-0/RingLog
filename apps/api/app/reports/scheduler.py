@@ -121,12 +121,16 @@ def users_for(session: Session, period: Period, company_id: int | None) -> list[
         Journal.work_date >= period.start, Journal.work_date <= period.end
     )
     # 업무일지 AI 분석에 동의한 사람에게만 리포트를 만든다. (리포트에 LLM 문장이 들어간다)
+    # 그 기간이 끝나기 전에 동의(가입)한 사람만: 오늘 가입한 사람에게 지난주 리포트를 만들지 않는다.
+    # (이번 분기 목표만 만들어도 지난주와 겹쳐서 가입 직후 빈 '주간 리포트'가 생기던 문제)
     candidates = set(session.scalars(union(members, writers)))
+    period_over = datetime.combine(period.end + timedelta(days=1), datetime.min.time())
     agreed = session.scalars(
         select(User.id).where(
             User.id.in_(candidates),
             User.company_id == company_id,
             User.consented_at.is_not(None),
+            User.consented_at < period_over,
         )
     )
     return sorted(agreed)

@@ -74,6 +74,7 @@ class OllamaLLM:
                     "format": schema,
                     "options": options,
                     "messages": messages,
+                    "keep_alive": settings.llm_keep_alive,
                 }
                 if self.model not in _NO_THINK:
                     payload["think"] = False  # Qwen3 추론 모드를 끄면 훨씬 빠르다.

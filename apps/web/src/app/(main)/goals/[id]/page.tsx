@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { useState } from "react";
-import { DeleteGoalConfirm } from "@/components/goals/DeleteGoal";
+import { DeleteGoalConfirm } from "@/components/goal/DeleteGoal";
 import { FloorProgress } from "@/components/ui/FloorProgress";
 import { Pill } from "@/components/ui/Pill";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";

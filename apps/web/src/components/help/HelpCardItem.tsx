@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { HelpCard, HelpCardStatus } from "@/lib/api/types";
-import { Pill, type Tone } from "../../ui/Pill";
+import { Pill, type Tone } from "../ui/Pill";
 
 export const STATUS: Record<HelpCardStatus, { label: string; tone: Tone }> = {
   draft: { label: "새 카드", tone: "gray" },

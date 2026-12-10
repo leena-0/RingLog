@@ -738,3 +738,15 @@ select:not(.cozy-field):not([multiple]) {
     linear-gradient(color-mix(in srgb, var(--glass-tint) 58%, transparent), color-mix(in srgb, var(--glass-tint) 58%, transparent)),
     #fffdf8; /* 여러 겹 배경에서 색은 맨 아래 한 겹에만 올 수 있어서, 유리 색은 같은 색 그라데이션 한 겹으로 둔다 */
 }
+
+/* 새 방명록 알림: 긴 이름 말풍선(.goal-label-full)·인사 말풍선과 같은 크림색·나무색 테두리 */
+.guestbook-toast {
+  position: fixed; right: 16px; top: 112px; z-index: 30; display: block;
+  max-width: min(90vw, 320px); padding: 10px 16px; border-radius: 14px;
+  background: #fffaf0; border: 1px solid #c3ac87; box-shadow: 0 8px 20px rgb(80 60 30 / .16);
+  font-size: 14px; font-weight: 600; line-height: 1.4; color: #4b5141; text-align: left; word-break: keep-all; overflow-wrap: anywhere;
+  transition: background 150ms ease, transform 150ms ease;
+}
+.guestbook-toast:hover { background: #fff6e4; transform: translateY(-1px); }
+.guestbook-toast:focus-visible { outline: 2px solid #b5855a; outline-offset: 3px; }
+@media (min-width: 640px) { .guestbook-toast { top: 80px; } }

@@ -43,12 +43,10 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <SiteHeader me={me.data} />
       {/* 처음 온 사람: 링링이가 탭을 옮겨 다니며 안내한다 */}
       <GuideTour userId={me.data.id} name={me.data.name} />
-      {Boolean(guestbook.data?.unreadCount) && <button type="button"
-        className="fixed right-4 top-28 z-30 max-w-[min(90vw,320px)] rounded-2xl border-2 border-[#c39962] bg-[#fff5dc] px-4 py-3 text-left text-sm font-semibold text-[#725748] shadow-lg sm:top-20"
+      {Boolean(guestbook.data?.unreadCount) && <button type="button" className="guestbook-toast"
         onClick={() => path === "/" ? window.dispatchEvent(new Event("open-guestbook")) : router.push("/?guestbook=1")}
         aria-label={`새 방명록 ${guestbook.data?.unreadCount}개 확인하기`}>
-        💌 {guestbook.data?.latestAuthorName}님이 방명록을 남겼어요
-        <span className="ml-2 rounded-full bg-[#c85f5f] px-2 py-0.5 text-xs text-white">{guestbook.data?.unreadCount}</span>
+        {guestbook.data?.latestAuthorName}님이 방명록을 남겼어요
       </button>}
       {immersive ? <>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>

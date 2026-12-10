@@ -5,8 +5,8 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { LandBackdrop } from "@/components/village/LandBackdrop";
-import { landOf, landSky } from "@/lib/customize";
+import { SkyBackdrop } from "@/components/village/SkyBackdrop";
+import { landOf } from "@/lib/customize";
 import { VillageScene } from "@/components/village/VillageScene";
 import { GuestbookDialog } from "@/components/guestbook/GuestbookDialog";
 import { ErrorBox, Loading } from "@/components/ui/States";
@@ -25,9 +25,8 @@ export default function VisitPage() {
   return (
     // main에 position을 주지 않아야 아래 하늘이 레이아웃 셸(헤더 포함) 전체에 깔린다
     <main className="flex min-h-0 flex-1 flex-col px-2 pb-1 sm:px-6">
-      {/* 내 마을과 같은 모습: 화면 전체에 주인의 하늘과 떨어지는 잎 */}
-      <div className="absolute inset-0 -z-10" style={{ background: landSky(land) }} aria-hidden="true" />
-      <LandBackdrop land={land} />
+      {/* 내 마을과 같은 배경: 주인이 고른 땅의 풍경 그림, 양옆 구름, 떨어지는 잎 (layout의 내 마을과 같은 SkyBackdrop) */}
+      <SkyBackdrop theme={land} />
       <div className="relative mx-auto mt-3 min-h-0 w-full max-w-[1440px] flex-1">
         <Link href="/" className="candy candy-white absolute left-2 top-2 z-10">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>

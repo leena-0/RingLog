@@ -8,7 +8,9 @@
   기억했다가, 모든 데이터를 지우고 시연 데이터를 넣은 뒤 같은 이름의 사람에게 다시 붙인다.
   그래서 같은 Slack 계정으로 로그인하면 시연 마을이 보인다. 캐릭터·가입 상태는 아래 촬영 설정을 따른다.
 - 부서: 경영지원팀·서비스기획팀·개발팀·디자인팀·마케팅팀·고객성공팀
-- 사람: 이나영(관리자, 경영지원팀), 이예린(팀원, 고객성공팀), 박서연(개발팀), 김도윤(고객성공팀)
+- 사람: 이나영(관리자, 서비스기획팀), 이예린(팀원, 고객성공팀), 박서연(개발팀), 김도윤(고객성공팀)
+  이나영은 기획자라 고객 온보딩 가이드·결제 안정화 기획·디자인 시스템 정리를 맡는다.
+  (경영지원팀으로 두면 결제 API·환불 버그 일을 하는 것처럼 보여 직무와 업무가 맞지 않았다)
 - 시연: 관리자 이나영은 가입(부서 추가)·상위 목표 만들기만, 나머지는 팀원 이예린이 보여 준다.
   촬영 중 관리자가 상위 목표 3개를 새로 만들고, 이예린이 그 아래 '상담 지식베이스 정리'를 만든 뒤
   Slack 일지를 올린다. 그래서 이 목표와 그 상위 목표는 넣지 않는다.
@@ -80,7 +82,7 @@ PROFILE_KEEP = ("person_id", "character_id", "outfit_id", "land_id", "village_na
 
 # 이름, 부서 code, 역할, (사람, 모자, 옷, 땅, 마을 이름)
 PEOPLE = [
-    ("이나영", "mgmt", UserRole.ADMIN, ("girl1", "sprout", "mint", "forest", "이나영의 숲속")),
+    ("이나영", "plan", UserRole.ADMIN, ("girl1", "sprout", "mint", "forest", "이나영의 숲속")),
     ("이예린", "cs", UserRole.MEMBER, ("girl2", "blossom", "pink", "blossom", "이예린의 마을")),
     (
         "박서연",
@@ -492,7 +494,7 @@ def main() -> None:  # noqa: PLR0915 (시연 데이터를 한 흐름으로 읽�
                 g.completed_at = datetime.combine(completed_on, datetime.min.time())
             return g
 
-        guide = goal(onboarding, "온보딩 가이드 리뉴얼", "가이드 5장 완성 후 신규 입사자 3명 검토", [nayoung], [
+        guide = goal(onboarding, "온보딩 가이드 리뉴얼", "가이드 5장 완성 후 신규 고객 3곳 사용성 검토", [nayoung], [
             (kpi["churn"], S.CONTRIB, "온보딩 가이드 개선 → 초기 사용 혼란 감소 → 신규 고객 30일 이탈률 감소"),
             (kpi["dau"], S.CONTRIB, "온보딩을 마친 고객 증가 → 꾸준히 쓰는 고객 증가 → DAU 증가"),
         ])  # fmt: skip
@@ -500,8 +502,9 @@ def main() -> None:  # noqa: PLR0915 (시연 데이터를 한 흐름으로 읽�
             (kpi["payment"], S.MEASURED, "재시도·타임아웃 로직 개선 → 결제 실패율 감소"),
             (kpi["revenue"], S.CONTRIB, "결제 실패 감소 → 결제 완료 건수 증가 → 월매출 증가"),
         ])  # fmt: skip
+        # 상위 목표가 '신규 고객 온보딩'이므로 가설도 온보딩 지표(이탈률)로 잇는다
         design = goal(onboarding, "사내 디자인 시스템 정리", "공통 컴포넌트 20개 문서화", [nayoung], [
-            (kpi["profit"], S.CONTRIB, "공통 컴포넌트 재사용 → 화면 개발 시간 단축 → 영업이익 개선"),
+            (kpi["churn"], S.CONTRIB, "온보딩 화면에 공통 컴포넌트 적용 → 화면마다 다르던 버튼·안내 통일 → 신규 고객 30일 이탈률 감소"),
         ])  # fmt: skip
         faq = goal(onboarding, "신규 고객 FAQ 개편", "FAQ 30개 개편 후 검색 성공률 확인", [nayoung], [
             (kpi["churn"], S.CONTRIB, "FAQ로 스스로 해결 → 초기 이탈 감소"),
@@ -615,13 +618,9 @@ def main() -> None:  # noqa: PLR0915 (시연 데이터를 한 흐름으로 읽�
         for g, specs in past_criteria:
             S.add_criteria(session, g, specs)
         D, P, T = CriterionStatus.DONE, CriterionStatus.IN_PROGRESS, CriterionStatus.TODO
-        S.add_criteria(session, guide, [
-            S.CriterionSpec("가이드 1~2장 초안 완성", D, ["가이드 1장 '회사 소개' 초안 작성", "리뷰 피드백 반영해서 2장 수정"], "https://wiki.example.com/onboarding/ch1-2"),
-            S.CriterionSpec("가이드 3~5장 초안 완성", P, ["신규 입사자 인터뷰 내용 목차에 반영", "가이드 스크린샷 최신 화면으로 교체"]),
-            S.CriterionSpec("신규 입사자 3명 검토 완료", T),
-        ])  # fmt: skip
+        S.add_criteria(session, guide, S.GUIDE_CRITERIA)
         S.add_criteria(session, design, [
-            S.CriterionSpec("컴포넌트 목록과 이름 규칙 정리", P, ["버튼 컴포넌트 variant 정리", "색상 토큰 이름 규칙 초안 작성"]),
+            S.CriterionSpec("컴포넌트 목록과 이름 규칙 정리", P, ["버튼 컴포넌트 variant 정리", "색상 토큰 이름 규칙 초안 작성", "온보딩 화면 공통 컴포넌트 목록 작성"]),
             S.CriterionSpec("공통 컴포넌트 20개 문서화", T),
         ])  # fmt: skip
         S.add_criteria(session, faq, [

@@ -290,7 +290,8 @@ select:not(.cozy-field):not([multiple]) {
   white-space: normal; max-width: 10em; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; padding: 0 .15em;
 }
-/* 긴 이름의 전체 말풍선: 브라우저 기본 툴팁(검은 상자) 대신 마을 말풍선(.map-tooltip, .flower-card)과 같은 크림색·나무색 테두리 */
+/* 긴 이름의 전체 말풍선: 브라우저 기본 툴팁(검은 상자) 대신 마을 말풍선(.map-tooltip, .flower-card)과 같은 크림색·나무색 테두리.
+   마을 건물 이름표와 새 해결 노트의 관련 목표 칸이 같이 쓴다 */
 .goal-label-full {
   position: absolute; left: 50%; bottom: calc(100% + 6px); translate: -50% 0; z-index: 6;
   width: max-content; max-width: min(260px, 60cqw); padding: 7px 12px; border-radius: 12px;
@@ -700,11 +701,13 @@ select:not(.cozy-field):not([multiple]) {
 }
 .newnote-chip:hover { background: #f6eedf; border-style: solid; }
 .newnote-goal {
-  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 38px; padding: 0 16px; border-radius: 999px;
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 38px; padding: 0 16px; border-radius: 999px;
   border: 1.5px solid #e3d6c0; background: #fff; font-size: 14px; font-weight: 700; color: #5d4a38;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
-.newnote-goal:hover { border-color: #d3c1a2; background: #fffaf0; }
+.newnote-goal:hover .goal-label-full, .newnote-goal:focus-visible .goal-label-full { opacity: 1; visibility: visible; }
+/* 마우스를 올리면 위 '이렇게 적어도 돼요' 칩을 눌렀을 때와 같은 베이지색 */
+.newnote-goal:hover { border-color: #d8c7a8; background: #f6eedf; }
 .newnote-goal.is-on { border-color: var(--color-leaf-deep); background: var(--color-leaf-soft); color: var(--color-leaf-ink); }
 .newnote-chip:focus-visible, .newnote-goal:focus-visible { outline: 2px solid #b5855a; outline-offset: 2px; }
 

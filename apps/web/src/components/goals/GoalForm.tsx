@@ -36,7 +36,7 @@ export function GoalForm({
   const [criteria, setCriteria] = useState(initial?.doneCriteria ?? "");
   const [members, setMembers] = useState<number[]>(initial?.memberIds ?? []);
 
-  // 상위 목표를 고르고, 이름과 완료 기준을 채우면 된다 (글자 수 제한은 두지 않는다)
+  // 상위 목표를 고르고, 이름과 완료 기준을 채우면 된다 (최소 글자 수는 없고 최대만 둔다)
   const ready = companyGoalId !== null && title.trim() !== "" && criteria.trim() !== "";
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,13 +80,19 @@ export function GoalForm({
       <div className="cozy-card grid gap-5 p-5 sm:p-6">
         <label className="flex flex-col gap-2">
           <StepTitle n={2} title="내 목표 이름" note="하위 목표" />
-          <input className="cozy-field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 온보딩 가이드 리뉴얼" />
-          <span className="cozy-hint">이 이름이 그대로 건물 이름이 돼요</span>
+          <input className="cozy-field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 온보딩 가이드 리뉴얼" maxLength={TITLE_MAX} />
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="cozy-hint">이 이름이 그대로 건물 이름이 돼요</span>
+            <Count n={title.length} max={TITLE_MAX} />
+          </span>
         </label>
         <label className="flex flex-col gap-2">
           <StepTitle n={3} title="완료 기준" />
-          <textarea className="cozy-field min-h-28 resize-none py-3 leading-relaxed" value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="예: 신규 입사자 온보딩 가이드 5장 전체 공개" />
-          <span className="cozy-hint">AI가 일지를 이 목표에 연결할 때도 기준 문장으로 써요</span>
+          <textarea className="cozy-field min-h-28 resize-none py-3 leading-relaxed" value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="예: 신규 입사자 온보딩 가이드 5장 전체 공개" maxLength={CRITERIA_MAX} />
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="cozy-hint">AI가 일지를 이 목표에 연결할 때도 기준 문장으로 써요</span>
+            <Count n={criteria.length} max={CRITERIA_MAX} />
+          </span>
         </label>
       </div>
 
@@ -125,6 +131,15 @@ export function GoalForm({
       {Boolean(error) && <ErrorBox error={error} />}
     </form>
   );
+}
+
+/** 목표 이름은 건물 이름표로 쓰여서 짧게, 완료 기준은 문장 몇 개까지 */
+const TITLE_MAX = 30;
+const CRITERIA_MAX = 300;
+
+/** 입력 칸 아래 오른쪽 글자 수 (예: 12/30) */
+function Count({ n, max }: { n: number; max: number }) {
+  return <span className="shrink-0 text-[12px] tabular-nums text-[#a3937a]" aria-hidden="true">{n}/{max}</span>;
 }
 
 /** 단계 번호(나이테 원)와 제목 */

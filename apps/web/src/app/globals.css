@@ -283,7 +283,26 @@ select:not(.cozy-field):not([multiple]) {
 }
 @media (prefers-reduced-motion: reduce) { .speech-bubble { animation: none; } }
 .goal-label { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; cursor: pointer; pointer-events: auto; background: none; border: 0; padding: 0 .4em; color: #3f3a2c; line-height: 1.15; text-shadow: 0 0 .25em #fffdf4, 0 0 .5em #fffdf4, 0 1px 0 #fffdf4; }
-.goal-label-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -.01em; font-size: max(9px, 1.75cqw); }
+/* 긴 이름은 이웃 건물 이름표와 겹치지 않게 폭을 정해 두 줄까지만 보이고 나머지는 …로 줄인다 (전체 이름은 마우스를 올리면 마을 말풍선과 같은 모양으로 보인다).
+   한글은 낱말 단위로 줄을 바꾸고, 띄어쓰기 없이 긴 이름만 아무 데서나 끊는다 */
+.goal-label-title {
+  font-family: var(--font-display); font-weight: 800; letter-spacing: -.01em; font-size: max(9px, 1.75cqw);
+  white-space: normal; max-width: 10em; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; padding: 0 .15em;
+}
+/* 긴 이름의 전체 말풍선: 브라우저 기본 툴팁(검은 상자) 대신 마을 말풍선(.map-tooltip, .flower-card)과 같은 크림색·나무색 테두리 */
+.goal-label-full {
+  position: absolute; left: 50%; bottom: calc(100% + 6px); translate: -50% 0; z-index: 6;
+  width: max-content; max-width: min(260px, 60cqw); padding: 7px 12px; border-radius: 12px;
+  background: #fffaf0; border: 1px solid #c3ac87; box-shadow: 0 8px 20px rgb(80 60 30 / .16);
+  font-size: 13px; font-weight: 600; line-height: 1.4; color: #4b5141; text-align: center; text-shadow: none;
+  white-space: normal; word-break: keep-all; overflow-wrap: anywhere;
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 120ms ease-out, visibility 120ms;
+}
+.goal-label:hover, .goal-label:focus-visible { z-index: 6; }
+.goal-label:hover .goal-label-full, .goal-label:focus-visible .goal-label-full { opacity: 1; visibility: visible; }
+/* 이웃 마을 이름표는 누를 수 없지만, 이름 위에 마우스를 올리면 말풍선은 보이게 한다 */
+.goal-label-static { cursor: default; }
 .goal-label-meta { font-size: max(7px, .9cqw); font-weight: 600; color: #6c6650; margin-top: .25em; }
 .ring-label { position: absolute; transform: translate(-50%, -50%); background: none; border: 0; padding: .15em .5em; cursor: pointer; white-space: nowrap; font-size: max(8px, 1.5cqw); font-weight: 700; color: #77522e; text-shadow: 0 0 2px #ffe9c1, 0 0 2px #ffe9c1, 0 1px 0 #ffe9c1; }
 .ring-label:focus-visible { outline: 2px solid var(--color-leaf-deep); outline-offset: 2px; border-radius: 8px; }

@@ -12,9 +12,10 @@ const TONES = {
 
 export type Tone = keyof typeof TONES;
 
-export function Pill({ tone = "gray", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
+/** wrap: 긴 글(KPI 설명 등)을 칸 안에서 줄바꿈한다. 기본은 한 줄 */
+export function Pill({ tone = "gray", children, className, wrap = false }: { tone?: Tone; children: ReactNode; className?: string; wrap?: boolean }) {
   return (
-    <span className={clsx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-[family-name:var(--font-display)] whitespace-nowrap", TONES[tone], className)}>
+    <span className={clsx("inline-flex items-center gap-1 px-2.5 py-0.5 text-[12px] font-[family-name:var(--font-display)]", wrap ? "max-w-full whitespace-normal break-keep [overflow-wrap:anywhere] rounded-[10px] leading-snug" : "whitespace-nowrap rounded-full", TONES[tone], className)}>
       {children}
     </span>
   );

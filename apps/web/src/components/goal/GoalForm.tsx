@@ -68,7 +68,7 @@ export function GoalForm({
                   <span className="block text-[15.5px] font-bold text-[#3b3226]">{c.title}</span>
                   <span className="mt-1.5 flex flex-wrap gap-1.5">
                     {c.source === "lemonbase" && <Pill tone="lemon">레몬베이스</Pill>}
-                    <Pill tone="sky">{c.kpi ? `KPI · ${c.kpi}` : "정성 목표"}</Pill>
+                    <Pill tone="sky" wrap>{c.kpi ? `KPI · ${c.kpi}` : "정성 목표"}</Pill>
                   </span>
                 </span>
               </label>
@@ -88,7 +88,7 @@ export function GoalForm({
         </label>
         <label className="flex flex-col gap-2">
           <StepTitle n={3} title="완료 기준" />
-          <textarea className="cozy-field min-h-28 resize-none py-3 leading-relaxed" value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="예: 신규 입사자 온보딩 가이드 5장 전체 공개" maxLength={CRITERIA_MAX} />
+          <textarea className="cozy-field min-h-28 resize-none leading-relaxed" value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="예: 신규 입사자 온보딩 가이드 5장 전체 공개" maxLength={CRITERIA_MAX} />
           <span className="flex items-baseline justify-between gap-3">
             <span className="cozy-hint">AI가 일지를 이 목표에 연결할 때도 기준 문장으로 써요</span>
             <Count n={criteria.length} max={CRITERIA_MAX} />
@@ -98,7 +98,8 @@ export function GoalForm({
 
       <fieldset className="cozy-card p-5 sm:p-6">
         <StepTitle n={4} title="함께하는 동료" note="공동 목표일 때만" />
-        <div className="mt-3 flex flex-wrap gap-2">
+        {colleagues.length === 0 && <p className="cozy-hint mt-2">같은 회사 동료가 가입하면 여기서 함께할 동료를 고를 수 있어요</p>}
+        <div className={clsx("flex flex-wrap gap-2", colleagues.length > 0 && "mt-3")}>
           {colleagues.map((u) => {
             const on = members.includes(u.id);
             return (

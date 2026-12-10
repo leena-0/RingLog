@@ -78,18 +78,22 @@ def handle_event(
     session_factory: Callable[[], Session] = SessionLocal,
     link: Linker | None = None,
     team_id: str | None = None,
-) -> None:
-    """team_id: 이벤트가 온 워크스페이스. 그 회사의 업무일지 채널 메시지만 받는다."""
+) -> str | None:
+    """team_id: 이벤트가 온 워크스페이스. 그 회사의 업무일지 채널 메시지만 받는다.
+
+    일지를 저장(또는 수정)해 분류까지 돌렸으면 그 일지를 쓴 Slack 사용자 id를 돌려준다.
+    부르는 쪽이 그 사람의 앱 홈 마을 그림을 미리 바꿔 둘 수 있게.
+    """
     subtype = event.get("subtype")
     with session_factory() as session:
         company_id, channel_id = workspaces.journal_target(session, team_id)
         session.commit()  # 기본 워크스페이스 회사를 처음 만들었으면 저장
         if not channel_id or event.get("channel") != channel_id:
-            return
+            return None
         if subtype == "message_deleted":
             if delete_message(session, channel_id, event["deleted_ts"]):
                 logger.info("일지 삭제 ts=%s", event["deleted_ts"])
-            return
+            return None
         if subtype == "message_changed":
             msg = {**event["message"], "channel": channel_id}
             journal = update_message(session, channel_id, msg["ts"], msg.get("text", ""))
@@ -97,7 +101,7 @@ def handle_event(
                 logger.info("일지 수정 ts=%s", msg["ts"])
                 if link:
                     link(session, journal)
-                return
+                return msg.get("user")
             event = msg  # 저장된 적 없는 메시지가 수정되면 새 일지로 본다.
         if is_journal_message(event, channel_id):
             journal = save_message(session, event, profile_fetcher(client), company_id)
@@ -105,6 +109,23 @@ def handle_event(
                 logger.info("일지 저장 id=%s user=%s", journal.id, journal.user_id)
                 if link:
                     link(session, journal)
+                return event.get("user")
+    return None
+
+
+def refresh_home_after_journal(
+    slack_user_id: str,
+    client: WebClient,
+    session_factory: Callable[[], Session],
+    team_id: str | None,
+) -> None:
+    """일지를 반영한 뒤 그 사람의 앱 홈을 다시 게시한다. 실패해도 일지 처리는 그대로 둔다."""
+    try:
+        with session_factory() as session:
+            company_id, _ = workspaces.journal_target(session, team_id)
+        publish_home(slack_user_id, client, profile_fetcher(client), session_factory, company_id)
+    except Exception:
+        logger.warning("일지 반영 후 앱 홈 다시 게시 실패 user=%s", slack_user_id, exc_info=True)
 
 
 def authorize_from_db(
@@ -157,7 +178,12 @@ def create_app(
 
     @app.event("message")
     def on_message(event: dict[str, Any], client: WebClient, context, body) -> None:
-        handle_event(event, client, session_factory, link=link, team_id=_team(context, body))
+        team_id = _team(context, body)
+        writer = handle_event(event, client, session_factory, link=link, team_id=team_id)
+        if writer:
+            # 일지가 건물에 반영되면 앱 홈도 바로 다시 게시한다. Slack이 이때 마을 그림을 가져가서
+            # 그림이 미리 그려지므로, 사람이 앱 홈을 열 때 기다리지 않는다.
+            refresh_home_after_journal(writer, client, session_factory, team_id)
 
     @app.event("app_home_opened")
     def on_home_opened(event: dict[str, Any], client: WebClient, context, body) -> None:

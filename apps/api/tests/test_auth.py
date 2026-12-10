@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -483,6 +483,16 @@ class TestConsent:
         for u in (stranger, agreed):
             journal(session, u)
         assert users_for(session, week_of(date(2026, 12, 1)), None) == [agreed.id]
+
+    def test_no_report_for_week_before_joining(self, session: Session) -> None:
+        """오늘 가입한 사람에게 가입 전 주의 주간 리포트를 만들지 않는다."""
+        old, new = make_member("예전부터"), make_member("오늘 가입")
+        new.consented_at = datetime(2026, 12, 11, 3, 10)
+        session.add_all([old, new])
+        session.commit()
+        for u in (old, new):
+            journal(session, u)
+        assert users_for(session, week_of(date(2026, 12, 1)), None) == [old.id]
 
 
 # ---------- Slack 일지 수집과의 관계 ----------

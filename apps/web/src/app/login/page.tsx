@@ -49,7 +49,7 @@ export default function LoginPage() {
       <div className="relative z-10 flex min-h-dvh flex-col items-center justify-between px-6 pb-safe pt-safe">
         <div className="mt-[4vh] text-center">
           <h1 className="login-pop mx-auto w-fit drop-shadow-[0_6px_0_rgb(255_255_255_/_.75)]">
-            <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-auto w-[min(92vw,760px)]" priority unoptimized />
+            <Image src="/ringtopia-logo-brown.webp" alt="Ringtopia" width={1520} height={507} className="h-auto w-[min(92vw,760px)]" priority unoptimized />
           </h1>
           <p className="login-ribbon mt-3">오늘의 업무가 <b>나의 역사</b>로 쌓이는 마을</p>
           <p className="login-sub mt-1.5">업무일지를 목표와 이어 건물과 나이테로 키우고,<br className="sm:hidden" /> 내 성장과 기여를 한눈에 돌아봐요</p>

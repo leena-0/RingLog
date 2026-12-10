@@ -2,9 +2,9 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { HelpChat } from "@/components/mailbox/help/HelpChat";
-import { STATUS } from "@/components/mailbox/help/HelpCardItem";
-import { HelpReport } from "@/components/mailbox/help/HelpReport";
+import { HelpChat } from "@/components/help/HelpChat";
+import { STATUS } from "@/components/help/HelpCardItem";
+import { HelpReport } from "@/components/help/HelpReport";
 import { Pill } from "@/components/ui/Pill";
 import { ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";

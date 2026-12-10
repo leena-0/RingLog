@@ -62,6 +62,11 @@ services:
   ollama:
     image: ollama/ollama:latest
     profiles: ["llm"]
+    environment:
+      # 일지 분류 모델과 해결 경험 검색(임베딩) 모델을 둘 다 메모리에 올려 둔다.
+      # 하나만 올리면 둘을 번갈아 쓸 때마다 모델을 다시 읽느라 일지 연결이 늦어진다.
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_KEEP_ALIVE: "30m"
     volumes:
       - ollama-models:/root/.ollama
     restart: unless-stopped

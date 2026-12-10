@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { HelpCardItem } from "@/components/mailbox/help/HelpCardItem";
+import { HelpCardItem } from "@/components/help/HelpCardItem";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
 import { TopBar } from "@/components/ui/TopBar";
 import { Agent } from "@/components/ui/Agent";

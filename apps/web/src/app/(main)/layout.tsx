@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { GuideTour } from "@/components/ui/GuideTour";
 import { ErrorBox } from "@/components/ui/States";
-import { LandBackdrop } from "@/components/village/LandBackdrop";
+import { SkyBackdrop } from "@/components/village/SkyBackdrop";
 import { landOf, landSky } from "@/lib/customize";
 import { useGuestbookNotifications, useMe } from "@/lib/hooks/queries";
 
@@ -39,7 +39,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   return (
     // 모든 페이지가 같은 틀: 헤더는 위에 고정, 스크롤은 헤더 아래 본문에서만. 그래서 로고·상단 탭이 페이지마다 같은 자리에 있다
     <div className={immersive ? "relative isolate flex h-dvh flex-col overflow-hidden" : "detail-shell flex h-dvh flex-col overflow-hidden"} style={home ? { background: landSky(landOf(me.data.profile.landId)) } : undefined}>
-      {home && <LandBackdrop land={landOf(me.data.profile.landId)} />}
+      {home && <SkyBackdrop theme={landOf(me.data.profile.landId)} />}
       <SiteHeader me={me.data} />
       {/* 처음 온 사람: 링링이가 탭을 옮겨 다니며 안내한다 */}
       <GuideTour userId={me.data.id} name={me.data.name} />

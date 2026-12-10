@@ -750,3 +750,21 @@ select:not(.cozy-field):not([multiple]) {
 .guestbook-toast:hover { background: #fff6e4; transform: translateY(-1px); }
 .guestbook-toast:focus-visible { outline: 2px solid #b5855a; outline-offset: 3px; }
 @media (min-width: 640px) { .guestbook-toast { top: 80px; } }
+
+/* ---------- 우체통 ---------- */
+.mailbox-count { min-width: 20px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; text-align: center; }
+.mailbox-count.is-alert { background: var(--color-lemon); color: #6b4f12; }
+.mailbox-count.is-new { background: var(--color-wood); color: #6b4a2b; }
+.news-box { overflow: hidden; border: 1px solid #ebe3d2; border-radius: 18px; background: rgb(255 253 248 / .95); }
+.news-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid #f1ebdd; }
+.news-row:first-child { border-top: 0; }
+.news-row.is-unread { background: #fffaf0; }
+.news-icon { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: #f6ecdc; color: var(--color-bark); }
+.news-icon.is-flower { background: var(--color-leaf-soft); color: var(--color-leaf-deep); }
+.news-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--color-ink-soft); }
+.news-row.is-unread .news-title { font-weight: 700; color: var(--color-ink); }
+.news-dot { flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px; background: var(--color-bark); }
+.news-body { margin-top: 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; color: var(--color-ink-soft); }
+.news-action { font-size: 13px; font-weight: 700; color: var(--color-bark); text-underline-offset: 3px; }
+.news-action:hover { text-decoration: underline; }
+.news-action:disabled { opacity: .5; }

@@ -89,6 +89,8 @@ export interface MockStore {
   nextId: number;
   /** 내 계정에서 고친 부서·직무. 없으면 기본값 */
   accounts?: Record<number, { departmentId: number; jobTitle: string | null }>;
+  /** 읽은 소식 key (report:<id> / flower:<id>). 이번 분기 전 소식은 처음부터 읽음 */
+  newsRead?: string[];
 }
 
 /** 해결 경험. 백엔드 시드(app/seed.py SOLVED)와 같은 문장 (+ mock 전용 디자인 토큰 1개) */

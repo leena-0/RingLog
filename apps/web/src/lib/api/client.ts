@@ -14,7 +14,7 @@ import type {
   HelpCardDetail,
   HelpReportEdit,
   JournalResult,
-  MailboxReport,
+  MailboxNews,
   Me,
   PendingLink,
   User,
@@ -22,7 +22,6 @@ import type {
   SignupDetails,
   UpdateGoalInput,
   Village,
-  WeeklyReport,
 } from "./types";
 
 /**
@@ -77,12 +76,13 @@ export interface RingtopiaApi {
   // 우체통
   pendingLinks(): Promise<PendingLink[]>;
   resolveLink(linkId: number, goalId: number | null): Promise<void>; // null = 목표 밖 업무
-  weeklyReport(): Promise<WeeklyReport>;
-  evidencePdfUrl(quarterId: number): string;
   /** PDF를 받아 파일로 저장한다. 실패하면 ApiError (화면에서 문장을 보여 준다) */
   downloadPdf(url: string, filename: string): Promise<void>;
-  mailboxReports(): Promise<MailboxReport[]>;
-  mailboxReportPdfUrl(id: number): string;
+  /** 소식: 도착한 리포트와 받은 꽃 (최근 것부터) */
+  mailboxNews(): Promise<MailboxNews[]>;
+  mailboxReportPdfUrl(id: number): string; // 처음 받으면 읽음이 된다
+  readFlower(id: number): Promise<void>;
+  readAllNews(): Promise<void>;
 
   // 도움: 막힌 일 도우미
   helpCards(): Promise<HelpCard[]>;
@@ -233,11 +233,11 @@ export const liveApi: RingtopiaApi = {
     http<HelpCardDetail>(`/api/help-cards/${id}/choose`, { method: "POST", json: { solutionId } }),
   editHelpReport: (id, edit) => http<HelpCardDetail>(`/api/help-cards/${id}/report`, { method: "PATCH", json: edit }),
   deleteHelpCard: (id) => http<void>(`/api/help-cards/${id}`, { method: "DELETE" }),
-  weeklyReport: () => http<WeeklyReport>("/api/reports/weekly?week=last"),
-  evidencePdfUrl: (quarterId) => `${BASE}/api/reports/evidence.pdf?quarter_id=${quarterId}`,
   downloadPdf: (url, filename) => downloadPdf(url, filename),
-  mailboxReports: () => http<MailboxReport[]>("/api/mailbox/reports"),
+  mailboxNews: () => http<MailboxNews[]>("/api/mailbox/news"),
   mailboxReportPdfUrl: (id) => `${BASE}/api/mailbox/reports/${id}/pdf`,
+  readFlower: (id) => http<void>(`/api/mailbox/flowers/${id}/read`, { method: "POST" }),
+  readAllNews: () => http<void>("/api/mailbox/news/read-all", { method: "POST" }),
 
   companySummary: () => http<CompanyGoalSummary[]>("/api/company-goals/summary?quarter=current"),
   companyGoalItems: () => http<CompanyGoalItem[]>("/api/company-goals/items?quarter=current"),

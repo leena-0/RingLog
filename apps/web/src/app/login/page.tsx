@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import Image from "next/image";
+import { Jua } from "next/font/google";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -26,12 +27,15 @@ const SLACK_ERRORS: Record<string, string> = {
   enterprise_install: "조직(Enterprise Grid) 전체 설치는 아직 지원하지 않아요. 워크스페이스 하나에 설치해 주세요.",
 };
 
+/** 로고 밑 소개 글씨 글꼴 (주아) */
+const jua = Jua({ weight: "400", subsets: ["latin"], variable: "--font-login", display: "swap" });
+
 /** Slack 워크스페이스 ID (T...) */
 const TEAM_ID = /^[TE][A-Z0-9]{2,30}$/;
 
 export default function LoginPage() {
   return (
-    <main className="login-stage relative isolate min-h-dvh overflow-hidden">
+    <main className={`login-stage ${jua.variable} relative isolate min-h-dvh overflow-hidden`}>
       <LandBackdrop land={landOf("forest")} />
       <span className="login-cloud login-drift left-[6%] top-[8%] w-[160px]" aria-hidden="true" />
       <span className="login-cloud login-drift right-[8%] top-[14%] w-[120px] [animation-delay:-5s]" aria-hidden="true" />
@@ -45,7 +49,7 @@ export default function LoginPage() {
       <div className="relative z-10 flex min-h-dvh flex-col items-center justify-between px-6 pb-safe pt-safe">
         <div className="mt-[4vh] text-center">
           <h1 className="login-pop mx-auto w-fit drop-shadow-[0_6px_0_rgb(255_255_255_/_.75)]">
-            <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-auto w-[min(84vw,560px)]" priority unoptimized />
+            <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-auto w-[min(92vw,760px)]" priority unoptimized />
           </h1>
           <p className="login-ribbon mt-3">오늘의 업무가 <b>나의 역사</b>로 쌓이는 마을</p>
           <p className="login-sub mt-1.5">업무일지를 목표와 이어 건물과 나이테로 키우고,<br className="sm:hidden" /> 내 성장과 기여를 한눈에 돌아봐요</p>

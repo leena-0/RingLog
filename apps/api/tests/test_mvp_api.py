@@ -186,6 +186,28 @@ class TestLogin:
         assert client.get("/api/me").status_code == 401
         assert client.post("/auth/dev-login", json={"user_id": 999}).status_code == 404
 
+    def test_changes_refresh_slack_home(
+        self, client: TestClient, world: dict, session: Session, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """마을을 바꾸는 요청이 성공하면 그 사람의 Slack 앱 홈을 다시 게시하도록 예약한다."""
+        from app.slack import home_refresh
+
+        scheduled: list[str | None] = []
+        monkeypatch.setattr(home_refresh, "schedule", scheduled.append)
+        na = world["users"]["이나영"]
+        na.slack_user_id = "U_NA"
+        session.commit()
+        body = {
+            "character_id": "mushroom",
+            "outfit_id": "sky",
+            "land_id": "beach",
+            "village_name": "숲",
+        }
+        client.get("/api/me", headers=h(na))
+        assert scheduled == []  # 읽기만 하면 예약하지 않는다
+        client.put("/api/me/profile", json=body, headers=h(na))
+        assert scheduled == ["U_NA"]
+
     def test_profile_and_colleagues(self, client: TestClient, world: dict) -> None:
         na = world["users"]["이나영"]
         body = {

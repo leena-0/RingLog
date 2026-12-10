@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useState } from "react";
 import type { HelpSolution } from "@/lib/api/types";
+import { Agent } from "../../ui/Agent";
 import { Pill } from "../../ui/Pill";
 
 /** 동료 해결 경험(익명) 최대 3개 중 하나를 고른다. 고른 경험 주인 정원에 꽃이 핀다. */
@@ -19,10 +20,13 @@ export function SolutionPicker({
 
   if (solutions.length === 0) {
     return (
-      <div className="rounded-[22px] border-2 border-dashed border-line bg-white/60 p-4 text-center">
-        <p className="font-[family-name:var(--font-display)] text-[16px]">비슷한 해결 경험을 찾지 못했어요</p>
-        <p className="mt-1 text-[13px] text-ink-soft">대화한 내용만으로 해결 가이드를 만들어 드릴게요.</p>
-        <button type="button" className="candy mt-3" disabled={busy} onClick={() => onChoose(null)}>
+      // 링링이가 직접 알려 주는 안내 카드: 테두리 없는 크림색 바탕, 버튼은 다른 주요 버튼처럼 나무색.
+      // 가운데 정렬로 시무룩한 링링이 → 안내 → 버튼 순서로 쌓는다
+      <div className="flex flex-col items-center rounded-[20px] bg-[#fffaf0] px-5 py-6 text-center sm:px-6">
+        <Agent pose="sad" size={72} alt="시무룩한 링링이" />
+        <p className="mt-3 text-[16px] font-bold text-[#3b3226]">비슷한 해결 경험을 찾지 못했어요</p>
+        <p className="mt-1 text-[13.5px] leading-6 text-[#6b5a46]">대화한 내용만으로 해결 가이드를 만들어 드릴게요.</p>
+        <button type="button" className="candy candy-wood mt-4 w-full sm:w-auto sm:min-w-48" disabled={busy} onClick={() => onChoose(null)}>
           {busy ? "가이드 만드는 중…" : "해결 가이드 받기"}
         </button>
       </div>

@@ -7,6 +7,8 @@ const POSES = {
   arms: { src: "/art/agent/agent-ringring.webp", width: 360, height: 404 },
   /** 같은 전신을 작게. 해결 노트 대화창 */
   avatar: { src: "/art/agent/agent-ringring-avatar.webp", width: 96, height: 108 },
+  /** 시무룩한 링링이(눈썹이 처지고 눈물 한 방울, 두 팔을 내림). 해결 경험을 찾지 못했을 때 */
+  sad: { src: "/art/agent/agent-ringring-sad.webp", width: 360, height: 414 },
   /** 안전모를 쓴 전신. 페이지를 찾지 못할 때 */
   hardhat: { src: "/art/agent/agent-hardhat.webp", width: 480, height: 539 },
 } as const;

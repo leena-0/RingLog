@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { useState } from "react";
+import { DeleteGoalConfirm } from "@/components/goals/DeleteGoal";
 import { FloorProgress } from "@/components/ui/FloorProgress";
 import { Pill } from "@/components/ui/Pill";
 import { Empty, ErrorBox, Loading } from "@/components/ui/States";
@@ -11,7 +12,7 @@ import { PaintedFace } from "@/components/village/ArtSprite";
 import { BUILDING_SCALE, PaintedBuilding, buildingHeight } from "@/components/village/PaintedBuilding";
 import type { Goal } from "@/lib/api/types";
 import { shortDate, percent } from "@/lib/format";
-import { useCompleteGoal, useGoal, useMe } from "@/lib/hooks/queries";
+import { useCompleteGoal, useDeleteGoal, useGoal, useMe } from "@/lib/hooks/queries";
 
 export default function GoalDetailPage() {
   const router = useRouter();
@@ -19,7 +20,9 @@ export default function GoalDetailPage() {
   const me = useMe();
   const { data: g, isPending, error } = useGoal(id);
   const complete = useCompleteGoal();
+  const remove = useDeleteGoal();
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [tab, setTab] = useState<DetailTab>("journal");
 
@@ -68,17 +71,32 @@ export default function GoalDetailPage() {
                 <p className="mt-2 text-xs text-ink-soft">확정된 일지가 있는 날 하루 = 작업일 1일 · 5일마다 1층</p>
               </div>
             )}
-            {/* 오른쪽 끝에 같은 크기로: 목표 수정, 그다음(맨 오른쪽) 완료 신고 */}
-            <div className="flex flex-wrap justify-end gap-2">
-              {g.editable && !confirming && (
-                // 삭제는 수정 화면 안에 있다
-                <Link href={`/goals/${g.id}/edit`} className="candy candy-white w-36">
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>
-                  목표 수정
-                </Link>
-              )}
-              {!done && <CompleteBox confirming={confirming} setConfirming={setConfirming} pending={complete.isPending} onComplete={() => complete.mutate(g.id, { onSuccess: () => router.replace("/") })} />}
-            </div>
+            {/* 오른쪽 끝에 같은 크기로: 목표 삭제, 목표 수정, 그다음(맨 오른쪽) 완료 신고. 확인 상자가 열리면 그것만 보인다 */}
+            {deleting ? (
+              <DeleteGoalConfirm
+                shared={g.isShared}
+                pending={remove.isPending}
+                error={remove.error}
+                onCancel={() => setDeleting(false)}
+                onDelete={() => remove.mutate(g.id, { onSuccess: () => router.replace("/goals") })}
+              />
+            ) : (
+              <div className="flex flex-wrap justify-end gap-2">
+                {g.editable && !confirming && g.createdById === me.data?.id && (
+                  <button type="button" className="candy candy-danger w-36" onClick={() => setDeleting(true)}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+                    목표 삭제
+                  </button>
+                )}
+                {g.editable && !confirming && (
+                  <Link href={`/goals/${g.id}/edit`} className="candy candy-white w-36">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>
+                    목표 수정
+                  </Link>
+                )}
+                {!done && <CompleteBox confirming={confirming} setConfirming={setConfirming} pending={complete.isPending} onComplete={() => complete.mutate(g.id, { onSuccess: () => router.replace("/") })} />}
+              </div>
+            )}
           </div>
         </section>
 
@@ -151,5 +169,5 @@ function GoalBuilding({ goal }: { goal: Goal }) {
 }
 
 function CompleteBox({ confirming, setConfirming, pending, onComplete }: { confirming: boolean; setConfirming: (v: boolean) => void; pending: boolean; onComplete: () => void }) {
-  return confirming ? <div className="w-full rounded-2xl border border-[var(--color-leaf-line)] bg-[var(--color-leaf-soft)] p-4"><p className="font-bold">완료 기준을 채웠나요?</p><p className="mt-1 text-sm text-ink-soft">완공하면 크레인이 철수하고 창문에 불이 켜져요.</p><div className="mt-4 flex gap-2"><button type="button" className="candy candy-white flex-1" onClick={() => setConfirming(false)}>아직이요</button><button type="button" className="candy candy-mint flex-1" disabled={pending} onClick={onComplete}>완공하기</button></div></div> : <button type="button" className="candy candy-mint w-36" onClick={() => setConfirming(true)}>완료 신고</button>;
+  return confirming ? <div className="w-full rounded-2xl border border-[var(--color-leaf-line)] bg-[var(--color-leaf-soft)] p-4"><p className="font-bold">완료 기준을 채웠나요?</p><p className="mt-1 text-sm text-ink-soft">완공하면 크레인이 철수하고 창문에 불이 켜져요.</p><div className="mt-4 flex gap-2"><button type="button" className="candy candy-white flex-1" onClick={() => setConfirming(false)}>아직이요</button><button type="button" className="candy candy-mint flex-1" disabled={pending} onClick={onComplete}>완공하기</button></div></div> : <button type="button" className="candy candy-mint w-36" onClick={() => setConfirming(true)}><svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>완료 신고</button>;
 }

@@ -91,8 +91,12 @@ export function useUpdateGoal(id: number) {
   return useMutation({ mutationFn: (input: UpdateGoalInput) => api.updateGoal(id, input), onSuccess: invalidate });
 }
 export function useDeleteGoal() {
-  const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: (id: number) => api.deleteGoal(id), onSuccess: invalidate });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.deleteGoal(id),
+    // 지운 목표 자신은 다시 불러오지 않는다. 다시 불러오면 404가 나서, 목록으로 넘어가기 전에 상세 화면이 '공사 중' 화면으로 바뀐다
+    onSuccess: (_data, id) => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" && !(q.queryKey[0] === "goal" && q.queryKey[1] === id) }),
+  });
 }
 export function useCompleteGoal() {
   const invalidate = useInvalidateAll();

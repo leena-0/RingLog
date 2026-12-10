@@ -15,6 +15,8 @@ import { MAX_RINGS, RingCover, ringBandY } from "./RingCover";
 const ISLAND_SRC_HEIGHT = 1024;
 const ISLAND_WIDTH = 1240;
 const SCENE_WIDTH = 1320;
+/** 이름표가 두 줄을 넘겨 …로 줄어들 만한 길이. 이보다 길면 마우스를 올렸을 때 전체 이름 말풍선을 띄운다 */
+const LABEL_FULL_FROM = 16;
 const ISLAND_X = 600 - ISLAND_WIDTH / 2;
 const ISLAND_X_SCALE = ISLAND_WIDTH / 1536;
 const ISLAND_BOTTOM = 931 / ISLAND_SRC_HEIGHT; // 뿌리 끝(불투명 영역 하단)
@@ -159,7 +161,12 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
       <text y={17} textAnchor="middle" fontSize={15} fontWeight={600} fill="#725748">우체통</text>
     </g>}
     {onOpenGuestbook && <GuestbookBoard x={420} y={gardenY - 20} onOpen={onOpenGuestbook} unreadCount={visiting ? 0 : guestbookUnreadCount} />}
-    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}><PaintedCharacter person={me.personId} kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>}
+    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}>
+      {/* 그림 상자(200×200)는 대부분 투명이라, 상자 전체가 눌리면 아바타 뒤의 건물·부지를 누를 수 없다.
+          그림은 클릭을 받지 않고, 사람 몸 크기의 투명한 판만 클릭을 받는다 */}
+      <g pointerEvents="none"><PaintedCharacter person={me.personId} kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>
+      <rect x={600 - CHARACTER_SIZE * .19} y={avatarY - CHARACTER_SIZE * .78} width={CHARACTER_SIZE * .38} height={CHARACTER_SIZE * .76} rx={CHARACTER_SIZE * .12} fill="transparent" pointerEvents={onEditAvatar ? "all" : "none"} />
+    </g>}
     {tooltip && <g transform={`translate(${tooltip.x} ${tooltip.y})`} pointerEvents="none" aria-hidden="true"><g className="map-tooltip">
       <rect x={-Math.max(66, tooltip.name.length * 14 + 22) / 2} y={-36} width={Math.max(66, tooltip.name.length * 14 + 22)} height={28} rx={10} fill="#fffaf0" stroke="#c3ac87" />
       <path d="M-5 -8L0 -2L5 -8" fill="#fffaf0" />
@@ -176,8 +183,8 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   </div>
   {/* 이웃 마을: 함께 세운 건물의 이름만 */}
   {visiting && !preview && positions.map(({ goal, x, y }) => (
-    <span key={goal.id} className="goal-label pointer-events-none" style={pct(x, y - labelOffset(goal))}>
-      <span className="goal-label-title">{goal.title}</span>
+    <span key={goal.id} className="goal-label goal-label-static" style={pct(x, y - labelOffset(goal))}>
+      <span className="goal-label-title">{goal.title}</span>{goal.title.length > LABEL_FULL_FROM && <span className="goal-label-full" aria-hidden="true">{goal.title}</span>}
     </span>
   ))}
   {!visiting && !preview && positions.map(({ goal, x, y }) => {
@@ -185,7 +192,7 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     return <button key={goal.id} type="button" className="goal-label" style={pct(x, y - labelOffset(goal))}
       onClick={onSelectGoal ? () => onSelectGoal(goal.id) : undefined}
       aria-label={`${goal.title}, ${goal.floors}층, ${goal.workDays}작업일${status ? `, ${status}` : ""}`} tabIndex={-1}>
-      <span className="goal-label-title">{goal.title}</span>
+      <span className="goal-label-title">{goal.title}</span>{goal.title.length > LABEL_FULL_FROM && <span className="goal-label-full" aria-hidden="true">{goal.title}</span>}
       <span className="goal-label-meta" aria-hidden="true">{goal.floors}층 · {goal.workDays}일{status && ` · ${status}`}</span>
     </button>;
   })}

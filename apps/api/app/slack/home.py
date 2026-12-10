@@ -1,4 +1,4 @@
-"""Ringtopia Slack 앱 홈에 사용자별 도시와 우체통 요약을 보여준다."""
+"""Ringtopia Slack 앱 홈에 사용자별 마을과 목표 진행 상황, 업무일지 양식을 보여준다."""
 
 import logging
 from collections.abc import Callable
@@ -6,19 +6,14 @@ from urllib.parse import urljoin
 
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models import (
     Goal,
-    GoalLink,
     GoalMember,
-    Journal,
-    JournalItem,
-    LinkStatus,
-    MailboxItem,
     Quarter,
     User,
 )
@@ -104,20 +99,6 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
         if quarter
         else []
     )
-    report_count = session.scalar(
-        select(func.count(MailboxItem.id)).where(MailboxItem.user_id == user_id)
-    )
-    unread_count = session.scalar(
-        select(func.count(MailboxItem.id)).where(
-            MailboxItem.user_id == user_id, MailboxItem.read_at.is_(None)
-        )
-    )
-    pending_links = session.scalar(
-        select(func.count(GoalLink.id))
-        .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
-        .join(Journal, Journal.id == JournalItem.journal_id)
-        .where(Journal.user_id == user_id, GoalLink.status == LinkStatus.PENDING)
-    )
     web_url = settings.ringlog_web_url.strip()
     base = web_url.rstrip("/") + "/" if web_url else ""
     village_name = (user.village_name if user else None) or f"{name}의 마을"
@@ -198,14 +179,6 @@ def home_view(session: Session, user_id: int, name: str) -> dict:
                 ],
             },
         ]
-    mailbox: dict = {
-        "type": "section",
-        "text": _text(
-            f"저장된 리포트 {report_count or 0}건 (안 읽음 {unread_count or 0}건) · "
-            f"확인할 목표 연결 {pending_links or 0}건"
-        ),
-    }
-    blocks += [{"type": "divider"}, {"type": "header", "text": _text("우체통")}, mailbox]
     return {"type": "home", "blocks": blocks}
 
 

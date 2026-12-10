@@ -26,7 +26,7 @@ def blocks_of(view: dict, kind: str) -> list[dict]:
     return [b for b in view["blocks"] if b["type"] == kind]
 
 
-def test_home_shows_only_owners_city_and_mailbox(session: Session, monkeypatch) -> None:
+def test_home_shows_only_owners_city(session: Session, monkeypatch) -> None:
     world = build_world(session)
     me, mate = world["me"], world["mate"]
     write(session, me, WEEK_START, done("가이드 작성", world["guide"]))
@@ -56,9 +56,8 @@ def test_home_shows_only_owners_city_and_mailbox(session: Session, monkeypatch) 
     assert progress == (  # 마지막 작업일(11/30)이 7일 전이라 공사가 멈춰 있다
         "*🪵 온보딩 가이드*\n작업일 1일 · 다음 층까지 4일 · 최근 7일 작업 없음"
     )
-    assert any("저장된 리포트 1건 (안 읽음 1건)" in t for t in texts(mine))
+    assert "우체통" not in texts(mine)  # 우체통 요약은 홈 탭에 두지 않는다 (웹 우체통에서 본다)
     assert not any("온보딩 가이드" in t for t in texts(colleague))
-    assert not any("저장된 리포트 1건" in t for t in texts(colleague))
     assert not blocks_of(mine, "actions") and not blocks_of(mine, "image")
     # 내 목표 이름을 묶음 제목으로 넣은 업무일지 양식
     template = next(t for t in texts(mine) if t.startswith("```"))
@@ -89,7 +88,7 @@ def test_opening_home_links_existing_user_and_adds_web_links(engine, monkeypatch
     [actions] = blocks_of(view, "actions")
     assert [b["url"] for b in actions["elements"]] == ["https://ringlog.example/"]
     assert [b["text"]["text"] for b in actions["elements"]] == ["Ringtopia로 가기"]
-    assert "accessory" not in view["blocks"][-1]  # 우체통 열기 버튼은 없다
+    assert "우체통" not in [b["text"]["text"] for b in blocks_of(view, "header")]
 
 
 def test_journal_template_lists_goals_in_order() -> None:

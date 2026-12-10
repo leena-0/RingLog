@@ -676,11 +676,13 @@ select:not(.cozy-field):not([multiple]) {
 
 /* 새 해결 노트: 채팅 앱 '새 대화' 첫 화면처럼 링링이가 묻고, 큰 입력 칸 + 예시 칩 + 목표 칩 */
 .newnote {
-  max-width: 720px; padding: 28px; border-radius: 26px; border: 1px solid #ebe3d2;
-  background: radial-gradient(circle at 0% 0%, #fff8e8, transparent 55%), rgb(255 253 248 / .95);
+  /* 해결 노트 목록·목표 화면처럼 넉넉하게. 너무 넓으면 한 줄 입력칸이 휑해서 960px에서 멈춘다 */
+  max-width: 960px; padding: 28px; border-radius: 26px; border: 1px solid #ebe3d2;
+  background: rgb(255 253 248 / .95); /* 다른 카드처럼 그라데이션 없이 한 색 */
   box-shadow: 0 1px 0 #fff inset, 0 18px 40px -26px rgb(92 64 36 / .45);
 }
 @media (min-width: 640px) { .newnote { padding: 36px 40px; } }
+@media (min-width: 1024px) { .newnote { padding: 44px 52px; } }
 .newnote-bubble {
   position: relative; margin-bottom: 18px; padding: 14px 18px; border-radius: 20px 20px 20px 6px;
   border: 2px solid #c9a26f; background: #fffaf0; animation: pop 380ms ease-out both;
@@ -698,7 +700,7 @@ select:not(.cozy-field):not([multiple]) {
 }
 .newnote-chip:hover { background: #f6eedf; border-style: solid; }
 .newnote-goal {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 16px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 38px; padding: 0 16px; border-radius: 999px;
   border: 1.5px solid #e3d6c0; background: #fff; font-size: 14px; font-weight: 700; color: #5d4a38;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }

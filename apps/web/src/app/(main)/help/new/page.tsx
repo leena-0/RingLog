@@ -36,7 +36,8 @@ export default function NewHelpNotePage() {
         {/* 링링이가 먼저 묻는다 */}
         <div className="flex items-end gap-3">
           <Agent pose="arms" size={84} className="agent-hop shrink-0" />
-          <div className="newnote-bubble">
+          {/* 말풍선은 링링이 옆 남은 너비를 다 써서 오른쪽 끝이 아래 입력칸과 맞는다 */}
+          <div className="newnote-bubble min-w-0 flex-1">
             <p className="text-[17px] font-extrabold text-[#3b3226]">어떤 업무에서 막혔나요?</p>
             <p className="mt-1 text-[13.5px] leading-6 text-[#6b5a46]">한 줄이면 충분해요. 노트 제목이 되고, 자세한 상황은 제가 대화로 여쭤볼게요.</p>
           </div>
@@ -66,11 +67,12 @@ export default function NewHelpNotePage() {
         <fieldset className="mt-7">
           <legend className="cozy-label">관련 목표 <small>(선택)</small></legend>
           <p className="cozy-hint mt-0.5">어떤 목표의 일인지 골라 두면 노트 목록에서 함께 보여요.</p>
-          <div className="mt-2.5 flex flex-wrap gap-2" role="radiogroup" aria-label="관련 목표">
+          {/* 같은 너비 칸으로 나눠 양 끝을 위 입력칸과 맞춘다. 칸보다 긴 목표 이름은 …로 줄인다 */}
+          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" role="radiogroup" aria-label="관련 목표">
             {[{ id: null, title: "선택 안 함" }, ...goals.map((g) => ({ id: g.id as number | null, title: g.title }))].map((g) => (
               <button key={g.id ?? "none"} type="button" role="radio" aria-checked={goalId === g.id}
                 className={clsx("newnote-goal", goalId === g.id && "is-on")} onClick={() => setGoalId(g.id)}>
-                {goalId === g.id && <span aria-hidden="true">✓</span>}{g.title}
+                {goalId === g.id && <span aria-hidden="true" className="shrink-0">✓</span>}<span className="truncate">{g.title}</span>
               </button>
             ))}
           </div>

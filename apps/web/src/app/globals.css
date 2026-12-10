@@ -327,9 +327,13 @@ select:not(.cozy-field):not([multiple]) {
 .pb-safe { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .pt-safe { padding-top: max(12px, env(safe-area-inset-top)); }
 
-/* Pointer clicks should not draw the browser’s rectangular focus box. */
-:focus:not(:focus-visible) { outline: none; }
-:focus-visible { outline: 2px solid var(--color-mint-deep); outline-offset: 4px; }
+/* Pointer clicks should not draw the browser’s rectangular focus box.
+   기본 포커스 외곽선은 base 층에 둔다. 층 밖에 두면 Tailwind의 outline-none(유틸리티 층)을 이겨서,
+   테두리를 감싼 상자가 대신 포커스를 보여 주는 칸(해결 노트 제목 칸 등)에도 네모난 초록 외곽선이 한 겹 더 생긴다 */
+@layer base {
+  :focus:not(:focus-visible) { outline: none; }
+  :focus-visible { outline: 2px solid var(--color-mint-deep); outline-offset: 4px; }
+}
 
 /* Village noticeboard and paper guestbook. */
 .guestbook-sign { cursor: pointer; }

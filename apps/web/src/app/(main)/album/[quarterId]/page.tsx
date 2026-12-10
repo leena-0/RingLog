@@ -22,6 +22,22 @@ function BuildingSnapshot({ goal }: { goal: Goal }) {
   );
 }
 
+/** 앨범 표지의 나이테: Ringtopia 아이콘(public/ringtopia-icon-cream.svg)과 같은 새싹 달린 나이테. 가운데에 분기 이름 */
+function AlbumRing({ label }: { label: string }) {
+  return (
+    <svg viewBox="58 40 396 440" className="album-ring" aria-hidden="true">
+      <circle cx="256" cy="274" r="182" fill="#ffe9bf" stroke="#955422" strokeWidth="23" />
+      <circle cx="256" cy="274" r="151" fill="none" stroke="#fff8e7" strokeWidth="14" />
+      <circle cx="256" cy="274" r="107" fill="#edba74" stroke="#955422" strokeWidth="12" />
+      <circle cx="256" cy="274" r="74" fill="none" stroke="#9a5d2b" strokeWidth="12" />
+      <path d="M256 88c-26-34-70-30-75-4-5 28 35 44 75 56 40-12 80-28 75-56-5-26-49-30-75 4Z" fill="#9cac58" stroke="#6e6832" strokeWidth="10" />
+      <path d="M256 140v-51" stroke="#6e6832" strokeWidth="11" strokeLinecap="round" />
+      <circle cx="256" cy="274" r="52" fill="#fff8e7" stroke="#9a5d2b" strokeWidth="8" />
+      <text x="256" y="274" textAnchor="middle" dominantBaseline="central" fontSize="44" fontWeight="800" fill="#6b4a2a" style={{ fontFamily: "var(--font-display)" }}>{label}</text>
+    </svg>
+  );
+}
+
 export default function AlbumPage() {
   const qid = Number(useParams<{ quarterId: string }>()?.quarterId);
   const { data, isPending, error } = useAlbum(qid);
@@ -42,7 +58,7 @@ export default function AlbumPage() {
       <div className="flex flex-col gap-6 px-5 lg:max-w-4xl lg:px-0">
         {/* 나이테 표지: 분기 이름을 새긴 나이테 + 그 분기 숫자 */}
         <section className="album-cover">
-          <div className="album-ring" aria-hidden="true"><span>{data.quarter.label.split(" ")[1] ?? data.quarter.label}</span></div>
+          <AlbumRing label={data.quarter.label.split(" ")[1] ?? data.quarter.label} />
           <div className="min-w-0">
             <p className="detail-kicker">GROWTH RING</p>
             <h2 className="mt-1 font-[family-name:var(--font-display)] text-[20px] font-bold tracking-tight lg:text-[22px]">

@@ -208,7 +208,7 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
       {/* 그림 상자(200×200)는 대부분 투명이라, 상자 전체가 눌리면 아바타 뒤의 건물·부지를 누를 수 없다.
           그림은 클릭을 받지 않고, 사람 몸 크기의 투명한 판만 클릭을 받는다 */}
       <g pointerEvents="none"><PaintedCharacter person={me.personId} kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>
-      <rect x={600 - CHARACTER_SIZE * .19} y={avatarY - CHARACTER_SIZE * .78} width={CHARACTER_SIZE * .38} height={CHARACTER_SIZE * .76} rx={CHARACTER_SIZE * .12} fill="transparent" pointerEvents={onEditAvatar ? "all" : "none"} />
+      <rect className="painted-me-hit" x={600 - CHARACTER_SIZE * .19} y={avatarY - CHARACTER_SIZE * .78} width={CHARACTER_SIZE * .38} height={CHARACTER_SIZE * .76} rx={CHARACTER_SIZE * .12} fill="transparent" pointerEvents={onEditAvatar ? "all" : "none"} />
     </g>}
     {tooltip && <g transform={`translate(${tooltip.x} ${tooltip.y})`} pointerEvents="none" aria-hidden="true"><g className="map-tooltip">
       <rect x={-Math.max(66, tooltip.name.length * 14 + 22) / 2} y={-36} width={Math.max(66, tooltip.name.length * 14 + 22)} height={28} rx={10} fill="#fffaf0" stroke="#c3ac87" />

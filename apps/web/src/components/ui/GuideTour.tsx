@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { setTourStep, useTourStep } from "@/lib/tour";
+import { MAILBOX_TAB_EVENT, setTourStep, useTourStep } from "@/lib/tour";
 import { Agent } from "./Agent";
 
 interface Step {
@@ -13,6 +13,8 @@ interface Step {
    * 선택자는 처음 찾은 하나만 쓰고, "all:"을 붙이면 찾은 것 전부를 감싼다. 없으면 전체를 살짝 어둡게만 한다
    */
   spots?: string[][];
+  /** 우체통 화면에서 열어 둘 탭 (MAILBOX_TAB_EVENT로 우체통 화면에 알린다) */
+  mailboxTab?: "confirm" | "news";
   title: string;
   text: (name: string) => string;
 }
@@ -33,13 +35,21 @@ const STEPS: Step[] = [
     path: "/",
     spots: [[".painted-mailbox"]],
     title: "우체통",
-    text: () => "우체통을 누르면 저에게 온 편지들을 볼 수 있어요.\n새 편지가 오면 Slack 메시지로도 알려 드려요.\n안을 한번 열어 볼까요?",
+    text: () => "어느 목표의 일지인지 애매한 걸 확인해 달라는 요청과\n주간 리포트·평가 근거 패키지 알림이 여기로 와요.\n새로 오면 Slack 메시지로도 알려 드려요.\n안을 한번 열어 볼까요?",
   },
   {
     path: "/mailbox",
-    spots: [['[role="tablist"][aria-label="우체통 종류"]']],
-    title: "확인 필요 · 소식",
-    text: () => "[확인 필요] 어느 목표의 일지인지 헷갈릴 때\n맞는 목표를 골라 달라고 여쭤봐요.\n골라 주기 전에는 작업일에 넣지 않아요.\n\n[소식] 주간 리포트와 분기 근거 PDF,\n정원에 꽃이 핀 소식이 와요.",
+    mailboxTab: "confirm",
+    spots: [["#mailbox-tab-confirm"]],
+    title: "확인 필요 탭",
+    text: () => "어느 목표의 일지인지 제가 헷갈릴 때\n맞는 목표를 골라 달라고 여기서 여쭤봐요.\n골라 주기 전에는 작업일에 넣지 않아요.",
+  },
+  {
+    path: "/mailbox",
+    mailboxTab: "news",
+    spots: [["#mailbox-tab-news"]],
+    title: "소식 탭",
+    text: () => "매주 월요일엔 지난주 주간 리포트가,\n분기·반기가 끝나면 평가 근거 패키지가 PDF로 와요.\n정원에 꽃이 핀 소식도 여기서 볼 수 있어요.",
   },
   {
     path: "/",
@@ -51,7 +61,13 @@ const STEPS: Step[] = [
     path: "/",
     spots: [[".painted-garden"]],
     title: "정원",
-    text: () => "내 해결 경험이 동료에게 도움이 되면 정원에 꽃이 펴요.\n내 캐릭터를 누르면 언제든 다시 꾸밀 수 있어요.",
+    text: () => "동료가 해결 노트에서 막힌 일을 풀 때\n내 해결 경험을 골라 참고하면\n내 정원에 꽃이 한 송이 펴요.",
+  },
+  {
+    path: "/",
+    spots: [[".painted-me-hit"]],
+    title: "내 캐릭터",
+    text: () => "마을 가운데 있는 게 바로 나예요.\n캐릭터를 누르면 언제든 사람·모자·옷 색을\n다시 꾸밀 수 있어요.",
   },
   {
     path: "/goals",
@@ -75,7 +91,7 @@ const STEPS: Step[] = [
     path: "/museum",
     spots: [['.site-nav-link[href="/museum"]']],
     title: "역사 박물관 탭 (준비 중)",
-    text: () => "앞으로 마을은 1년 단위로 새로 생겨요.\n한 해가 끝나면 그해 마을은 역사 박물관에 보관되고,\n내 마을 배경에서도 지난 마을들을 볼 수 있게 할 거예요.",
+    text: () => "마을은 1년 단위로 새로 생겨요.\n한 해가 끝나면 그해 마을은 역사 박물관에 보관되고,\n내 마을 배경에서도 지난 마을들을 볼 수 있게 할 거예요.",
   },
   {
     path: "/",
@@ -143,6 +159,17 @@ export function GuideTour({ userId, name }: { userId: number; name: string }) {
   }, [current]);
 
   useEffect(() => { next.current?.focus(); }, [step]);
+
+  // 우체통 단계: 설명하는 탭을 열어 둔다. 우체통 화면이 늦게 그려지면 첫 알림을 놓치므로 이 단계 동안 잠깐씩 다시 알린다
+  // (투어 중에는 어두운 막이 화면을 덮어 사람이 탭을 바꿀 수 없다)
+  useEffect(() => {
+    const tab = current?.mailboxTab;
+    if (!tab || path !== current.path) return;
+    const send = () => window.dispatchEvent(new CustomEvent(MAILBOX_TAB_EVENT, { detail: tab }));
+    send();
+    const t = window.setInterval(send, 300);
+    return () => window.clearInterval(t);
+  }, [current, path]);
 
   useEffect(() => {
     if (!current) return;

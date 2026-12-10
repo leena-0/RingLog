@@ -1,11 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MailboxNews } from "@/components/mailbox/MailboxNews";
 import { PendingLinks } from "@/components/mailbox/PendingLinks";
 import { TopBar } from "@/components/ui/TopBar";
 import { useMailboxNews, usePendingLinks } from "@/lib/hooks/queries";
+import { MAILBOX_TAB_EVENT } from "@/lib/tour";
 
 const TABS = [
   { id: "confirm", label: "확인 필요" },
@@ -16,6 +17,15 @@ export default function MailboxPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("confirm");
   const pending = usePendingLinks();
   const news = useMailboxNews();
+  // 안내 투어가 '확인 필요'·'소식' 탭을 차례로 열어 보여 준다
+  useEffect(() => {
+    const onTab = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (TABS.some((t) => t.id === id)) setTab(id as (typeof TABS)[number]["id"]);
+    };
+    window.addEventListener(MAILBOX_TAB_EVENT, onTab);
+    return () => window.removeEventListener(MAILBOX_TAB_EVENT, onTab);
+  }, []);
   const counts = { confirm: pending.data?.length ?? 0, news: news.data?.filter((n) => !n.read).length ?? 0 };
 
   return (

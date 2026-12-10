@@ -780,19 +780,12 @@ select:not(.cozy-field):not([multiple]) {
   background: linear-gradient(135deg, rgb(255 246 214 / .9), rgb(255 253 248 / .95) 55%, rgb(238 243 230 / .9));
   box-shadow: 0 1px 0 #fff inset, 0 12px 28px -20px rgb(120 90 50 / .45);
 }
-/* 나무 단면: 옅고 진한 나이테를 번갈아 그린 원. 가운데에 분기 이름 */
-.album-ring {
-  position: relative; grid-row: span 1; display: grid; place-items: center; width: 84px; aspect-ratio: 1; border-radius: 50%;
-  background:
-    radial-gradient(circle, #f6e2b8 0 16%, transparent 17%),
-    repeating-radial-gradient(circle, #e9c890 0 7px, #d6a865 7px 9px, #efd3a0 9px 15px, #c99556 15px 16px);
-  box-shadow: 0 0 0 5px #b98a55, 0 0 0 7px #8f6337, 0 10px 18px -8px rgb(90 60 30 / .6);
-}
-.album-ring span { position: relative; padding: 2px 8px; border-radius: 999px; background: rgb(255 251 241 / .92); font-family: var(--font-display); font-size: 15px; font-weight: 800; color: #6b4a2a; }
+/* 나이테 그림(Ringtopia 아이콘과 같은 모양, album/[quarterId]/page.tsx AlbumRing) */
+.album-ring { display: block; width: 88px; height: auto; filter: drop-shadow(0 8px 10px rgb(90 60 30 / .25)); }
 .album-stats { grid-column: 1 / -1; }
 @media (min-width: 640px) {
   .album-cover { grid-template-columns: auto minmax(0, 1fr); column-gap: 28px; }
-  .album-ring { width: 112px; grid-row: span 2; }
+  .album-ring { width: 116px; grid-row: span 2; }
   .album-stats { grid-column: 2; }
 }
 .album-stat { padding: 8px 12px; border-radius: 14px; background: rgb(255 255 255 / .7); box-shadow: 0 0 0 1px #ebe3d2 inset; }

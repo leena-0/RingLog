@@ -10,6 +10,8 @@ import { useSyncExternalStore } from "react";
 const key = (userId: number) => `ringtopia-tour:${userId}`;
 /** 같은 탭 안에서 투어를 다시 시작했다고 알린다 (localStorage의 storage 이벤트는 다른 탭에만 간다) */
 export const TOUR_EVENT = "ringtopia-tour";
+/** 안내 투어가 우체통 화면에 열어 둘 탭을 알린다 (detail: "confirm" | "news") */
+export const MAILBOX_TAB_EVENT = "ringtopia-mailbox-tab";
 
 export function tourStep(userId: number): number | null {
   try {

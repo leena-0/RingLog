@@ -6,7 +6,7 @@ import { ArtSprite } from "../village/ArtSprite";
 const DEFAULT_MESSAGE = <>찾는 페이지가 없거나 주소가 바뀌었어요.<br />마을로 돌아가서 다시 찾아볼까요?</>;
 
 /** 없는 주소·없는 항목: 안전모를 쓴 AI 도우미가 공사장 앞에 서 있다 */
-export function NotFoundScene({ message = DEFAULT_MESSAGE }: { message?: ReactNode }) {
+export function NotFoundScene({ message = DEFAULT_MESSAGE, kicker = "404 · UNDER CONSTRUCTION" }: { message?: ReactNode; /** 제목 위 작은 영문 글씨 */ kicker?: string }) {
   return (
     <div className="flex w-full flex-col items-center px-5 py-10 text-center">
       <div className="relative w-full max-w-[560px]">
@@ -37,7 +37,7 @@ export function NotFoundScene({ message = DEFAULT_MESSAGE }: { message?: ReactNo
         </svg>
         <Agent pose="hardhat" size={150} alt="안전모를 쓴 AI 도우미" className="absolute bottom-[4%] left-[33%] w-[27%]" />
       </div>
-      <p className="detail-kicker mt-4">404 · UNDER CONSTRUCTION</p>
+      <p className="detail-kicker mt-4">{kicker}</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-[26px] font-bold text-[#3b3226] sm:text-[30px]">이 길은 아직 공사 중이에요</h1>
       <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">{message}</p>
       <Link href="/" className="candy candy-mint mt-6">내 마을로 돌아가기</Link>

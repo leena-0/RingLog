@@ -10,6 +10,7 @@ const links = [
   { href: "/goals", label: "목표" },
   { href: "/help", label: "해결 노트" },
   { href: "/friends", label: "이웃 마을" },
+  { href: "/museum", label: "역사 박물관" },
 ];
 
 export function SiteHeader({ me }: { me: User }) {

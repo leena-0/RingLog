@@ -36,7 +36,8 @@ export function GoalForm({
   const [criteria, setCriteria] = useState(initial?.doneCriteria ?? "");
   const [members, setMembers] = useState<number[]>(initial?.memberIds ?? []);
 
-  const ready = companyGoalId !== null && title.trim().length > 1 && criteria.trim().length > 3;
+  // 상위 목표를 고르고, 이름과 완료 기준을 채우면 된다 (글자 수 제한은 두지 않는다)
+  const ready = companyGoalId !== null && title.trim() !== "" && criteria.trim() !== "";
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ready || companyGoalId === null) return;
@@ -79,7 +80,7 @@ export function GoalForm({
       <div className="cozy-card grid gap-5 p-5 sm:p-6">
         <label className="flex flex-col gap-2">
           <StepTitle n={2} title="내 목표 이름" note="하위 목표" />
-          <input className="cozy-field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 온보딩 가이드 리뉴얼" maxLength={40} />
+          <input className="cozy-field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 온보딩 가이드 리뉴얼" />
           <span className="cozy-hint">이 이름이 그대로 건물 이름이 돼요</span>
         </label>
         <label className="flex flex-col gap-2">

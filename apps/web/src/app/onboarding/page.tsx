@@ -19,7 +19,7 @@ export default function OnboardingPage() {
   return (
     <main className="mx-auto max-w-md lg:max-w-5xl px-5 lg:px-10 pt-safe pb-12">
       <h1 className="sr-only">{me.data.name}님의 마을 만들기</h1>
-      <div className="pt-6 lg:pt-10"><ProfileEditor mode="onboarding" /></div>
+      <div className="pt-6 lg:pt-12"><ProfileEditor mode="onboarding" /></div>
     </main>
   );
 }

@@ -18,7 +18,8 @@ from app.models import User
 _PURPOSE = "slack-village-image"
 # 웹이 그림을 그리는 방식이 바뀌면 올린다. v가 달라져 Slack이 캐시한 예전 그림을 버린다.
 # 2: 홈 탭 폭에 맞춘 가로형(2.5:1)
-RENDER_VERSION = 2
+# 3: 배경을 웹 마을과 같은 땅별 풍경 그림으로, 이름 현판을 웹과 같은 금색 현판으로
+RENDER_VERSION = 3
 
 
 def _sign(user_id: int) -> str:

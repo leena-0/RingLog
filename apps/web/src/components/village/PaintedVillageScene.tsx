@@ -40,7 +40,7 @@ interface Props {
   greeting?: string;
 }
 
-const GREETING_MS = 1600;
+const GREETING_MS = 1800;
 
 const CHARACTER_SIZE = 200;
 const AVATAR_BAND = 563 / ISLAND_SRC_HEIGHT; // 잔디 앞쪽, 나이테 시작 전

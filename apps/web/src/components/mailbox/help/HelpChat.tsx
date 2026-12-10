@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { HelpCardDetail, HelpTarget } from "@/lib/api/types";
-import { helpMutationKey, useHelpCardActions } from "@/lib/hooks/queries";
+import { helpMutationKey, useHelpCardActions, type HelpSend } from "@/lib/hooks/queries";
 import { Agent } from "../../ui/Agent";
 import { AgentSteps } from "./AgentSteps";
 import { SolutionPicker } from "./SolutionPicker";
@@ -55,8 +55,7 @@ function SummaryBoard({ card, finding, choosing }: { card: HelpCardDetail; findi
   const pct = need.length ? Math.round((filled / need.length) * 100) : 0;
   return (
     <div className="cozy-card p-5">
-      <p className="detail-kicker">LIVE SUMMARY</p>
-      <h2 className="mt-1 text-[16px] font-bold text-[#3b3226]">링링이가 정리한 내용</h2>
+      <h2 className="text-[16px] font-bold text-[#3b3226]">링링이가 정리한 내용</h2>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#efe6d4]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="정리된 정도">
         <div className="h-full rounded-full bg-[linear-gradient(90deg,#9cc274,#6f8f5e)] transition-[width] duration-500" style={{ width: `${pct}%` }} />
       </div>
@@ -102,10 +101,13 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
   const [text, setText] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   // 보내는 중인 답은 쿼리 캐시에서 읽는다. 화면을 나갔다 돌아와도 그대로 이어서 보인다.
-  const pending = useMutationState({
+  // 답이 오면 카드에 새 말이 먼저 들어가고, 아주 잠깐 뒤에 '보내는 중' 상태가 끝난다. 그 사이에 보낸 말과 생각 중 문구가
+  // 새 답 아래에 한 번 더 번쩍이지 않도록, 보낼 때보다 말이 늘어났으면 이미 도착한 것으로 보고 숨긴다.
+  const sending = useMutationState({
     filters: { mutationKey: helpMutationKey("send", card.id), status: "pending" },
-    select: (m) => m.state.variables as string,
-  }).at(-1) ?? null;
+    select: (m) => m.state.variables as HelpSend,
+  }).at(-1);
+  const pending = sending && card.messages.length <= sending.base ? sending.text : null;
   const finding = useIsMutating({ mutationKey: helpMutationKey("find", card.id) }) > 0;
   const choosingNow = useIsMutating({ mutationKey: helpMutationKey("choose", card.id) }) > 0;
   const choosing = card.status === "choosing";
@@ -119,9 +121,9 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
 
   const submit = () => {
     const t = text.trim();
-    if (!t || pending) return;
+    if (!t || sending) return;
     setText("");
-    send.mutate(t);
+    send.mutate({ text: t, base: card.messages.length });
   };
 
   const error = send.error ?? find.error ?? choose.error;
@@ -129,21 +131,12 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
       <section aria-label="AI와 대화" className="cozy-card flex h-[max(440px,calc(100dvh-16rem))] min-w-0 flex-col overflow-hidden">
-        <header className="flex items-center gap-3 border-b border-[#eee3cf] bg-[#fffaf0] px-5 py-3">
-          <Agent pose="avatar" size={38} />
-          <div className="min-w-0">
-            <p className="text-[15px] font-bold text-[#3b3226]">링링이 · 해결 도우미</p>
-            <p className="flex items-center gap-1.5 text-[12px] text-[#6f8f5e]">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-[#6f8f5e]" />
-              {pending ? "답을 정리하고 있어요" : finding ? "해결 경험을 찾고 있어요" : "막힌 일을 함께 풀어요"}
-            </p>
-          </div>
-        </header>
+        {/* 머리줄(링링이 · 해결 도우미)은 두지 않는다. 답을 쓰는 중이면 대화 안에 입력 중 표시가, 경험을 찾는 중이면 아래 단계 표시가 알려 준다 */}
 
         <div ref={scroller} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-5">
           <ul className="flex flex-col gap-3.5">
             {card.messages.map((m) => (
-              <li key={m.id} className={clsx("flex items-end gap-2", m.role === "user" && "justify-end")}>
+              <li key={m.id} className={clsx("flex gap-2", m.role === "user" ? "items-end justify-end" : "items-start")}>
                 {m.role === "assistant" && <span className="shrink-0" aria-label="AI 도우미"><Agent pose="avatar" size={32} /></span>}
                 <p className={clsx("chat-bubble", m.role === "assistant" ? "chat-bubble-ai" : "chat-bubble-me")}>{m.text}</p>
               </li>
@@ -151,9 +144,9 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
             {pending && (
               <>
                 <li className="flex justify-end"><p className="chat-bubble chat-bubble-me opacity-75">{pending}</p></li>
-                <li className="flex items-end gap-2" role="status">
+                <li className="flex items-start gap-2" role="status">
                   <Agent pose="avatar" size={32} />
-                  <p className="chat-bubble chat-bubble-ai"><span className="chat-typing" aria-label="정리하는 중"><i /><i /><i /></span></p>
+                  <p className="chat-bubble chat-bubble-ai"><ThinkingText turn={card.messages.filter((m) => m.role === "user").length} /></p>
                 </li>
               </>
             )}
@@ -202,14 +195,15 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                   placeholder="편하게 적어 주세요. 한 번에 여러 개를 답해도 돼요."
                   className="max-h-32 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-[#b3a48c] [field-sizing:content]"
                 />
-                <button type="submit" aria-label="보내기" className="candy candy-wood candy-icon" disabled={!text.trim() || Boolean(pending)}>
+                <button type="submit" aria-label="보내기" className="candy candy-wood candy-icon" disabled={!text.trim() || Boolean(sending)}>
                   <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
                 </button>
               </form>
             )}
+            {/* 글자 수만 보여 준다 (Enter로 보내기 안내는 두지 않는다). 다 채우면 나눠 보내라고 알린다 */}
             {!lastIsReadyNote && !finding && (
               <p id="help-count" className={clsx("text-right text-[11.5px]", text.length >= MESSAGE_MAX ? "text-pink-deep" : "text-[#a3937a]")}>
-                Enter로 보내기 · Shift+Enter 줄바꿈 · {text.length}/{MESSAGE_MAX}자{text.length >= MESSAGE_MAX ? " · 나눠서 보내 주세요" : ""}
+                {text.length}/{MESSAGE_MAX}자{text.length >= MESSAGE_MAX ? " · 나눠서 보내 주세요" : ""}
               </p>
             )}
           </footer>
@@ -221,4 +215,22 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
       </aside>
     </div>
   );
+}
+
+/**
+ * 링링이가 답을 쓰는 동안 점 세 개 대신 보여 주는 문구. 답마다 다른 문구를 차례로 하나씩 쓴다.
+ * 링링이는 첫 질문 뒤로 최대 7번 답한다(api help_agent.MAX_TURNS 8번에서 첫 질문을 뺀 수)라서 7개를 둔다.
+ * 혹시 더 길어지면 마지막 문구를 쓴다. 답은 최소 3초 뒤에 온다(REPLY_MIN_MS)
+ */
+const THINKING = [
+  "말씀을 꼼꼼히 읽고 있어요",
+  "내용을 정리하고 있어요",
+  "답을 차근차근 쓰고 있어요",
+  "빠진 부분이 없는지 살펴보고 있어요",
+  "들려주신 내용을 한데 모으고 있어요",
+  "앞에서 나눈 이야기와 맞춰 보고 있어요",
+  "거의 다 정리했어요",
+];
+function ThinkingText({ turn }: { turn: number }) {
+  return <span className="chat-thinking">{THINKING[Math.min(turn, THINKING.length - 1)]}</span>;
 }

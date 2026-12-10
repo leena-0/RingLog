@@ -144,7 +144,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                 <li className="flex justify-end"><p className="chat-bubble chat-bubble-me opacity-75">{pending}</p></li>
                 <li className="flex items-start gap-2" role="status">
                   <Agent pose="avatar" size={32} />
-                  <p className="chat-bubble chat-bubble-ai"><span className="chat-typing" aria-label="정리하는 중"><i /><i /><i /></span></p>
+                  <p className="chat-bubble chat-bubble-ai"><ThinkingText turn={card.messages.filter((m) => m.role === "user").length} /></p>
                 </li>
               </>
             )}
@@ -213,4 +213,22 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
       </aside>
     </div>
   );
+}
+
+/**
+ * 링링이가 답을 쓰는 동안 점 세 개 대신 보여 주는 문구. 답마다 다른 문구를 차례로 하나씩 쓴다.
+ * 링링이는 첫 질문 뒤로 최대 7번 답한다(api help_agent.MAX_TURNS 8번에서 첫 질문을 뺀 수)라서 7개를 둔다.
+ * 혹시 더 길어지면 마지막 문구를 쓴다. 답은 최소 3초 뒤에 온다(REPLY_MIN_MS)
+ */
+const THINKING = [
+  "말씀을 꼼꼼히 읽고 있어요",
+  "내용을 정리하고 있어요",
+  "답을 차근차근 쓰고 있어요",
+  "빠진 부분이 없는지 살펴보고 있어요",
+  "들려주신 내용을 한데 모으고 있어요",
+  "앞에서 나눈 이야기와 맞춰 보고 있어요",
+  "거의 다 정리했어요",
+];
+function ThinkingText({ turn }: { turn: number }) {
+  return <span className="chat-thinking">{THINKING[Math.min(turn, THINKING.length - 1)]}</span>;
 }

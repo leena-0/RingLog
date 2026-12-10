@@ -268,16 +268,17 @@ select:not(.cozy-field):not([multiple]) {
 .chat-composer:focus-within { border-color: var(--color-leaf-deep); box-shadow: 0 0 0 4px rgb(122 160 92 / .16); }
 
 /* 캐릭터 머리 위 말풍선: 톡 튀어나와 잠시 머물다 사라진다 */
+/* 색·테두리·그림자는 긴 이름 말풍선(.goal-label-full)과 같게, 모양(아래 꼬리)만 말풍선으로 */
 .speech-bubble {
   position: absolute; z-index: 6; transform: translate(-50%, -100%); max-width: 92cqw; width: max-content; white-space: pre-line;
-  padding: 9px 14px; border-radius: 16px; border: 2px solid #c9a26f; background: #fffaf0;
-  font-size: clamp(12px, 1.25cqw, 15px); font-weight: 700; line-height: 1.45; color: #5d4a38; text-align: center;
-  box-shadow: 0 8px 18px -10px rgb(74 50 28 / .55); pointer-events: none;
+  padding: 9px 14px; border-radius: 12px; border: 1px solid #c3ac87; background: #fffaf0;
+  font-size: clamp(12px, 1.25cqw, 15px); font-weight: 600; line-height: 1.45; color: #4b5141; text-align: center;
+  box-shadow: 0 8px 20px rgb(80 60 30 / .16); pointer-events: none;
   animation: speech-life ease-out both;
 }
 .speech-bubble::after {
-  content: ""; position: absolute; left: 50%; bottom: -9px; width: 14px; height: 14px; transform: translateX(-50%) rotate(45deg);
-  background: #fffaf0; border-right: 2px solid #c9a26f; border-bottom: 2px solid #c9a26f;
+  content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; transform: translateX(-50%) rotate(45deg);
+  background: #fffaf0; border-right: 1px solid #c3ac87; border-bottom: 1px solid #c3ac87;
 }
 @keyframes speech-life {
   0% { opacity: 0; transform: translate(-50%, -88%) scale(.85); }
@@ -721,4 +722,15 @@ select:not(.cozy-field):not([multiple]) {
 .profile-actions {
   position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; margin-top: 16px; padding: 14px 0 12px;
   background: linear-gradient(180deg, transparent, #f8f4ec 30%);
+}
+
+/* 다른 버튼과 같은 유리 알약이지만 뒤가 비치지 않게 크림색을 한 겹 깐다.
+   땅 배경(단풍·벚꽃 등) 위에 놓이는 버튼(이웃 마을의 '나의 마을로 돌아가기')이 배경색에 물들어 탁해 보이지 않게 */
+.candy-solid {
+  /* 목표 상세의 '목표 수정'(.detail-shell .candy-white)과 같은 크림빛 흰색과 테두리 */
+  --glass-tint: #fffdf8; border-color: rgb(215 215 201 / 0.7);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.08) 52%, rgb(255 255 255 / 0.18) 100%),
+    linear-gradient(color-mix(in srgb, var(--glass-tint) 58%, transparent), color-mix(in srgb, var(--glass-tint) 58%, transparent)),
+    #fffdf8; /* 여러 겹 배경에서 색은 맨 아래 한 겹에만 올 수 있어서, 유리 색은 같은 색 그라데이션 한 겹으로 둔다 */
 }

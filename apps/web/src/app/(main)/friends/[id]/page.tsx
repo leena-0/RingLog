@@ -28,15 +28,16 @@ export default function VisitPage() {
       {/* 내 마을과 같은 배경: 주인이 고른 땅의 풍경 그림, 양옆 구름, 떨어지는 잎 (layout의 내 마을과 같은 SkyBackdrop) */}
       <SkyBackdrop theme={land} />
       <div className="relative mx-auto mt-3 min-h-0 w-full max-w-[1440px] flex-1">
-        <Link href="/" className="candy candy-white absolute left-2 top-2 z-10">
-          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+        <Link href="/" className="candy candy-white candy-solid absolute left-2 top-2 z-10">
+          {/* 작은 집 아이콘: 내 마을로 돌아간다 */}
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11.5 12 5l8 6.5" /><path d="M6.5 10v8.5h11V10" /><path d="M10.5 18.5v-4.5h3v4.5" /></svg>
           나의 마을로 돌아가기
         </Link>
         {/* 꾸미기 전(프로필 없음)이어도 기본 캐릭터가 마을에 서 있다 */}
         <VillageScene village={village} visiting transparentSky fit theme={land} villageName={name}
           me={{ userId: owner.id, personId: owner.profile?.personId ?? null, characterId: owner.profile?.characterId ?? null, outfitId: owner.profile?.outfitId ?? null }}
           onOpenGuestbook={() => setGuestbookOpen(true)}
-          greeting={"놀러 와줘서 고마워요!\n방명록에 한마디 남겨 줄래요? 📝"} />
+          greeting={"놀러 와줘서 고마워요!\n방명록에 한마디 남겨 줄래요?"} />
       </div>
       <GuestbookDialog key={id} userId={id} villageName={name} open={guestbookOpen} onClose={() => setGuestbookOpen(false)} />
     </main>

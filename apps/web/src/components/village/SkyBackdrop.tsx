@@ -3,36 +3,38 @@ import { LandBackdrop } from "@/components/village/LandBackdrop";
 import { landSky, type LandTheme } from "@/lib/customize";
 
 /**
- * 배경 그림 (public/art/ringlog-v1/bg-*.webp)
- * - bg-land: 아래쪽 구름 바다(운해)와 그 사이로 보이는 먼 초록 산 두 겹 (1920x560). 위쪽은 하늘로 부드럽게 녹아든다
- * - bg-cloud-1, bg-cloud-3: 위는 햇빛에 하얗고 아래는 그늘진 뭉게구름
+ * 땅(계절)마다 배경 그림 (public/art/ringlog-v1/bg-sky-<땅>.webp, 1920x1080)
+ * 위는 맑은 하늘, 아래는 땅마다 다른 산·숲 풍경과 구름 바다. 눈꽃은 숲 그림을 겨울빛으로 바꾼 것이다.
  */
-const CLOUD_SIZE: Record<number, [number, number]> = { 1: [547, 149], 3: [498, 183] };
-/** 높은 하늘 구름 [번호, x, y, 크기, 좌우 뒤집기, 불투명도] */
-const CLOUDS = [[3, 60, 90, 0.55, 0, 0.9], [1, 1500, 140, 0.5, 1, 0.85]] as const;
+const LANDS = ["forest", "blossom", "snow", "autumn"];
 
-/** 좌우 뒤집기: 그림 가운데를 축으로 거울처럼 */
-const mirror = (cx: number) => `translate(${cx} 0) scale(-1 1) translate(${-cx} 0)`;
+/** 화면 양옆 하늘에 뜬 수채화 구름 (마을 장면 위쪽 구름과 같은 그림, 크기는 제각각) */
+const SIDE_CLOUDS = [
+  { src: "bg-cloud-3", left: "2%", top: "14%", width: "15vw", opacity: 0.9 },
+  { src: "bg-cloud-1", left: "-1%", top: "36%", width: "9vw", opacity: 0.8 },
+  { src: "bg-cloud-1", left: "9%", top: "52%", width: "6vw", opacity: 0.7, flip: true },
+  { src: "bg-cloud-3", right: "1%", top: "30%", width: "12vw", opacity: 0.85, flip: true },
+  { src: "bg-cloud-1", right: "10%", top: "47%", width: "7vw", opacity: 0.75 },
+  { src: "bg-cloud-3", right: "-2%", top: "58%", width: "10vw", opacity: 0.8 },
+];
 
 /**
- * 내 마을 화면 전체 배경. 마을 섬이 하늘에 떠 있고, 그 아래로 구름 바다와 먼 초록 산이 펼쳐진다.
- * 고른 나이테 땅(계절)에 맞춰 하늘색과 떨어지는 잎만 바뀌고, 산과 구름 바다는 모든 땅이 같다.
+ * 내 마을 화면 전체 배경. 고른 땅의 하늘 그림을 화면에 꽉 채우고, 그 위로 잎·벚꽃잎·눈·단풍잎이 떨어진다.
+ * 그림을 받는 동안에는 같은 땅의 하늘색이 먼저 보인다.
  */
 export function SkyBackdrop({ theme }: { theme: LandTheme }) {
+  const land = LANDS.includes(theme.id) ? theme.id : "forest";
   return (
-    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden transition-[background] duration-700" style={{ background: landSky(theme) }} aria-hidden="true">
+    <div
+      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-cover bg-center transition-[background-image] duration-700"
+      style={{ backgroundImage: `url(${ART}/bg-sky-${land}.webp), ${landSky(theme)}` }}
+      aria-hidden="true"
+    >
+      {SIDE_CLOUDS.map(({ src, flip, opacity, ...pos }, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={i} src={`${ART}/${src}.webp`} alt="" className="absolute h-auto" style={{ ...pos, opacity, transform: flip ? "scaleX(-1)" : undefined }} />
+      ))}
       <LandBackdrop land={theme} dense />
-      <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
-        {CLOUDS.map(([n, x, y, s, flip, op], i) => {
-          const [w, h] = CLOUD_SIZE[n];
-          return (
-            <g key={`${x}-${y}`} className="painted-clouds" style={{ animationDelay: `${-i * 2.3}s` }}>
-              <image href={`${ART}/bg-cloud-${n}.webp`} x={x} y={y} width={w * s} height={h * s} opacity={op} transform={flip ? mirror(x + (w * s) / 2) : undefined} />
-            </g>
-          );
-        })}
-        <image href={`${ART}/bg-land.webp`} x={0} y={520} width={1920} height={560} preserveAspectRatio="none" />
-      </svg>
     </div>
   );
 }

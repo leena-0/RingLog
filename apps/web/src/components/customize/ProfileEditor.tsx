@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import type { Goal, Village } from "@/lib/api/types";
 import { CHARACTERS, DEFAULT_PERSON, HATS_ART_READY, ISLAND_FILTER, LANDS, OUTFITS, PEOPLE, landOf, landSky, personAvailable, type LandTheme } from "@/lib/customize";
 import { useMe } from "@/lib/hooks/queries";
-import { PaintedBadge } from "../village/ArtSprite";
+import { ART, PaintedBadge } from "../village/ArtSprite";
 import { Card } from "../ui/Card";
 import { LandBackdrop } from "../village/LandBackdrop";
 import { VillageScene } from "../village/VillageScene";
@@ -31,10 +31,17 @@ const EXAMPLE_VILLAGE: Village = {
   mailboxCount: 0,
 };
 
+/** 내 마을 화면과 같은 땅별 배경 그림 (그림을 받기 전에는 같은 땅의 하늘색) */
+const SKY_ART = ["forest", "blossom", "snow", "autumn"];
+function landBg(t: LandTheme) {
+  const land = SKY_ART.includes(t.id) ? t.id : "forest";
+  return `url(${ART}/bg-sky-${land}.webp) center / cover no-repeat, ${landSky(t)}`;
+}
+
 /** 나이테 땅 고르기 카드 속 작은 그림 */
 function LandMini({ t }: { t: LandTheme }) {
   return (
-    <div className="relative isolate overflow-hidden rounded-[16px]" style={{ background: landSky(t) }}>
+    <div className="relative isolate overflow-hidden rounded-[16px]" style={{ background: landBg(t) }}>
       <LandBackdrop land={t} still count={9} />
       <svg viewBox="-110 40 1756 900" className="block h-auto w-full" aria-hidden="true">
         <image href="/art/ringlog-v1/island-rings.webp" width={1536} height={1024}
@@ -74,7 +81,7 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
       {/* 넓은 화면: 미리보기 윗선을 오른쪽 단계 탭과 맞추고, 고르기 칸을 내려도 미리보기는 화면에 붙어 있다.
           (단계마다 오른쪽 길이가 달라서 세로 가운데로 맞추면 단계를 바꿀 때마다 미리보기가 위아래로 움직인다) */}
       <div className="lg:sticky lg:top-6">
-        <div className="relative isolate rounded-[var(--radius-blob)] overflow-hidden shadow-[var(--shadow-soft)] border-2 border-paper" style={{ background: landSky(theme) }}>
+        <div className="relative isolate rounded-[var(--radius-blob)] overflow-hidden shadow-[var(--shadow-soft)] border-2 border-paper" style={{ background: landBg(theme) }}>
           <LandBackdrop land={theme} />
           <VillageScene village={EXAMPLE_VILLAGE} preview onOpenGuestbook={() => undefined} theme={theme} me={{ personId, characterId, outfitId }} villageName={villageName || undefined} />
         </div>

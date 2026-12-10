@@ -122,8 +122,10 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   <svg viewBox={`-60 0 ${SCENE_WIDTH} ${height}`} className="painted-village block h-full w-full" role="group" aria-label={`${villageName ?? "내 마을"}, 건물 ${village.goals.length}채, 나이테 ${ringCount}개`}>
     {/* 배경과 같은 뭉게구름 그림 (public/art/ringlog-v1/bg-cloud-*.webp) */}
     <g aria-hidden="true" className="painted-clouds" opacity={0.9}>
-      <image href={`${ART}/bg-cloud-3.webp`} x={60} y={28} width={170} height={62} />
-      <image href={`${ART}/bg-cloud-1.webp`} x={995} y={62} width={150} height={41} />
+      <image href={`${ART}/bg-cloud-3.webp`} x={20} y={14} width={270} height={99} />
+      <image href={`${ART}/bg-cloud-1.webp`} x={985} y={66} width={140} height={38} />
+      <image href={`${ART}/bg-cloud-1.webp`} x={440} y={4} width={96} height={26} opacity={0.75} />
+      <image href={`${ART}/bg-cloud-3.webp`} x={0} y={0} width={210} height={77} opacity={0.85} transform="translate(1265 0) scale(-1 1)" />
     </g>
     {/* Meadow, growth rings and roots share one continuous painted surface. */}
     <image href={`${ART}/island-rings.webp`} x={ISLAND_X} y={platformY} width={ISLAND_WIDTH} height={platformHeight} preserveAspectRatio="none" style={{ filter: ISLAND_FILTER }} aria-hidden="true" />

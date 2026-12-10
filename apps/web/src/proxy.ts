@@ -22,6 +22,7 @@ export const config = {
     "/goals/:path*",
     "/help/:path*",
     "/friends/:path*",
+    "/museum/:path*",
     "/mailbox/:path*",
     "/album/:path*",
     "/company/:path*",

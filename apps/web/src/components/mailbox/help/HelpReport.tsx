@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { HelpCardDetail, HelpReport as Report, HelpReportRow, HelpTarget } from "@/lib/api/types";
 import { useHelpCardActions } from "@/lib/hooks/queries";
-import { AgentSteps } from "./AgentSteps";
+import { Agent } from "@/components/ui/Agent";
 
 // 저장할 수 있는 최대 글자 수 (API help_agent와 같은 값)
 const ROW_MAX = 300;
@@ -142,6 +142,47 @@ function GuideEditor({ guide, pending, error, onCancel, onSave }: {
   );
 }
 
+/** 단계 이름별 작은 그림. 모르는 이름이면 체크 표시 */
+const STEP_ICON: Record<string, string> = {
+  "대화 시작": "M4 5.5h16v10H9l-5 4z",
+  "상황 정리": "M6 4h12v16H6zM9 8.5h6M9 12h6M9 15.5h4",
+  "동료 해결 경험 검색": "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5 20 20",
+  "해결 경험 정리": "M5 6h14M5 12h14M5 18h9",
+  "꽃 피우기": "M12 6.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 6.5c-.5-2.2 1.5-3.4 2.7-2.2 1.1 1.1.4 3-1.4 3.8M14 9c2.2.2 2.9 2.4 1.4 3.2-1.3.8-2.9-.2-3.3-1.8M10 9c-2.2.2-2.9 2.4-1.4 3.2 1.3.8 2.9-.2 3.3-1.8M12 6.5c.5-2.2-1.5-3.4-2.7-2.2-1.1 1.1-.4 3 1.4 3.8M12 10.5V20M12 17c-1.6-1.4-3.2-1.4-4.2-.9",
+  "해결 가이드 작성": "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3",
+};
+
+/** 리포트 옆 '링링이가 거친 단계': 무엇을 보고 어떻게 판단했는지 처음부터 펼쳐서 시간 순서대로 보여 준다 */
+function RingringSteps({ steps }: { steps: HelpCardDetail["steps"] }) {
+  if (!steps.length) return null;
+  return (
+    <aside aria-labelledby="ringring-steps-title" className="ringring-steps lg:sticky lg:top-4">
+      <header className="flex items-center gap-3 border-b border-[#efe6d4] pb-4">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#fff4e2] ring-1 ring-[#ecd6b2]"><Agent pose="avatar" size={36} /></span>
+        <div className="min-w-0">
+          <h2 id="ringring-steps-title" className="text-[15px] font-bold text-[#3b3226]">링링이가 거친 단계</h2>
+          <p className="text-[12.5px] text-[#8a7a64]">이 리포트를 이렇게 만들었어요</p>
+        </div>
+      </header>
+      <ol className="ringring-timeline">
+        {steps.map((st, i) => (
+          <li key={i} className="ringring-timeline-item">
+            <span className="ringring-timeline-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="size-[15px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d={STEP_ICON[st.name] ?? "M5 12.5l4.5 4.5L19 7.5"} />
+              </svg>
+            </span>
+            <div className="min-w-0 pb-4">
+              <p className="text-[13.5px] font-bold text-[#3b3226]"><span className="sr-only">{i + 1}단계 </span>{st.name}</p>
+              <p className="mt-0.5 text-[12.5px] leading-5 text-[#6b5a46] break-keep">{st.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}
+
 /** 카드를 눌렀는데 리포트가 있으면 바로 이 화면. 대화에서 정리한 내용 + 고른 해결 경험 + 해결 가이드. */
 export function HelpReport({ card }: { card: HelpCardDetail }) {
   const r = card.report!;
@@ -164,8 +205,8 @@ export function HelpReport({ card }: { card: HelpCardDetail }) {
   );
 
   return (
-    // 흰 카드 안에 문서처럼: 제목 → 번호 붙은 칸 다섯 개. 오른쪽(좁은 화면은 아래)에 AI가 거친 단계
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
+    // 흰 카드 안에 문서처럼: 제목 → 번호 붙은 칸 다섯 개. 오른쪽(좁은 화면은 아래)에 링링이가 거친 단계
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
       <article className="min-w-0 rounded-[22px] border border-[#ebe3d2] bg-white p-5 shadow-[0_8px_24px_-16px_rgb(120_90_50_/_0.28)] sm:p-8">
         <header className="border-b border-[#efe6d4] pb-5">
           <h2 className="text-[22px] font-bold text-[#3b3226]">해결 가이드 리포트</h2>
@@ -207,12 +248,7 @@ export function HelpReport({ card }: { card: HelpCardDetail }) {
           </Section>
         </div>
       </article>
-      <details className="h-fit rounded-[22px] border border-[#ebe3d2] bg-white p-5 shadow-[0_8px_24px_-16px_rgb(120_90_50_/_0.28)]">
-        <summary className="cursor-pointer text-[15px] font-bold text-[#3b3226]">AI가 거친 단계 보기</summary>
-        <div className="mt-3">
-          <AgentSteps steps={card.steps} />
-        </div>
-      </details>
+      <RingringSteps steps={card.steps} />
     </div>
   );
 }

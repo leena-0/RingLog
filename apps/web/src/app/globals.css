@@ -828,3 +828,13 @@ select:not(.cozy-field):not([multiple]) {
 .letter-meter span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--color-leaf-deep); }
 @media (max-width: 480px) { .letter-card { gap: 12px; padding: 14px; } .letter-meter { width: 32px; } .date-tile { width: 44px; } .date-tile-day { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { .letter-choice, .letter-choice:hover:not(:disabled) { transition: none; transform: none; } }
+
+/* 해결 가이드 리포트 옆 '링링이가 거친 단계': 리포트와 같은 흰 카드 + 세로 타임라인 */
+.ringring-steps { height: fit-content; padding: 20px; border: 1px solid #ebe3d2; border-radius: 22px; background: #fff; box-shadow: 0 8px 24px -16px rgb(120 90 50 / .28); }
+.ringring-timeline { margin-top: 16px; }
+.ringring-timeline-item { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
+/* 동그라미 사이를 잇는 선. 마지막 단계 아래에는 없다 */
+.ringring-timeline-item:not(:last-child)::before { content: ""; position: absolute; left: 14.5px; top: 32px; bottom: 2px; width: 1.5px; border-radius: 1px; background: #ecd6b2; }
+.ringring-timeline-item:last-child > div { padding-bottom: 0; }
+.ringring-timeline-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #fbf1e1; color: #9a6a40; box-shadow: 0 0 0 1px #ecd6b2 inset; }
+.ringring-timeline-item:last-child .ringring-timeline-icon { background: var(--color-leaf-soft); color: var(--color-leaf-deep); box-shadow: 0 0 0 1px var(--color-leaf-line) inset; }

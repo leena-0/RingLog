@@ -55,8 +55,7 @@ function SummaryBoard({ card, finding, choosing }: { card: HelpCardDetail; findi
   const pct = need.length ? Math.round((filled / need.length) * 100) : 0;
   return (
     <div className="cozy-card p-5">
-      <p className="detail-kicker">LIVE SUMMARY</p>
-      <h2 className="mt-1 text-[16px] font-bold text-[#3b3226]">링링이가 정리한 내용</h2>
+      <h2 className="text-[16px] font-bold text-[#3b3226]">링링이가 정리한 내용</h2>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#efe6d4]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="정리된 정도">
         <div className="h-full rounded-full bg-[linear-gradient(90deg,#9cc274,#6f8f5e)] transition-[width] duration-500" style={{ width: `${pct}%` }} />
       </div>

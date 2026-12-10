@@ -129,21 +129,12 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6">
       <section aria-label="AI와 대화" className="cozy-card flex h-[max(440px,calc(100dvh-16rem))] min-w-0 flex-col overflow-hidden">
-        <header className="flex items-center gap-3 border-b border-[#eee3cf] bg-[#fffaf0] px-5 py-3">
-          <Agent pose="avatar" size={38} />
-          <div className="min-w-0">
-            <p className="text-[15px] font-bold text-[#3b3226]">링링이 · 해결 도우미</p>
-            <p className="flex items-center gap-1.5 text-[12px] text-[#6f8f5e]">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-[#6f8f5e]" />
-              {pending ? "답을 정리하고 있어요" : finding ? "해결 경험을 찾고 있어요" : "막힌 일을 함께 풀어요"}
-            </p>
-          </div>
-        </header>
+        {/* 머리줄(링링이 · 해결 도우미)은 두지 않는다. 답을 쓰는 중이면 대화 안에 입력 중 표시가, 경험을 찾는 중이면 아래 단계 표시가 알려 준다 */}
 
         <div ref={scroller} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-5">
           <ul className="flex flex-col gap-3.5">
             {card.messages.map((m) => (
-              <li key={m.id} className={clsx("flex items-end gap-2", m.role === "user" && "justify-end")}>
+              <li key={m.id} className={clsx("flex gap-2", m.role === "user" ? "items-end justify-end" : "items-start")}>
                 {m.role === "assistant" && <span className="shrink-0" aria-label="AI 도우미"><Agent pose="avatar" size={32} /></span>}
                 <p className={clsx("chat-bubble", m.role === "assistant" ? "chat-bubble-ai" : "chat-bubble-me")}>{m.text}</p>
               </li>
@@ -151,7 +142,7 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
             {pending && (
               <>
                 <li className="flex justify-end"><p className="chat-bubble chat-bubble-me opacity-75">{pending}</p></li>
-                <li className="flex items-end gap-2" role="status">
+                <li className="flex items-start gap-2" role="status">
                   <Agent pose="avatar" size={32} />
                   <p className="chat-bubble chat-bubble-ai"><span className="chat-typing" aria-label="정리하는 중"><i /><i /><i /></span></p>
                 </li>
@@ -207,9 +198,11 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                 </button>
               </form>
             )}
-            {/* 입력 안내(Enter로 보내기·글자 수)는 늘 띄우지 않고, 한 번에 보낼 수 있는 길이를 다 채웠을 때만 알린다 */}
-            {!lastIsReadyNote && !finding && text.length >= MESSAGE_MAX && (
-              <p id="help-count" role="status" className="text-right text-[11.5px] text-pink-deep">한 번에 {MESSAGE_MAX}자까지 보낼 수 있어요. 나눠서 보내 주세요</p>
+            {/* 글자 수만 보여 준다 (Enter로 보내기 안내는 두지 않는다). 다 채우면 나눠 보내라고 알린다 */}
+            {!lastIsReadyNote && !finding && (
+              <p id="help-count" className={clsx("text-right text-[11.5px]", text.length >= MESSAGE_MAX ? "text-pink-deep" : "text-[#a3937a]")}>
+                {text.length}/{MESSAGE_MAX}자{text.length >= MESSAGE_MAX ? " · 나눠서 보내 주세요" : ""}
+              </p>
             )}
           </footer>
         )}

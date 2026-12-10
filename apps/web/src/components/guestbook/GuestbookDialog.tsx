@@ -43,7 +43,8 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
       onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
       <div className="guestbook-wall">
         <header className="guestbook-heading">
-          <div>
+          <div className="guestbook-title-card">
+            <span className="sticky-tape" aria-hidden="true" />
             <h2 id="guestbook-title" className="text-[22px] font-bold text-[#3b3226]">{villageName}의 방명록</h2>
             <p className="mt-1 text-[13.5px] leading-6 text-[#6b5a46]">잠깐 들른 마음을, 한 장의 메모에 담아 주세요.</p></div>
           <button type="button" autoFocus className="candy candy-white candy-icon shrink-0" onClick={() => dialog.current?.close()} aria-label="방명록 닫기">
@@ -73,7 +74,7 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
               <button type="button" disabled={write.isPending} onClick={() => setWriting(false)} className="candy candy-white">접어 두기</button>
               <button disabled={!text.trim() || write.isPending} className="candy candy-wood">{write.isPending ? "붙이는 중…" : "붙이기"}</button>
             </div>
-            {write.error && <ErrorBox error={write.error} />}
+            {write.error && <ErrorBox error={write.error} inline />}
           </form>}
           {book.data?.map(entry => {
             const hash = [...entry.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
@@ -89,8 +90,8 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
         </div>
         {book.isPending && <Loading label="메모를 모으는 중" />}
         </div>
-        {book.error && <div><ErrorBox error={book.error} /><button className="candy candy-white mx-8 mb-6" onClick={() => book.refetch()}>다시 불러오기</button></div>}
-        <p className="pt-4 text-center text-[12.5px] text-[#8a7a64]">서로의 하루에 작은 응원을 남겨 주세요.</p>
+        {book.error && <ErrorBox error={book.error} onRetry={() => book.refetch()} />}
+        <p className="pb-5 text-center text-[12.5px] font-semibold text-[#5d4a38]">서로의 하루에 작은 응원을 남겨 주세요.</p>
         </div>
       </div>
     </dialog>

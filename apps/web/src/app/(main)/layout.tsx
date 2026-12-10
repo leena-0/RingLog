@@ -33,7 +33,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   // 들어올 때 로딩 화면은 띄우지 않는다. 로그인 안 했으면 곧장 로그인 화면, 했으면 곧장 내 마을. 확인하는 찰나는 빈 베이지 배경
   if (me.isPending) return <BlankScreen />;
-  if (me.isError) return <ErrorBox error={me.error} />;
+  if (me.isError) return <main className="detail-shell grid min-h-dvh place-items-center"><ErrorBox error={me.error} onRetry={() => me.refetch()} /></main>;
   if (!me.data || !me.data.signedUp || !me.data.profile) return <BlankScreen />; // 로그인·가입·온보딩으로 보내는 중
 
   return (

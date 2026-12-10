@@ -107,7 +107,7 @@ def test_seed_journals_match_parser(session: Session) -> None:
     """시드가 직접 만든 항목과, 같은 원문을 규칙으로 읽은 결과가 같아야 한다."""
     seed(session)
     rows = session.scalars(select(Resolution)).all()
-    assert len(rows) == 8 and sum(not r.shared for r in rows) == 1
+    assert len(rows) == 11 and sum(not r.shared for r in rows) == 1
     by_solution = {r.solution_item_id: r for r in rows}
     for journal in session.scalars(select(Journal)):
         pairs = parse_pairs(journal.raw_text)

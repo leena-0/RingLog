@@ -13,7 +13,7 @@ const GROUND = 8;
  * 마을 방명록 게시판. 이끼 덮인 나무 아치 아래 코르크판에 쪽지가 꽂힌 그림.
  * 밑동(x, y) 기준이다.
  */
-export function GuestbookBoard({ x, y, onOpen, unreadCount = 0 }: { x: number; y: number; /** 없으면 누를 수 없는 장식 (로그인 화면 그림 등) */ onOpen?: () => void; unreadCount?: number }) {
+export function GuestbookBoard({ x, y, onOpen, unreadCount = 0, label = true }: { x: number; y: number; /** 없으면 누를 수 없는 장식 (로그인 화면 그림 등) */ onOpen?: () => void; unreadCount?: number; /** false면 아래 "방명록" 글씨를 빼고 그림만 (로그인 화면) */ label?: boolean }) {
   return (
     <g transform={`translate(${x} ${y})`} role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined}
       aria-label={onOpen ? "방명록 열기 · 쪽지 읽고 쓰기" : undefined} className="guestbook-sign"
@@ -24,7 +24,7 @@ export function GuestbookBoard({ x, y, onOpen, unreadCount = 0 }: { x: number; y
       <g className="guestbook-sign-body">
         <image href={`${ART}/guestbook-board.webp`} x={-WIDTH / 2} y={GROUND - HEIGHT} width={WIDTH} height={HEIGHT} aria-hidden="true" />
       </g>
-      <text textAnchor="middle" y={27} fontSize={15} fontWeight={600} fill="#725748">방명록</text>
+      {label && <text textAnchor="middle" y={27} fontSize={15} fontWeight={600} fill="#725748">방명록</text>}
       {unreadCount > 0 && <g aria-label={`새 방명록 ${unreadCount}개`} transform={`translate(${WIDTH / 2 - 10} ${GROUND - HEIGHT + 14})`}>
         <circle r={17} fill="#c85f5f" stroke="#fff8e8" strokeWidth={3} />
         <text textAnchor="middle" dominantBaseline="central" fill="white" fontSize={13} fontWeight={700}>{unreadCount > 9 ? "9+" : unreadCount}</text>

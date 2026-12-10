@@ -3,8 +3,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import Image from "next/image";
+import { Jua } from "next/font/google";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { ART, ArtSprite, FloorArt, PaintedCharacter } from "@/components/village/ArtSprite";
 import { GuestbookBoard } from "@/components/guestbook/GuestbookBoard";
@@ -16,6 +17,7 @@ import { api, API_MODE } from "@/lib/api";
 /** 백엔드 Slack 로그인·봇 설치 콜백이 /login?error=<code>로 보낸다 (app/routers/auth.py, workspaces.py) */
 const SLACK_ERRORS: Record<string, string> = {
   slack_cancelled: "Slack 로그인을 취소했어요.",
+  state_mismatch: "로그인 요청이 만료됐어요. 다시 시도해 주세요.",
   slack_failed: "Slack 로그인에 실패했어요. 잠시 후 다시 시도해 주세요.",
   other_workspace: "Ringtopia 봇이 설치된 워크스페이스의 Slack 계정으로 로그인해 주세요. 우리 회사에서 처음 쓰면 아래에서 봇을 먼저 설치해 주세요.",
   not_allowed: "게스트나 비활성 Slack 계정은 쓸 수 없어요.",
@@ -25,46 +27,40 @@ const SLACK_ERRORS: Record<string, string> = {
   enterprise_install: "조직(Enterprise Grid) 전체 설치는 아직 지원하지 않아요. 워크스페이스 하나에 설치해 주세요.",
 };
 
-const QUIET_ERRORS = new Set(["slack_not_configured", "state_mismatch"]);
+/** 로고 밑 소개 글씨 글꼴 (주아) */
+const jua = Jua({ weight: "400", subsets: ["latin"], variable: "--font-login", display: "swap" });
 
 /** Slack 워크스페이스 ID (T...) */
 const TEAM_ID = /^[TE][A-Z0-9]{2,30}$/;
 
 export default function LoginPage() {
   return (
-    <main className="login-stage relative isolate min-h-dvh overflow-hidden">
-      <LandBackdrop land={landOf("forest")} />
+    <main className={`login-stage ${jua.variable} relative isolate min-h-dvh overflow-hidden`}>
+      <LandBackdrop land={landOf("forest")} dense />
+      <span className="login-cloud login-drift left-[6%] top-[8%] w-[160px]" aria-hidden="true" />
+      <span className="login-cloud login-drift right-[8%] top-[14%] w-[120px] [animation-delay:-5s]" aria-hidden="true" />
+      <span className="login-cloud login-drift left-[40%] top-[3%] w-[90px] [animation-delay:-2s]" aria-hidden="true" />
       <LoginScene />
-      {/* 앞쪽 캐릭터: 왼쪽 여자, 오른쪽 남자 */}
-      <Hero person="girl2" kind="blossom" outfit="mint" className="login-sway bottom-[-3%] left-[-3%] w-[min(38vw,380px)]" />
-      <Hero person="boy1" kind="acorn" outfit="lemon" className="login-sway bottom-[-3%] right-[-3%] w-[min(38vw,380px)] [animation-delay:-1.3s]" />
+      {/* 앞쪽 큰 캐릭터: 왼쪽 여자, 오른쪽 남자, 가운데 아래 링링이 */}
+      <Hero person="girl2" kind="blossom" outfit="mint" className="login-wave bottom-[-3%] left-[-4%] w-[min(46vw,460px)]" />
+      <Hero person="boy1" kind="acorn" outfit="lemon" className="login-hop bottom-[-3%] right-[-4%] w-[min(46vw,460px)]" />
+      <Image src="/art/agent/agent-arms.webp" alt="" width={360} height={367} unoptimized priority
+        className="login-bounce pointer-events-none absolute bottom-[19%] left-[calc(50%-min(30vw,330px))] z-[5] hidden w-[min(20vw,170px)] md:block" />
       <div className="relative z-10 flex min-h-dvh flex-col items-center justify-between px-6 pb-safe pt-safe">
         <div className="mt-[4vh] text-center">
-          <h1 className="login-pop mx-auto w-fit drop-shadow-[0_4px_0_rgb(255_255_255_/_.6)]">
-            <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-auto w-[min(80vw,500px)]" priority unoptimized />
+          <h1 className="login-pop mx-auto w-fit drop-shadow-[0_6px_0_rgb(255_255_255_/_.75)]">
+            <Image src="/ringtopia-logo-brown.png" alt="Ringtopia" width={2172} height={724} className="h-auto w-[min(92vw,760px)]" priority unoptimized />
           </h1>
           <p className="login-ribbon mt-3">오늘의 업무가 <b>나의 역사</b>로 쌓이는 마을</p>
           <p className="login-sub mt-1.5">업무일지를 목표와 이어 건물과 나이테로 키우고,<br className="sm:hidden" /> 내 성장과 기여를 한눈에 돌아봐요</p>
         </div>
-        <LoginCard>
+        <div className="mb-[4vh] flex w-full max-w-sm flex-col gap-3">
+          {/* 좁은 화면에서는 링링이가 버튼에 가리지 않게 버튼 바로 위에 선다 */}
+          <Image src="/art/agent/agent-arms.webp" alt="" width={360} height={367} unoptimized className="login-bounce pointer-events-none -mb-2 ml-3 w-[92px] self-start md:hidden" />
           <Suspense fallback={null}>{API_MODE === "live" ? <LiveLogin /> : <DemoLogin />}</Suspense>
-        </LoginCard>
+        </div>
       </div>
     </main>
-  );
-}
-
-/**
- * 가운데 입장 카드. 틀 그림(login-card.webp: 현판·담쟁이·버섯·링링이)은 globals.css .login-card::before가
- * 9칸 나누기로 깐다. 위·아래 장식은 그대로 두고 가운데 띠만 세로로 반복해 내용이 길어도 그림이 늘어나지 않는다.
- */
-function LoginCard({ children }: { children: ReactNode }) {
-  return (
-    <section aria-labelledby="login-card-title" className="login-card mb-[3vh] mt-4">
-      <h2 id="login-card-title" className="login-card-title">Ringtopia 마을 입장하기</h2>
-      <p className="login-card-sub">오늘의 업무를 기록하러 가볼까요?</p>
-      <div className="mt-3 flex flex-col gap-2.5">{children}</div>
-    </section>
   );
 }
 
@@ -92,39 +88,26 @@ function GoalBuilding({ x, y, variant, floors, building = false, scale = 2 }: { 
   );
 }
 
+/** 반짝이는 별 [x, y, 크기, 지연 초] */
+const SPARKLES = [[240, 260, 34, 0], [1680, 300, 30, 0.6], [420, 820, 26, 1.1], [1500, 800, 32, 0.3], [960, 360, 22, 0.9], [1780, 600, 24, 1.4], [140, 560, 24, 1.7], [700, 330, 20, 2], [1250, 340, 22, 0.4]] as const;
 /** 멀리 떠 있는 작은 섬 [x, y, 너비, 지연 초]. 왼쪽엔 방명록, 오른쪽엔 우체통 */
 const ISLETS = [[30, 230, 360, 0], [1520, 170, 340, -2]] as const;
 
 /** 작은 섬 위 물건. (cx, base)는 섬 잔디 가운데 바닥, w는 섬 너비 */
 function IsletProp({ i, cx, base, w }: { i: number; cx: number; base: number; w: number }) {
   const k = w / 360;
-  if (i === 0) return <g transform={`translate(${cx} ${base}) scale(${1.2 * k})`}><GuestbookBoard x={0} y={0} /></g>;
-  return <g><ArtSprite cell={11} x={cx - 62 * k} y={base - 160 * k} width={124 * k} height={152 * k} /></g>;
+  if (i === 0) return <g transform={`translate(${cx} ${base}) scale(${1.2 * k})`}><g className="login-guestbook"><GuestbookBoard x={0} y={0} label={false} /></g></g>;
+  return <g className="login-mailbox"><ArtSprite cell={11} x={cx - 62 * k} y={base - 160 * k} width={124 * k} height={152 * k} /></g>;
 }
 
-/** 마을 그림과 같은 납작한 반투명 구름 (타원 셋). (x, y)는 구름 밑 가운데, s는 크기 */
-function Cloud({ x, y, s, delay = 0 }: { x: number; y: number; s: number; delay?: number }) {
-  return (
-    <g className="painted-clouds" style={{ animationDelay: `${delay}s` }}>
-      <g transform={`translate(${x} ${y}) scale(${s})`} fill="#fff" opacity={0.65}>
-        <ellipse cx={0} cy={0} rx={70} ry={17} /><ellipse cx={-30} cy={-10} rx={27} ry={22} /><ellipse cx={12} cy={-16} rx={35} ry={29} />
-      </g>
-    </g>
-  );
-}
-
-/** 하늘 구름 [x, y, 크기, 지연 초]. 로고 자리는 비운다 */
-const CLOUDS = [[300, 120, 2.2, 0], [1640, 150, 2, -5], [1380, 70, 1.2, -8], [560, 60, 1.1, -3]] as const;
-
-/** 화면 전체 그림: 하늘에 뜬 큰 나이테 섬 위에 목표 건물이 서고, 작은 섬 둘(방명록·우체통)이 둥실 뜬다 */
+/** 화면 전체 그림: 하늘에 뜬 큰 나이테 섬 위에 목표 건물이 빼곡하고, 나이테 물결이 퍼지고, 작은 섬들이 둥실 뜬다 */
 function LoginScene() {
   return (
     <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 -z-0 h-full w-full" aria-hidden="true">
       <defs>
-        <radialGradient id="login-glow"><stop offset="0" stopColor="#fff8dc" stopOpacity=".7" /><stop offset=".6" stopColor="#fff1c8" stopOpacity=".2" /><stop offset="1" stopColor="#fff1c8" stopOpacity="0" /></radialGradient>
+        <radialGradient id="login-glow"><stop offset="0" stopColor="#fff6c9" stopOpacity=".95" /><stop offset=".55" stopColor="#ffe9a8" stopOpacity=".35" /><stop offset="1" stopColor="#ffe9a8" stopOpacity="0" /></radialGradient>
       </defs>
-      <ellipse cx={960} cy={640} rx={900} ry={520} fill="url(#login-glow)" />
-      {CLOUDS.map(([x, y, sc, delay]) => <Cloud key={`${x}-${y}`} x={x} y={y} s={sc} delay={delay} />)}
+      <ellipse className="login-glow" cx={960} cy={640} rx={900} ry={520} fill="url(#login-glow)" />
       {/* 멀리 뜬 작은 섬들 */}
       {ISLETS.map(([x, y, w, delay], i) => (
         <g key={`${x}-${y}`} className="login-float" style={{ animationDelay: `${delay}s`, animationDuration: "7s" }}>
@@ -133,20 +116,32 @@ function LoginScene() {
         </g>
       ))}
       {/* 로고 자리를 비우려고 큰 섬은 조금 아래에 둔다 */}
-      <g transform="translate(0 150)"><g className="login-float">
+      <g transform="translate(0 120)"><g className="login-float">
+        {/* 나이테 물결: 섬의 나이테가 바깥으로 퍼져 나간다 */}
+        {[0, 1, 2].map((i) => <ellipse key={i} className="login-ripple" style={{ animationDelay: `${i * 1.3}s` }} cx={960} cy={650} rx={560} ry={210} fill="none" stroke="#e9c48a" strokeWidth={6} />)}
         <image href={`${ART}/island-rings.webp`} x={300} y={330} width={1320} height={880} />
         {/* 뒷줄 */}
         <ArtSprite cell={15} x={430} y={380} width={190} height={190} />
         <ArtSprite cell={15} x={1300} y={390} width={180} height={180} />
-        <GoalBuilding x={680} y={600} variant={0} floors={3} />
-        <GoalBuilding x={960} y={575} variant={1} floors={3} building />
-        <GoalBuilding x={1240} y={600} variant={2} floors={2} />
-        {[[640, 770], [1260, 760]].map(([x, y], i) => (
+        <GoalBuilding x={640} y={600} variant={0} floors={4} />
+        <GoalBuilding x={860} y={570} variant={1} floors={6} building />
+        <GoalBuilding x={1110} y={585} variant={2} floors={3} />
+        <GoalBuilding x={1310} y={620} variant={0} floors={2} building />
+        {/* 앞줄 */}
+        <GoalBuilding x={560} y={740} variant={2} floors={2} scale={1.9} />
+        <ArtSprite cell={10} x={890} y={650} width={170} height={170} />
+        <GoalBuilding x={1300} y={760} variant={1} floors={3} scale={1.9} />
+        <g className="login-mailbox"><ArtSprite cell={11} x={1080} y={640} width={90} height={110} /></g>
+        {[[700, 760], [1000, 780], [1180, 770], [760, 690], [1220, 690]].map(([x, y], i) => (
           <g key={i} className="painted-flower" style={{ animationDelay: `${-i * 0.7}s` }}><ArtSprite cell={14} x={x} y={y} width={56} height={56} /></g>
         ))}
-        <PaintedCharacter person="girl1" kind="sprout" outfitId="pink" worker x={560} y={650} size={90} active />
-        <PaintedCharacter person="boy2" kind="mushroom" outfitId="sky" worker x={1370} y={660} size={84} active />
+        <PaintedCharacter person="girl1" kind="sprout" outfitId="pink" worker x={770} y={790} size={90} active />
+        <PaintedCharacter person="boy2" kind="mushroom" outfitId="sky" worker x={1180} y={640} size={84} active />
       </g></g>
+      {SPARKLES.map(([x, y, r, delay]) => (
+        <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}><path className="login-sparkle" style={{ animationDelay: `${delay}s` }}
+          d={`M0 ${-r} C${r * 0.18} ${-r * 0.18} ${r * 0.18} ${-r * 0.18} ${r} 0 C${r * 0.18} ${r * 0.18} ${r * 0.18} ${r * 0.18} 0 ${r} C${-r * 0.18} ${r * 0.18} ${-r * 0.18} ${r * 0.18} ${-r} 0 C${-r * 0.18} ${-r * 0.18} ${-r * 0.18} ${-r * 0.18} 0 ${-r} Z`} fill="#ffd34d" /></g>
+      ))}
     </svg>
   );
 }
@@ -154,8 +149,8 @@ function LoginScene() {
 function LiveLogin() {
   const params = useSearchParams() ?? new URLSearchParams();
   const slackError = params.get("error");
-  // 보여 주지 않는 오류: 서버에 Slack 설정이 없을 때, 로그인 요청이 만료됐을 때(그냥 다시 누르면 된다)
-  const errorMessage = slackError && !QUIET_ERRORS.has(slackError) ? (SLACK_ERRORS[slackError] ?? SLACK_ERRORS.slack_failed) : null;
+  // 서버에 Slack 로그인 설정이 없을 때(slack_not_configured)는 사용자에게 보여 주지 않는다
+  const errorMessage = slackError && slackError !== "slack_not_configured" ? (SLACK_ERRORS[slackError] ?? SLACK_ERRORS.slack_failed) : null;
   const installed = params.get("installed") === "1";
   const team = params.get("team");
   const loginTeam = team && TEAM_ID.test(team) ? team : null;
@@ -172,7 +167,7 @@ function LiveLogin() {
         <SlackMark />
         Slack으로 로그인
       </a>
-      <a href={api.slackInstallUrl()} className="login-link"><span aria-hidden="true" className="login-link-info">i</span>처음이신가요 · 우리 회사 Slack에 설치하기</a>
+      <a href={api.slackInstallUrl()} className="login-link">처음이라면 · 우리 회사 Slack에 설치하기</a>
     </>
   );
 }
@@ -190,7 +185,7 @@ function DemoLogin() {
 
   return (
     <>
-      <p className="text-center text-[13px] text-[#6b5440]">시연용 사용자를 골라 주세요</p>
+      <p className="text-center text-[14px] text-ink-soft">시연용 사용자를 골라 주세요</p>
       {users.data?.map((u) => (
         <button key={u.id} type="button" onClick={() => pick(u.id)} className="candy candy-white w-full !justify-start">
           <Avatar name={u.name} id={u.id} color={u.color} size={34} />
@@ -198,7 +193,7 @@ function DemoLogin() {
           <span className="text-[12px] text-ink-soft font-[family-name:var(--font-body)]">{u.slackUserId ? "Slack 연결됨" : "Slack 미연결"}</span>
         </button>
       ))}
-      <Link href="/demo" className="login-link mt-1">시연 도구: Slack 일지 올려 보기</Link>
+      <Link href="/demo" className="text-center text-[14px] underline text-ink-soft mt-1">시연 도구: Slack 일지 올려 보기</Link>
     </>
   );
 }

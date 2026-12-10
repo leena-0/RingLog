@@ -691,10 +691,6 @@ select:not(.cozy-field):not([multiple]) {
 }
 @media (min-width: 640px) { .newnote { padding: 36px 40px; } }
 @media (min-width: 1024px) { .newnote { padding: 44px 52px; } }
-.newnote-bubble {
-  position: relative; margin-bottom: 18px; padding: 14px 18px; border-radius: 20px 20px 20px 6px;
-  border: 2px solid #c9a26f; background: #fffaf0; animation: pop 380ms ease-out both;
-}
 .newnote-input {
   display: flex; align-items: center; border-radius: 20px; border: 1.5px solid #e3d6c0; background: #fff;
   box-shadow: 0 1px 2px rgb(92 64 36 / .06) inset; transition: border-color 150ms ease, box-shadow 150ms ease;

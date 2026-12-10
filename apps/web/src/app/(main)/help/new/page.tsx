@@ -34,13 +34,13 @@ export default function NewHelpNotePage() {
     <main>
       <TopBar title="새 해결 노트" back="/help" />
       <form className="newnote mx-5 lg:mx-auto lg:w-full" onSubmit={(e) => { e.preventDefault(); start(); }}>
-        {/* 링링이가 먼저 묻는다 */}
-        <div className="flex items-end gap-3">
+        {/* 링링이가 먼저 묻는다. 해결 노트 목록과 같은 말풍선(왼쪽 뾰족한 꼬리가 링링이를 가리킨다) */}
+        <div className="flex items-center gap-3 sm:gap-4">
           <Agent pose="arms" size={84} className="agent-hop shrink-0" />
           {/* 말풍선은 링링이 옆 남은 너비를 다 써서 오른쪽 끝이 아래 입력칸과 맞는다 */}
-          <div className="newnote-bubble min-w-0 flex-1">
-            <p className="text-[17px] font-extrabold text-[#3b3226]">어떤 업무에서 막혔나요?</p>
-            <p className="mt-1 text-[13.5px] leading-6 text-[#6b5a46]">한 줄이면 충분해요. 노트의 제목이 되고, 자세한 상황은 제가 대화로 여쭤볼게요.</p>
+          <div className="ringring-bubble min-w-0 flex-1">
+            <p className="font-bold text-[#3b3226]">어떤 업무에서 막혔나요?</p>
+            <p className="mt-1.5 text-[13.5px] leading-6 text-[#6b5a46] break-keep text-pretty">한 줄이면 충분해요. 노트의 제목이 되고, 자세한 상황은 제가 대화로 여쭤볼게요.</p>
           </div>
         </div>
 

@@ -265,6 +265,9 @@ def build_input(facts: ReportFacts) -> str:
         lines += ["", "[그 밖의 항목] (계획·확인 대기 등. 성과 근거로는 쓰지 않는다)"]
         for e in others:
             lines.append(f"- item_id={e.item_id} | {_TYPE_WORD[e.item_type.value]} | {e.quote}")
+    if facts.period.kind == PeriodKind.WEEK and facts.stalled_plans:
+        lines += ["", "[미뤄진 계획] (계획에 적었지만 수행 기록이 없다. 리포트가 따로 적는다)"]
+        lines += [f"- {sp.text}" for sp in facts.stalled_plans]
     if facts.period.kind == PeriodKind.WEEK:
         lines += ["", "[다음 주 우선순위 후보]"]
         source_word = {"plan": "계획", "idle": "활동 없는 목표", "pending": "확인 대기 연결"}
@@ -307,9 +310,13 @@ WEEKLY_SYSTEM = f"""\
   효과·평가·의미는 쓰지 않고 한 일만 쓴다. 근거 item_ids는 [인정된 수행 항목]에서만 고른다.
 {_RELATION_GUIDE}
 - priorities: [다음 주 우선순위 후보]를 묶고 순서를 정해 정리한다. 새 후보를 만들지 않는다.
-  candidate_keys에는 후보의 key를 넣는다.
+  candidate_keys에는 후보의 key를 넣는다. 후보에 없는 일을 덧붙이지 않는다.
+  KPI 현재값과 달성률은 리포트에 숫자로 이미 들어간다.
+  "수치를 확인·점검한다" 같은 문장을 쓰지 않는다.
 - agenda: 1on1에서 이야기할 주제. 어려움, 확인 대기, 활동 없는 목표, 성과를 근거로 제안한다.
   근거 item_ids 또는 goal_ids를 하나 이상 넣는다.
+  [미뤄진 계획]은 리포트가 횟수와 날짜를 따로 적으므로 agenda에 다시 쓰지 않는다.
+  "확인하면 좋겠습니다"처럼 흐린 말 대신 무엇이 걸려 있는지 사실을 먼저 쓴다.
 
 {_RULES}"""
 

@@ -26,11 +26,10 @@ export const keys = {
   pending: ["pendingLinks"] as const,
   helpCards: ["helpCards"] as const,
   helpCard: (id: number) => ["helpCard", id] as const,
-  weekly: ["weekly"] as const,
   company: ["companySummary"] as const,
   companyGoalItems: ["companyGoalItems"] as const,
   adminCompanyGoals: ["adminCompanyGoals"] as const,
-  mailboxReports: ["mailboxReports"] as const,
+  news: ["mailboxNews"] as const,
   guestbookNotifications: ["guestbookNotifications"] as const,
   departments: ["departments"] as const,
 };
@@ -45,10 +44,9 @@ export const useAlbum = (id: number) => useQuery({ queryKey: keys.album(id), que
 export const usePendingLinks = () => useQuery({ queryKey: keys.pending, queryFn: api.pendingLinks });
 export const useHelpCards = () => useQuery({ queryKey: keys.helpCards, queryFn: api.helpCards });
 export const useHelpCard = (id: number) => useQuery({ queryKey: keys.helpCard(id), queryFn: () => api.helpCard(id) });
-export const useWeeklyReport = () => useQuery({ queryKey: keys.weekly, queryFn: api.weeklyReport });
 export const useCompanySummary = () => useQuery({ queryKey: keys.company, queryFn: api.companySummary });
 export const useCompanyGoalItems = () => useQuery({ queryKey: keys.companyGoalItems, queryFn: api.companyGoalItems });
-export const useMailboxReports = () => useQuery({ queryKey: keys.mailboxReports, queryFn: api.mailboxReports });
+export const useMailboxNews = () => useQuery({ queryKey: keys.news, queryFn: api.mailboxNews });
 export const useGuestbookNotifications = (enabled = true) => useQuery({
   queryKey: keys.guestbookNotifications,
   queryFn: api.guestbookNotifications,
@@ -118,6 +116,21 @@ export function useResolveLink() {
     mutationFn: ({ linkId, goalId }: { linkId: number; goalId: number | null }) => api.resolveLink(linkId, goalId),
     onSuccess: invalidate,
   });
+}
+
+/** 소식 읽음 표시. 마을 우체통 숫자도 함께 줄어든다 */
+export function useNewsActions() {
+  const qc = useQueryClient();
+  const onSuccess = () => {
+    qc.invalidateQueries({ queryKey: keys.news });
+    qc.invalidateQueries({ queryKey: keys.village });
+  };
+  return {
+    readFlower: useMutation({ mutationFn: (id: number) => api.readFlower(id), onSuccess }),
+    readAll: useMutation({ mutationFn: () => api.readAllNews(), onSuccess }),
+    /** 리포트 PDF를 받은 뒤 (서버가 읽음으로 바꿈) */
+    refresh: onSuccess,
+  };
 }
 
 /** 막힌 일 도우미: 카드 하나의 대화·검색·고르기는 모두 카드 상세를 돌려준다 */

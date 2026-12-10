@@ -35,6 +35,7 @@ from app.models import (
     User,
 )
 from app.reports.facts import slack_url
+from app.services.notifications import unread_news_count
 from app.services.village import (
     company_quarters,
     current_quarter,
@@ -143,7 +144,7 @@ class VillageOut(BaseModel):
     goals: list[GoalOut]
     rings: list[RingOut]  # 올해 지난 분기 (최대 3개), 오래된 것 먼저
     flowers: list[FlowerOut]
-    mailbox_count: int  # 확인이 필요한 연결 수
+    mailbox_count: int  # 확인이 필요한 항목 수 + 읽지 않은 소식(리포트·꽃) 수
 
 
 class AlbumOut(BaseModel):
@@ -353,7 +354,7 @@ def village_of(db: Session, me: User) -> VillageOut:
         goals=_goals_out(db, my_goals(db, me.id, q.id)),
         rings=year_rings(db, me, q),
         flowers=_flowers(db, me.id, q.start_date, q.end_date),
-        mailbox_count=pending_count(db, me.id),
+        mailbox_count=pending_count(db, me.id) + unread_news_count(db, me.id),
     )
 
 

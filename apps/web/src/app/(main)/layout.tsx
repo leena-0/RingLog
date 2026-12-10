@@ -5,10 +5,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { GuideTour } from "@/components/ui/GuideTour";
+import { GuestbookToast } from "@/components/guestbook/GuestbookToast";
 import { ErrorBox } from "@/components/ui/States";
 import { SkyBackdrop } from "@/components/village/SkyBackdrop";
 import { landOf, landSky } from "@/lib/customize";
 import { useGuestbookNotifications, useMe } from "@/lib/hooks/queries";
+import { useTourStep } from "@/lib/tour";
 
 /** 로그인한 사람만 들어오는 영역. */
 export default function MainLayout({ children }: { children: ReactNode }) {
@@ -16,6 +18,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
   const path = usePathname();
   const me = useMe();
   const guestbook = useGuestbookNotifications(Boolean(me.data?.signedUp && me.data?.profile));
+  const touring = useTourStep(me.data?.id) !== null;
   const scroller = useRef<HTMLDivElement>(null);
   const home = path === "/";
   // 이웃 마을 방문도 내 마을처럼 화면 전체를 쓴다. 하늘은 주인의 땅이라 페이지가 직접 깐다
@@ -43,11 +46,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <SiteHeader me={me.data} />
       {/* 처음 온 사람: 링링이가 탭을 옮겨 다니며 안내한다 */}
       <GuideTour userId={me.data.id} name={me.data.name} />
-      {Boolean(guestbook.data?.unreadCount) && <button type="button" className="guestbook-toast"
-        onClick={() => path === "/" ? window.dispatchEvent(new Event("open-guestbook")) : router.push("/?guestbook=1")}
-        aria-label={`새 방명록 ${guestbook.data?.unreadCount}개 확인하기`}>
-        {guestbook.data?.latestAuthorName}님이 방명록을 남겼어요
-      </button>}
+      {/* 안내 투어 말풍선과 같은 자리라 투어 중에는 숨긴다 */}
+      {!touring && <GuestbookToast data={guestbook.data} />}
       {immersive ? <>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         <SiteFooter />

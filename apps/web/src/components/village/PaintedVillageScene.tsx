@@ -1,8 +1,8 @@
 "use client";
 
 import { GuestbookBoard } from "@/components/guestbook/GuestbookBoard";
-import { useEffect, useState } from "react";
-import type { Flower, Village } from "@/lib/api/types";
+import { useEffect, useRef, useState } from "react";
+import type { Flower, Goal, Village } from "@/lib/api/types";
 import { FoldText } from "@/components/ui/FoldText";
 import { shortDate } from "@/lib/format";
 import { ClipText } from "@/components/ui/ClipText";
@@ -42,6 +42,39 @@ interface Props {
 
 const GREETING_MS = 1800;
 
+/**
+ * 건물 이름표(글씨)의 세로 위치. 기본은 그 건물 지붕(크레인) 바로 위다.
+ * 둘째 줄부터는 뒷줄 이름표와 맞닿을 수 있어, 겹치면 자기 건물 쪽(아래)으로 조금씩 내리고
+ * 그래도 겹치면 위로 올린다. 글씨 크기는 globals.css의 .goal-label 크기로 어림한다.
+ */
+function labelPositions(positions: { goal: Goal; x: number; y: number; row: number }[], stagePx: number) {
+  const unit = SCENE_WIDTH / Math.max(1, stagePx); // 화면 1px = 장면 몇 단위
+  const titlePx = Math.max(9, stagePx * 0.0175);
+  const metaPx = Math.max(7, stagePx * 0.009);
+  const lineH = titlePx * 1.15;
+  const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const out = new Map<number, number>();
+  // 이미 놓은 이름표와 겹치는 넓이 (0이면 안 겹침)
+  const overlap = (x0: number, x1: number, bottom: number, h: number) => placed.reduce((sum, r) =>
+    sum + Math.max(0, Math.min(x1, r.x1) - Math.max(x0, r.x0)) * Math.max(0, Math.min(bottom, r.y1) - Math.max(bottom - h, r.y0)), 0);
+  for (const p of [...positions].sort((a, b) => a.row - b.row || a.y - b.y)) {
+    // 이름은 10글자 폭에서 두 줄까지 감긴다 (globals.css .goal-label-title)
+    const w = (Math.min(p.goal.title.length, 10) * titlePx + titlePx) * unit;
+    const h = ((p.goal.title.length > 10 ? 2 : 1) * lineH + metaPx * 1.4) * unit;
+    const x0 = p.x - w / 2, x1 = p.x + w / 2;
+    const top = p.y - labelOffset(p.goal); // 이름표 아래끝(기준점)
+    const step = h / 3;
+    const tries = [top];
+    for (let k = 1; top + k * step < p.y - 10; k++) tries.push(top + k * step); // 자기 건물 쪽으로
+    for (let k = 1; k <= 12; k++) tries.push(top - k * step); // 그래도 겹치면 위로
+    // 안 겹치는 첫 자리. 없으면 가장 덜 겹치는 자리
+    const bottom = tries.find((b) => overlap(x0, x1, b, h) === 0) ?? tries.reduce((a, b) => (overlap(x0, x1, b, h) < overlap(x0, x1, a, h) ? b : a));
+    placed.push({ x0, x1, y0: bottom - h, y1: bottom });
+    out.set(p.goal.id, bottom);
+  }
+  return out;
+}
+
 const CHARACTER_SIZE = 200;
 const AVATAR_BAND = 563 / ISLAND_SRC_HEIGHT; // 잔디 앞쪽, 나이테 시작 전
 /** 둘째 줄 건물은 첫 줄보다 이만큼 앞에 선다 */
@@ -63,6 +96,16 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     const t = window.setTimeout(() => setGreetingShown(false), GREETING_MS);
     return () => window.clearTimeout(t);
   }, [greeting]);
+  // 이름표 겹침 계산용: 장면이 화면에서 몇 px로 그려지는지 (글씨는 최소 px가 있어 좁은 화면에서 상대적으로 커진다)
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stagePx, setStagePx] = useState(SCENE_WIDTH);
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setStagePx(entry.contentRect.width || SCENE_WIDTH));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [tooltip, setTooltip] = useState<{ name: string; x: number; y: number } | null>(null);
   const [openFlower, setOpenFlower] = useState<{ flower: Flower; x: number; y: number } | null>(null);
   const [ringPlays, setRingPlays] = useState<Record<number, number>>({});
@@ -102,12 +145,13 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     747,
     ...slotSpecs.map(({ arc }) => (CHARACTER_SIZE + 12) / (AVATAR_BAND - arc)),
   );
-  const slots = slotSpecs.map(({ goal, x, row, arc }) => ({ goal, x, base: arc * platformHeight + row * BUILDING_ROW_GAP }));
+  const slots = slotSpecs.map(({ goal, x, row, arc }) => ({ goal, x, row, base: arc * platformHeight + row * BUILDING_ROW_GAP }));
   // 건물(층이 있거나 공사 중)이 하나도 없으면 하늘을 비워 둘 필요가 없어 섬을 위로 올린다
   const hasBuilding = village.goals.some((g) => g.floors > 0 || g.stage === "frame" || g.stage === "building");
   const platformY = Math.max(hasBuilding ? MIN_PLATFORM_Y : 90, ...slots.map(({ goal, base }) => Math.max(buildingHeight(goal), labelOffset(goal)) + 75 - base));
-  const positions = slots.map(({ goal, x, base }) => ({ goal, x, y: platformY + base }));
+  const positions = slots.map(({ goal, x, row, base }) => ({ goal, x, row, y: platformY + base }));
   const height = platformY + platformHeight * ISLAND_BOTTOM + 12;
+  const labelY = labelPositions(positions, stagePx);
   // 섬 그림은 행이 늘 때 세로로 확대된다. 소품도 같은 비율로 움직여야 나이테 밖으로 밀리지 않는다.
   const gardenY = platformY + platformHeight * MEADOW_PROPS_Y;
   const avatarY = platformY + platformHeight * AVATAR_BAND;
@@ -119,7 +163,7 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   const toggleFlower = (flower: Flower, x: number, y: number) =>
     setOpenFlower((cur) => (cur?.flower.id === flower.id ? null : { flower, x, y }));
 
-  const stage = <div className="village-stage select-none" style={{ aspectRatio: `${SCENE_WIDTH} / ${height}`, width: fit ? `min(100cqw, calc(100cqh * ${SCENE_WIDTH / height}))` : "100%" }} onClick={(e) => { if (!(e.target as Element).closest?.(".painted-flower-hit, .flower-card")) setOpenFlower(null); }}>
+  const stage = <div ref={stageRef} className="village-stage select-none" style={{ aspectRatio: `${SCENE_WIDTH} / ${height}`, width: fit ? `min(100cqw, calc(100cqh * ${SCENE_WIDTH / height}))` : "100%" }} onClick={(e) => { if (!(e.target as Element).closest?.(".painted-flower-hit, .flower-card")) setOpenFlower(null); }}>
   <svg viewBox={`-60 0 ${SCENE_WIDTH} ${height}`} className="painted-village block h-full w-full" role="group" aria-label={`${villageName ?? "내 마을"}, 건물 ${village.goals.length}채, 나이테 ${ringCount}개`}>
     {/* 배경과 같은 뭉게구름 그림 (public/art/ringlog-v1/bg-cloud-*.webp) */}
     <g aria-hidden="true" className="painted-clouds" opacity={0.9}>
@@ -180,19 +224,20 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   <div className="village-nameplate-anchor" style={pct(600, platformY + platformHeight * .82)}>
     <VillageNameplate name={villageName || "내 마을"} />
   </div>
-  {/* 이웃 마을: 함께 세운 건물의 이름만 */}
-  {visiting && !preview && positions.map(({ goal, x, y }) => (
-    <span key={goal.id} className="goal-label goal-label-static" style={pct(x, y - labelOffset(goal))}>
+  {/* 건물 이름(글씨만)은 지붕 위에. 이름끼리 겹치면 labelPositions가 위아래로 비켜 놓는다. 이웃 마을은 이름만 */}
+  {visiting && !preview && positions.map(({ goal, x }) => (
+    <span key={goal.id} className="goal-label goal-label-static" style={pct(x, labelY.get(goal.id)!)}>
       <ClipText text={goal.title} className="goal-label-title" axis="y" />
     </span>
   ))}
-  {!visiting && !preview && positions.map(({ goal, x, y }) => {
+  {!visiting && !preview && positions.map(({ goal, x }) => {
     const status = goal.stage === "completed" ? "완공" : goal.stage === "lot" ? "착공 전" : null;
-    return <button key={goal.id} type="button" className="goal-label" style={pct(x, y - labelOffset(goal))}
+    const meta = `${goal.floors}층 · ${goal.workDays}일${status ? ` · ${status}` : ""}`;
+    return <button key={goal.id} type="button" className="goal-label" style={pct(x, labelY.get(goal.id)!)}
       onClick={onSelectGoal ? () => onSelectGoal(goal.id) : undefined}
       aria-label={`${goal.title}, ${goal.floors}층, ${goal.workDays}작업일${status ? `, ${status}` : ""}`} tabIndex={-1}>
       <ClipText text={goal.title} className="goal-label-title" axis="y" />
-      <span className="goal-label-meta" aria-hidden="true">{goal.floors}층 · {goal.workDays}일{status && ` · ${status}`}</span>
+      <span className="goal-label-meta" aria-hidden="true">{meta}</span>
     </button>;
   })}
   {!visiting && rings.map((ring, i) => {

@@ -9,12 +9,12 @@ import type {
   ISODate,
   JournalResult,
   Me,
+  MailboxNews,
   MyLink,
   ParsedItem,
   PendingLink,
   User,
   Village,
-  WeeklyReport,
 } from "../api/types";
 import { DAYS_PER_FLOOR, floorsOf, isCraneActive, nextFloorIn, stageOf } from "../rules";
 import { chooseSolution, findSolutions, replyCard, startCard, toCard, toDetail } from "./helpAgent";
@@ -200,6 +200,33 @@ const yearPastQuarters = (s: MockStore) => {
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
 };
 
+/**
+ * 우체통 소식 (백엔드 services/notifications.py와 같은 문장).
+ * mock에는 정기 작업이 없어서, 지난주 주간 리포트(월요일 9시 도착)와 지난 분기 평가 근거 패키지를 만들어 둔다.
+ */
+function newsOf(store: MockStore, userId: number): MailboxNews[] {
+  const q = currentQuarter(store);
+  const prev = yearPastQuarters(store).at(-1);
+  const read = new Set(store.newsRead ?? []);
+  const isRead = (key: string, created: string) => read.has(key) || created < q.startDate;
+  const weekStart = addDays(mondayOf(store.today), -7);
+  const reports: Omit<MailboxNews, "read">[] = [
+    { key: "report:9001", kind: "weekly", title: "주간 리포트가 도착했어요", body: `주간 리포트 ${weekStart.replaceAll("-", ".")} ~ ${addDays(weekStart, 6).slice(5).replace("-", ".")}`,
+      createdAt: `${mondayOf(store.today)}T09:00:00`, reportId: 9001, flowerId: null, periodStart: weekStart, periodEnd: addDays(weekStart, 6) },
+  ];
+  if (prev) reports.push(
+    { key: "report:9002", kind: "quarter", title: "분기 평가 근거 패키지가 도착했어요", body: `평가 근거 패키지 ${prev.startDate.slice(0, 4)}년 ${Math.floor(+prev.startDate.slice(5, 7) / 3) + 1}분기`,
+      createdAt: `${addDays(prev.endDate, 1)}T09:00:00`, reportId: 9002, flowerId: null, periodStart: prev.startDate, periodEnd: prev.endDate },
+  );
+  const flowers = store.flowers.filter((f) => f.ownerId === userId).map((f): Omit<MailboxNews, "read"> => ({
+    key: `flower:${f.id}`, kind: "flower", title: "정원에 꽃이 피었어요", body: `내 해결 경험이 동료의 막힌 일 '${f.topic}'에 도움이 됐어요`,
+    createdAt: `${f.date}T12:00:00`, reportId: null, flowerId: f.id, periodStart: null, periodEnd: null,
+  }));
+  return [...reports, ...flowers]
+    .map((n) => ({ ...n, read: isRead(n.key, n.createdAt) }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 export const mockApi: RingtopiaApi = {
   async visit(userId) {
     const store = load(); const me = requireUser(store);
@@ -307,6 +334,7 @@ export const mockApi: RingtopiaApi = {
         return { quarterId: x.id, label: x.label, goalCount: goals.length, completedCount: goals.filter((g) => g.completedAt).length };
       });
     const pending = store.links.filter((l) => l.userId === me.id && l.status === "pending").length;
+    const unread = newsOf(store, me.id).filter((n) => !n.read).length;
     return delay({
       quarter: q,
       today: store.today,
@@ -315,7 +343,7 @@ export const mockApi: RingtopiaApi = {
       flowers: store.flowers
         .filter((f) => f.ownerId === me.id && f.date >= q.startDate)
         .map(({ id, date, topic, problem, solution }) => ({ id, date, topic, problem, solution })),
-      mailboxCount: pending,
+      mailboxCount: pending + unread,
     });
   },
 
@@ -500,44 +528,27 @@ export const mockApi: RingtopiaApi = {
     await delay(null);
   },
 
-  async weeklyReport(): Promise<WeeklyReport> {
-    const store = load();
-    const me = requireUser(store);
-    const weekStart = addDays(mondayOf(store.today), -7);
-    const weekEnd = addDays(weekStart, 6);
-    const inWeek = (d: ISODate) => d >= weekStart && d <= weekEnd;
-    const q = currentQuarter(store);
-    const mine = store.goals.filter((g) => g.quarterId === q.id && g.memberIds.includes(me.id) && !g.completedAt);
-    const rows = mine.map((g) => {
-      const goal = computeGoal(store, g);
-      const weekDays = workDatesOf(store, g.id, me.id).filter(inWeek).length;
-      return { goalId: g.id, title: g.title, weekDays, totalDays: goal.workDays, floors: goal.floors };
-    });
-    const myWeekLinks = store.links.filter((l) => l.userId === me.id && inWeek(l.date));
-    return delay({
-      weekStart,
-      weekEnd,
-      rows,
-      highlights: myWeekLinks.filter((l) => l.goalId && l.status === "confirmed").slice(-3).map(toMyLink),
-      idleGoals: rows.filter((r) => r.weekDays === 0).map((r) => r.title),
-      outOfGoal: myWeekLinks.filter((l) => l.goalId === null).map((l) => ({ date: l.date, text: l.text })),
-      pendingCount: store.links.filter((l) => l.userId === me.id && l.status === "pending").length,
-      // 도움 준 것 = 내 해결 경험이 고른 받은 꽃, 도움 받은 것 = 리포트까지 받은 내 카드
-      helpGiven: store.flowers.filter((f) => f.ownerId === me.id && inWeek(f.date)).length,
-      helpReceived: store.helpCards.filter((c) => c.userId === me.id && c.status === "reported" && inWeek(c.updatedAt)).length,
-      flowersReceived: store.flowers.filter((f) => f.ownerId === me.id && inWeek(f.date)).length,
-    });
-  },
-
-  evidencePdfUrl: () => "#",
   async downloadPdf() {
     throw new ApiError(400, "시연 모드에서는 PDF를 만들지 않아요");
   },
-  async mailboxReports() {
-    requireUser(load());
-    return delay([]);
+  async mailboxNews() {
+    const store = load();
+    return delay(newsOf(store, requireUser(store).id));
   },
   mailboxReportPdfUrl: () => "#",
+  async readFlower(id) {
+    const store = load();
+    store.newsRead = [...new Set([...(store.newsRead ?? []), `flower:${id}`])];
+    save(store);
+    await delay(null);
+  },
+  async readAllNews() {
+    const store = load();
+    const me = requireUser(store);
+    store.newsRead = [...new Set([...(store.newsRead ?? []), ...newsOf(store, me.id).map((n) => n.key)])];
+    save(store);
+    await delay(null);
+  },
 
   async companySummary() {
     const store = load();

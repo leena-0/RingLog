@@ -498,6 +498,20 @@ select:not(.cozy-field):not([multiple]) {
 .login-sub { font-family: var(--font-login), var(--font-body); font-size: clamp(14px, 1.7vw, calc(17 * var(--u))); font-weight: 400; letter-spacing: 0; color: #5a4030; text-shadow: 0 0 3px var(--color-cream), 0 0 8px var(--color-cream), 0 0 14px rgb(255 248 239 / .95); }
 .login-link { display: block; text-align: center; font-size: calc(13 * var(--u)); font-weight: 700; color: #5a4030; text-decoration: underline; text-decoration-color: rgb(154 106 64 / .6); text-underline-offset: 3px; text-shadow: 0 0 3px var(--color-cream), 0 0 8px rgb(255 248 239 / .95); }
 /* 로그인 오류 안내: 소개 글씨와 같은 색으로 통일 (크림 바탕, 나무색 테두리·아이콘, 갈색 글씨) */
+/* 봇 설치 완료 안내: 오류 안내(.login-alert)와 같은 크림 카드에 나무색 테두리, 왼쪽에 초록 체크 */
+.login-installed {
+  display: flex; align-items: flex-start; gap: calc(12 * var(--u)); padding: calc(14 * var(--u)) calc(18 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u));
+  border: 1.5px solid var(--color-wood); border-radius: calc(18 * var(--u)); background: rgb(255 248 239 / .96);
+  box-shadow: var(--shadow-soft); text-align: left; word-break: keep-all; overflow-wrap: anywhere; animation: pop 420ms ease-out both;
+}
+.login-installed-icon {
+  display: grid; place-items: center; flex-shrink: 0; width: calc(28 * var(--u)); height: calc(28 * var(--u)); margin-top: calc(1 * var(--u));
+  border-radius: 50%; background: var(--color-leaf-deep); color: var(--color-cream);
+}
+.login-installed-icon svg { width: 58%; height: 58%; }
+.login-installed-title { font-size: calc(15 * var(--u)); font-weight: 800; line-height: 1.4; color: #4a3021; }
+.login-installed-text { margin-top: calc(3 * var(--u)); font-size: calc(13.5 * var(--u)); line-height: 1.6; color: #6b5a46; }
+.login-installed-text span { text-wrap: balance; }
 .login-alert { display: flex; align-items: center; gap: 8px; align-self: center; border: 1.5px solid var(--color-wood); border-radius: 16px; background: rgb(255 248 239 / .96); padding: 8px 16px 8px 10px; text-align: left; font-size: 13.5px; font-weight: 700; line-height: 1.45; color: #5a4030; box-shadow: var(--shadow-soft); }
 .login-alert::before { content: "!"; display: inline-grid; place-items: center; flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--color-bark); color: var(--color-cream); font-size: 12.5px; font-weight: 800; }
 .login-pop { animation: pop 700ms cubic-bezier(.3, 1.4, .5, 1) both, login-float 6s ease-in-out 700ms infinite; }

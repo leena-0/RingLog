@@ -158,9 +158,15 @@ function LiveLogin() {
   return (
     <>
       {installed && (
-        <p role="status" className="rounded-xl border border-[var(--color-leaf-line)] bg-[var(--color-leaf-soft)]/95 px-4 py-3 text-[14px] leading-relaxed">
-          Ringtopia 봇을 설치했어요. 설치한 Slack 계정으로 시작하면 우리 회사 관리자가 되고, 마을 꾸미기에서 업무일지 채널을 정할 수 있어요.
-        </p>
+        <div role="status" className="login-installed">
+          <span className="login-installed-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </span>
+          <div className="min-w-0">
+            <p className="login-installed-title">Ringtopia 봇을 설치했어요</p>
+            <p className="login-installed-text"><span className="block">설치한 Slack 계정으로 로그인하면 관리자가 돼요.</span><span className="block">업무일지 채널은 내 계정 → 회사 설정에서 정해요.</span></p>
+          </div>
+        </div>
       )}
       {errorMessage && <p role="alert" className="login-alert">{errorMessage}</p>}
       <a href={api.slackLoginUrl(loginTeam)} className="slack-login">

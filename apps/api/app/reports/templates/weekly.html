@@ -8,17 +8,17 @@
 {{ m.llm_notice() }}
 
 <div class="tiles">
-  <div class="tile"><b>{{ f.total_period_days }}일</b><span>작업일 (목표별 합)</span></div>
+  <div class="tile"><b>{{ f.total_period_days }}일</b><span>목표별 작업일 합계</span><small>같은 날 두 목표를 했으면 2일</small></div>
   <div class="tile"><b>{{ f.active_dates }}일</b><span>성과가 있는 날</span></div>
-  <div class="tile"><b>{{ f.total_done_items }}개</b><span>인정된 수행 항목</span></div>
-  <div class="tile"><b>{{ f.pending_total }}건</b><span>확인할 연결 (우체통)</span></div>
+  <div class="tile"><b>{{ f.total_done_items }}개</b><span>인정된 수행 항목{% if f.multi_goal_items %} (중복 제외){% endif %}</span>{% if f.multi_goal_items %}<small>두 목표에 걸린 {{ f.multi_goal_items }}개는 한 번만 셈</small>{% endif %}</div>
+  <div class="tile"><b>{{ f.pending_total }}건</b><span>확인할 연결 (우체통)</span>{% if f.pending_total %}<small>목록은 부록</small>{% endif %}</div>
 </div>
 
 <h2>이번 주 핵심 성과</h2>
 {% if n.highlights %}
   {% for c in n.highlights %}
   <div class="claim"><span class="ai">AI 요약</span>{{ c.text }}
-    {% for e in c.evidence %}{{ m.quote(e) }}{% endfor %}
+    {{ m.quotes(c.evidence) }}
   </div>
   {% endfor %}
 {% elif f.recognized %}
@@ -28,14 +28,16 @@
 {% endif %}
 
 <h2>목표별 진척</h2>
+{% if f.multi_goal_items %}<p class="note">두 목표에 함께 연결된 수행 항목 {{ f.multi_goal_items }}개는 목표마다 근거로 보여 줍니다. 그래서 목표별 인정 항목을 더하면 위 합계({{ f.total_done_items }}개)보다 {{ f.multi_goal_items }}개 많습니다.</p>{% endif %}
 {% for g in f.goals %}
 <div class="goal">
+  <div class="keep">
   <div class="goal-head">
     <h3>{{ g.title }}<span class="badge">{{ "정량" if g.kind == "quantitative" else "정성" }}</span>{% if g.is_shared %}<span class="badge">공동</span>{% endif %}{% if g.status == "completed" %}<span class="badge">완공</span>{% endif %}</h3>
     <span class="dim">{{ g.company_title or "" }}</span>
   </div>
   <table>
-    <tr><th>이번 주 작업일</th><th>내 누적 작업일</th><th>건물 층수{% if g.is_shared %} (참여자 합){% endif %}</th><th>이번 주 인정 항목</th></tr>
+    <thead><tr><th>이번 주 작업일</th><th>내 누적 작업일</th><th>건물 층수{% if g.is_shared %} (참여자 합){% endif %}</th><th>이번 주 인정 항목</th></tr></thead>
     <tr>
       <td>{{ g.period_days }}일</td>
       <td>{{ g.my_total_days }}일</td>
@@ -43,15 +45,18 @@
       <td>{{ g.done_items }}개</td>
     </tr>
   </table>
-  {% if g.kind == "quantitative" %}{{ m.kpi_table(g) }}{% endif %}
-  {{ m.relation_line(g) }}
+  </div>
+  {% if g.kind == "quantitative" %}<div class="keep">{{ m.kpi_table(g) }}</div>{% endif %}
+  <div class="keep">{{ m.relation_line(g) }}</div>
   {% if g.kind == "qualitative" %}
-    {% if g.done_criteria %}<div class="dim">완료 기준: {{ g.done_criteria }}</div>{% endif %}
+    <div class="keep">
+    {% if g.done_criteria %}<div class="dim label-line">완료 기준: {{ g.done_criteria }}</div>{% endif %}
     {{ m.criteria_table(g) }}
+    </div>
   {% endif %}
   {% if g.done_by_date %}
-  <div class="dim">이번 주 근거 일지</div>
-  {% for day, evs in g.done_by_date %}{% for e in evs %}{{ m.quote(e) }}{% endfor %}{% endfor %}
+  <div class="dim label-line">이번 주 근거 일지</div>
+  {{ m.quotes(g.done_by_date | map(attribute=1) | sum(start=[])) }}
   {% endif %}
   {% if g.unquotable_items %}<div class="dim">원문 위치를 확인하지 못해 인용하지 않은 항목 {{ g.unquotable_items }}개</div>{% endif %}
 </div>
@@ -72,31 +77,61 @@
 {% for line in priorities %}
   <div class="claim">
     {% if line.text %}<span class="ai">AI 정리</span>{{ line.text }}{% endif %}
-    <ul class="plain">
-      {% for c in line.candidates %}<li><span class="badge">{{ source_word[c.source] }}</span> {{ c.text }}{% if c.goal_title and c.source != "idle" %} <span class="dim">· {{ c.goal_title }}</span>{% endif %}</li>{% endfor %}
-    </ul>
+    {% for c in line.candidates %}<div class="prio">· <span class="badge">{{ source_word[c.source] }}</span> {{ c.text }}{% if c.goal_title and c.source != "idle" %} <span class="dim">· {{ c.goal_title }}</span>{% endif %}{% if c.note %}<span class="why">({{ c.note }})</span>{% endif %}</div>{% endfor %}
   </div>
 {% else %}
   <p class="dim">후보가 없습니다.</p>
 {% endfor %}
 
 <h2>1on1 아젠다</h2>
+{% for s in f.stalled_plans %}
+  <div class="stalled"><span class="badge">미뤄진 계획</span> <b>{{ s.text }}</b>
+    <div><span class="count">{% if s.times > 1 %}계획에 {{ s.times }}번 적었지만 수행 기록이 없습니다.{% else %}계획에 적은 뒤 수행 기록이 없습니다.{% endif %}</span> <span class="dim">계획한 날: {% for d in s.dates %}{{ d | md }}{% if not loop.last %}, {% endif %}{% endfor %}{% if s.goal_titles %} · {{ s.goal_titles | join(", ") }}{% endif %}</span></div>
+    {% if s.times > 1 %}<div class="dim">계속 미뤄지는 이유(우선순위, 일정, 막힌 점)를 이야기해 보세요.</div>{% else %}<div class="dim">아직 하지 못한 이유와 언제 할지 이야기해 보세요.</div>{% endif %}
+  </div>
+{% endfor %}
 {% if n.agenda %}
   {% for a in n.agenda %}
-  <div class="claim"><span class="ai">AI 제안</span>{{ a.text }}{% if a.goal_titles %} <span class="dim">· {{ a.goal_titles | join(", ") }}</span>{% endif %}
-    {% for e in a.evidence %}{{ m.quote(e) }}{% endfor %}
+  <div class="agenda-item claim"><span class="ai">AI 제안</span>{{ a.text }}{% if a.goal_titles %} <span class="dim">· {{ a.goal_titles | join(", ") }}</span>{% endif %}
+    {{ m.quotes(a.evidence) }}
   </div>
   {% endfor %}
 {% elif fallback_agenda %}
   {% for t in fallback_agenda %}
-  <div class="claim"><span class="badge">{{ t.label }}</span> {{ t.text }}
-    {% for e in t.evidence %}{{ m.quote(e) }}{% endfor %}
+  <div class="agenda-item claim"><span class="badge">{{ t.label }}</span> {{ t.text }}
+    {{ m.quotes(t.evidence) }}
   </div>
   {% endfor %}
-{% else %}
+{% elif not f.stalled_plans %}
   <p class="dim">논의할 후보가 없습니다.</p>
 {% endif %}
 
 <h2>인정 기준</h2>
 <div class="rule">{{ rule }} 작업일은 목표별로 세어 더합니다(같은 날 두 목표를 했으면 2일). 층수는 작업일 5일마다 1층이며 그 주 일요일 기준입니다. KPI 값은 그 주 일요일까지의 마지막 측정값입니다.</div>
+
+<h2>부록: 확인을 기다리는 연결과 거절된 연결</h2>
+<p class="dim">확인 대기 연결은 우체통 '확인 필요'와 같은 목록입니다(리포트를 만든 시점, 기간 무관). 답하기 전까지 작업일과 성과에 넣지 않습니다. 거절된 연결은 이번 주 일지 중 목표 밖으로 정한 것입니다.</p>
+{% if f.pending_now or f.rejected_in_period %}
+<table>
+  <thead><tr><th>날짜</th><th>항목</th><th>후보 목표</th><th>상태</th></tr></thead>
+  {% for x in f.pending_now %}
+  <tr>
+    <td>{{ x.work_date | ymd }}</td>
+    <td>{{ x.item_text }} <span class="dim">#{{ x.item_id }}</span>{% if x.evidence and x.evidence.slack_url %} · <a href="{{ x.evidence.slack_url }}">원문</a>{% endif %}</td>
+    <td>{{ x.goal_titles | join(", ") }}</td>
+    <td>확인 대기</td>
+  </tr>
+  {% endfor %}
+  {% for x in f.rejected_in_period %}
+  <tr>
+    <td>{{ x.work_date | ymd }}</td>
+    <td>{{ x.item_text }} <span class="dim">#{{ x.item_id }}</span></td>
+    <td>{{ x.goal_title }}</td>
+    <td>거절</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="dim">확인을 기다리거나 거절된 연결이 없습니다.</p>
+{% endif %}
 {% endblock %}

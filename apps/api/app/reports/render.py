@@ -26,6 +26,7 @@ from app.reports.facts import (
     ReportFacts,
     fmt_delta,
     fmt_num,
+    merge_quotes,
 )
 from app.reports.narrative import Narrative, PriorityLine
 from app.reports.periods import PeriodKind
@@ -76,6 +77,7 @@ _env.filters["num"] = fmt_num
 _env.filters["delta"] = fmt_delta
 _env.filters["md"] = lambda d: f"{d.month}/{d.day}"
 _env.filters["ymd"] = lambda d: f"{d:%Y.%m.%d}"
+_env.filters["merge_quotes"] = merge_quotes
 
 STATUS_WORD = {"todo": "시작 전", "in_progress": "진행 중", "done": "완료"}
 TREND_WORD = {"improved": "개선", "worsened": "악화", "flat": "변화 없음"}
@@ -100,16 +102,24 @@ class AgendaTopic:
 
 
 def fallback_agenda(facts: ReportFacts) -> list[AgendaTopic]:
+    # 미뤄진 계획은 리포트에 따로(코드 계산) 적으므로 여기 넣지 않는다.
     # 해결 기록이 있는 막힌 점은 논의 후보가 아니다.
     topics = [
         AgendaTopic("미해결 막힌 점", b.evidence.quote, [b.evidence])
         for b in facts.unresolved_blockers
     ]
-    topics += [
-        AgendaTopic("확인 대기 연결", f"{n.goal_title}에 연결할지 확인", [n.evidence])
-        for n in facts.pending_in_period
-        if n.evidence
-    ]
+    # 두 목표 후보에 걸린 항목도 한 번만: '어느 목표에 연결할지 확인'
+    seen: set[int] = set()
+    for n in facts.pending_in_period:
+        if n.item_id in seen or not n.evidence:
+            continue
+        seen.add(n.item_id)
+        goals = [m.goal_title for m in facts.pending_in_period if m.item_id == n.item_id]
+        topics.append(
+            AgendaTopic(
+                "확인 대기 연결", f"{' 또는 '.join(goals)} 중 어디에 연결할지 확인", [n.evidence]
+            )
+        )
     topics += [AgendaTopic("활동 없는 목표", g.title, []) for g in facts.idle_goals]
     return topics
 

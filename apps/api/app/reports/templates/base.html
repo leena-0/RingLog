@@ -32,8 +32,17 @@
   th, td { border-bottom: 1px solid #e3e3e3; padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
   th { background: #f5f7f6; font-weight: bold; }
   td.n, th.n { text-align: right; white-space: nowrap; }
-  h2, h3, .goal-head { break-after: avoid; }
-  tr, .tile { break-inside: avoid; }
+  /* 쪽 나눔: 제목만 쪽 끝에 남거나, 카드 머리·표 머리와 값이 다른 쪽으로 갈라지지 않게 한다 */
+  h2, h3, .goal-head, .label-line, .day { break-after: avoid; page-break-after: avoid; }
+  tr, .tile, .tiles, .keep, .blocker, .claim, .agenda-item, .prio, .stalled { break-inside: avoid; page-break-inside: avoid; }
+  thead { display: table-header-group; }
+  .goal { break-inside: auto; }
+  .tile small { display: block; font-size: 7pt; color: #999; }
+  .note { font-size: 8pt; color: #777; margin: 1mm 0 2mm; }
+  .prio { margin: 1mm 0; padding-left: 3mm; }
+  .prio .why { font-size: 7.5pt; color: #8a4b12; margin-left: 1mm; }
+  .stalled { margin: 2mm 0; padding: 1.5mm 2.5mm; border: 1px solid #f0d9b5; background: #fffaf0; border-radius: 1.5mm; }
+  .stalled .count { font-weight: bold; color: #8a4b12; }
   .quote { break-inside: avoid; margin: 1mm 0 1.5mm; padding: 1.2mm 2.5mm; border-left: 2px solid #c9d6d1; background: #fafafa; font-size: 8.5pt; white-space: pre-wrap; }
   .quote mark { background: #ffe58a; padding: 0 0.5mm; }
   .quote .src { display: block; white-space: normal; font-size: 7.5pt; color: #888; margin-top: 0.5mm; }

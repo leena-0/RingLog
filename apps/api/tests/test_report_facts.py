@@ -5,10 +5,12 @@ from sqlalchemy.orm import Session
 
 from app.models import CriterionStatus, GoalStatus, ItemType, JournalItem, LinkStatus
 from app.reports.facts import (
+    Evidence,
     collect,
     excerpt_bounds,
     fmt_delta,
     fmt_num,
+    merge_quotes,
     slack_url,
     span_ok,
 )
@@ -327,4 +329,100 @@ def test_fmt_num(value: float, unit: str, expected: str) -> None:
 
 
 def test_fmt_delta() -> None:
-    assert (fmt_delta(10, "명"), fmt_delta(-0.15, "%"), fmt_delta(1e-9)) == ("+10명", "–0.15%", "0")
+    # 퍼센트 값의 차이는 퍼센트포인트(%p)
+    assert (fmt_delta(10, "명"), fmt_delta(-0.15, "%"), fmt_delta(1e-9)) == (
+        "+10명",
+        "–0.15%p",
+        "0",
+    )
+    assert fmt_delta(0, "%") == "0%p"
+
+
+class TestCountsMatchMailbox:
+    def test_item_linked_to_two_goals_is_counted_once(self, facts) -> None:
+        # '결제 안내 문구 추가'는 두 목표의 근거에 모두 나오지만 합계에서는 1개
+        assert sum(g.done_items for g in facts.goals) == facts.total_done_items + 1
+        assert facts.multi_goal_items == 1
+
+    def test_pending_counts_items_like_mailbox(self, session: Session, w: dict) -> None:
+        # 후보 목표가 둘인 확인 대기 항목은 우체통에서 1건이다
+        write(
+            session,
+            w["me"],
+            date(2026, 12, 3),
+            Part("결제 오류 안내 문서", ItemType.DONE, [(w["guide"], P), (w["payment"], P)]),
+        )
+        facts = collect(session, w["me"].id, WEEK)
+        assert facts.pending_total == 2  # 수요일 1건 + 이 항목 1건 (연결은 3개)
+        note = next(n for n in facts.pending_now if n.item_text == "결제 오류 안내 문서")
+        assert note.goal_titles == ["온보딩 가이드", "결제 안정화"]
+
+    def test_pending_outside_period_is_listed(self, session: Session, w: dict) -> None:
+        write(session, w["me"], date(2026, 12, 9), done("다음 주 일", w["guide"], status=P))
+        facts = collect(session, w["me"].id, WEEK)
+        assert "다음 주 일" in {n.item_text for n in facts.pending_now}
+        assert "다음 주 일" not in {n.item_text for n in facts.excluded}
+
+
+class TestStalledPlans:
+    def _plan(self, text: str, goal) -> Part:
+        return Part(text, ItemType.PLAN, [(goal, LinkStatus.CONFIRMED)])
+
+    def test_plan_repeated_without_done_is_stalled(self, session: Session, w: dict) -> None:
+        for d in (WEEK_START, date(2026, 12, 2), date(2026, 12, 4)):
+            write(session, w["me"], d, self._plan("신규 입사자 추가 인터뷰 할 예정", w["guide"]))
+        facts = collect(session, w["me"].id, WEEK, now=datetime(2026, 12, 7, 9))
+        sp = next(s for s in facts.stalled_plans if "인터뷰" in s.text)
+        assert sp.times == 3
+        assert sp.dates == [WEEK_START, date(2026, 12, 2), date(2026, 12, 4)]
+        assert sp.goal_titles == ["온보딩 가이드"]
+        cand = next(c for c in facts.priority_candidates() if "인터뷰" in c.text)
+        assert cand.note == "계획 3번 · 수행 기록 없음"
+
+    def test_plan_done_later_is_not_stalled(self, session: Session, w: dict) -> None:
+        write(session, w["me"], WEEK_START, self._plan("가이드 3장 작성 예정", w["guide"]))
+        write(session, w["me"], date(2026, 12, 3), done("가이드 3장 작성", w["guide"]))
+        facts = collect(session, w["me"].id, WEEK, now=datetime(2026, 12, 7, 9))
+        assert not [s for s in facts.stalled_plans if "3장" in s.text]
+
+    def test_single_recent_plan_is_not_stalled_yet(self, session: Session, w: dict) -> None:
+        write(session, w["me"], date(2026, 12, 4), self._plan("FAQ 검토", w["guide"]))
+        facts = collect(session, w["me"].id, WEEK, now=datetime(2026, 12, 7, 9))
+        assert not [s for s in facts.stalled_plans if s.text == "FAQ 검토"]
+
+
+def _ev(item_id: int, raw: str, quote: str, journal_id: int = 1) -> Evidence:
+    """한 줄짜리 원문에서 quote를 강조한 근거 (발췌 = 그 줄 전체)."""
+    s = raw.index(quote)
+    return Evidence(
+        item_id=item_id,
+        journal_id=journal_id,
+        work_date=WEEK_START,
+        item_type=ItemType.DONE,
+        quote=quote,
+        before=raw[:s],
+        after=raw[s + len(quote) :],
+        cut_before=False,
+        cut_after=False,
+        slack_url=None,
+        start=s,
+    )
+
+
+class TestMergeQuotes:
+    RAW = "오늘은 가이드 1장 초안 작성, 2장 수정 했습니다."
+
+    def test_same_sentence_is_shown_once_with_two_marks(self) -> None:
+        blocks = merge_quotes(
+            [_ev(1, self.RAW, "가이드 1장 초안 작성"), _ev(2, self.RAW, "2장 수정")]
+        )
+        assert len(blocks) == 1
+        b = blocks[0]
+        assert b.item_ids == (1, 2)
+        assert "".join(t for t, _ in b.segments) == self.RAW
+        assert [t for t, marked in b.segments if marked] == ["가이드 1장 초안 작성", "2장 수정"]
+
+    def test_other_journal_or_line_stays_separate(self) -> None:
+        a = _ev(1, self.RAW, "2장 수정")
+        other = _ev(2, self.RAW, "2장 수정", journal_id=2)
+        assert len(merge_quotes([a, other])) == 2

@@ -22,7 +22,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
@@ -54,6 +54,7 @@ from app.services.workdays import WORK_DAYS_PER_FLOOR, work_days_query
 RECOGNITION_RULE = (
     "확정(confirmed)된 목표 연결의 수행(done) 항목만 성과로 인정합니다. "
     "같은 사람·목표·날짜는 항목이 여러 개여도 작업일 1일로 셉니다. "
+    "두 목표에 함께 연결된 항목은 목표마다 근거로 보여 주지만 인정 항목 합계에서는 한 번만 셉니다. "
     "확인 대기(pending)·거절(rejected) 연결은 작업일과 성과에서 빠지며 부록에 따로 적습니다. "
     "막힌 점([문제])과 해결 기록([해결])도 작업일과 성과에 넣지 않으며, 해결 기록이 없으면 "
     "미해결로 표시합니다."
@@ -79,6 +80,15 @@ class Evidence:
     cut_before: bool  # 앞 문맥을 잘랐는지 (… 표시)
     cut_after: bool
     slack_url: str | None
+    start: int = 0  # 원문에서 강조 시작 위치 (같은 일지 인용을 한 덩어리로 묶을 때 쓴다)
+
+    @property
+    def lo(self) -> int:
+        return self.start - len(self.before)
+
+    @property
+    def hi(self) -> int:
+        return self.start + len(self.quote) + len(self.after)
 
 
 def span_ok(raw: str, start: int, end: int, text: str) -> bool:
@@ -140,7 +150,67 @@ def evidence(item: JournalItem, base_url: str | None = None) -> Evidence | None:
         cut_before=lo > 0,
         cut_after=hi < len(raw),
         slack_url=slack_url(base_url, j.slack_channel_id, j.slack_ts),
+        start=s,
     )
+
+
+@dataclass(frozen=True)
+class QuoteBlock:
+    """같은 일지의 인용을 한 번만 보여주는 덩어리. segments = (글, 강조 여부).
+
+    한 일지 문장에서 항목 두 개를 뽑으면 같은 문단이 두 번 연달아 나왔다. 발췌 범위가 겹치는
+    같은 일지 인용은 한 문단으로 합치고 각 항목을 강조한다.
+    """
+
+    segments: tuple[tuple[str, bool], ...]
+    cut_before: bool
+    cut_after: bool
+    work_date: date
+    item_ids: tuple[int, ...]
+    slack_url: str | None
+
+
+def merge_quotes(evs: list[Evidence]) -> list[QuoteBlock]:
+    """순서를 지키며, 같은 일지에서 발췌 범위가 겹치거나 맞닿는 인용을 한 덩어리로 묶는다."""
+    groups: list[list[Evidence]] = []
+    for e in evs:
+        for g in groups:
+            if g[0].journal_id == e.journal_id and any(e.lo <= o.hi and o.lo <= e.hi for o in g):
+                g.append(e)
+                break
+        else:
+            groups.append([e])
+    out = []
+    for g in groups:
+        g = sorted(dict.fromkeys(g), key=lambda e: e.start)
+        lo, hi = min(e.lo for e in g), max(e.hi for e in g)
+        text = [""] * (hi - lo)  # 원문 [lo, hi)를 발췌들로 다시 채운다
+        for e in g:
+            for i, ch in enumerate(e.before + e.quote + e.after):
+                text[e.lo - lo + i] = ch
+        marks = [False] * (hi - lo)
+        for e in g:
+            for i in range(e.start - lo, e.start - lo + len(e.quote)):
+                marks[i] = True
+        segments: list[tuple[str, bool]] = []
+        for ch, m in zip(text, marks, strict=True):
+            if segments and segments[-1][1] == m:
+                segments[-1] = (segments[-1][0] + ch, m)
+            else:
+                segments.append((ch, m))
+        first = min(g, key=lambda e: e.lo)
+        last = max(g, key=lambda e: e.hi)
+        out.append(
+            QuoteBlock(
+                segments=tuple(segments),
+                cut_before=first.cut_before,
+                cut_after=last.cut_after,
+                work_date=g[0].work_date,
+                item_ids=tuple(e.item_id for e in g),
+                slack_url=g[0].slack_url,
+            )
+        )
+    return out
 
 
 # ---------- KPI ----------
@@ -218,6 +288,31 @@ class LinkNote:
     status: LinkStatus
 
 
+@dataclass(frozen=True)
+class PendingNote:
+    """지금 우체통에서 확인을 기다리는 일지 항목 하나 (기간 무관). 후보 목표가 여럿일 수 있다."""
+
+    item_id: int
+    item_text: str
+    work_date: date
+    goal_titles: list[str]
+    evidence: Evidence | None
+
+
+@dataclass(frozen=True)
+class StalledPlan:
+    """기간 중 계획에 적었지만, 그 뒤 같은 일을 했다는 수행 기록이 없는 일."""
+
+    text: str
+    dates: list[date]  # 계획에 적은 날 (오래된 순)
+    goal_titles: list[str]
+    evidence: Evidence  # 마지막으로 계획에 적은 원문
+
+    @property
+    def times(self) -> int:
+        return len(self.dates)
+
+
 @dataclass
 class GoalFacts:
     goal_id: int
@@ -282,6 +377,7 @@ class PriorityCandidate:
     text: str
     goal_title: str | None  # 여러 목표면 쉼표로 잇는다
     item_ids: tuple[int, ...] = ()
+    note: str | None = None  # 코드가 계산한 사실 (예: 계획 3번 · 수행 기록 없음)
 
 
 @dataclass
@@ -295,10 +391,31 @@ class ReportFacts:
     blockers: list[BlockerFacts]
     plans: list[TaggedItem]
     excluded: list[LinkNote]  # 기간 중 pending/rejected 연결
-    pending_total: int  # 지금 확인을 기다리는 내 연결 수 (기간 무관)
+    pending_now: list[PendingNote]  # 지금 확인을 기다리는 내 항목 (기간 무관, 우체통과 같은 기준)
     item_counts: dict[str, int]  # 기간 중 내 항목 수 (유형별)
     recognized: dict[int, date]  # 인정된 수행 항목 (item_id → 날짜). 원문 확인 실패도 포함
     all_items: dict[int, Evidence]  # 기간 중 원문이 확인된 내 항목 (LLM이 고를 수 있는 ID)
+
+    stalled_plans: list[StalledPlan] = field(default_factory=list)
+
+    @property
+    def pending_total(self) -> int:
+        """지금 확인을 기다리는 일지 항목 수. 우체통 숫자와 같다 (후보 목표가 둘이어도 1건)."""
+        return len(self.pending_now)
+
+    @property
+    def multi_goal_items(self) -> int:
+        """두 목표 이상에 인정된 수행 항목 수. 목표별 인정 항목을 더하면 이만큼 더 많다."""
+        counts: dict[int, int] = defaultdict(int)
+        for g in self.goals:
+            for _, evs in g.done_by_date:
+                for e in evs:
+                    counts[e.item_id] += 1
+        return sum(1 for n in counts.values() if n > 1)
+
+    @property
+    def rejected_in_period(self) -> list[LinkNote]:
+        return [n for n in self.excluded if n.status == LinkStatus.REJECTED]
 
     @property
     def total_period_days(self) -> int:
@@ -345,16 +462,24 @@ class ReportFacts:
         plans: dict[str, list[TaggedItem]] = {}
         for p in self.plans:
             plans.setdefault(p.evidence.quote.strip(), []).append(p)
-        out = [
-            PriorityCandidate(
-                f"plan:{group[0].evidence.item_id}",
-                "plan",
-                text,
-                ", ".join(dict.fromkeys(t for p in group for t in p.goal_titles)) or None,
-                tuple(p.evidence.item_id for p in group),
+        stalled = {_plan_key(sp.text): sp for sp in self.stalled_plans}
+        out = []
+        for text, group in plans.items():
+            sp = stalled.get(_plan_key(text))
+            out.append(
+                PriorityCandidate(
+                    f"plan:{group[0].evidence.item_id}",
+                    "plan",
+                    text,
+                    ", ".join(dict.fromkeys(t for p in group for t in p.goal_titles)) or None,
+                    tuple(p.evidence.item_id for p in group),
+                    note=(
+                        f"계획 {sp.times}번 · 수행 기록 없음" if sp.times > 1 else "수행 기록 없음"
+                    )
+                    if sp
+                    else None,
+                )
             )
-            for text, group in plans.items()
-        ]
         out += [
             PriorityCandidate(f"idle:{g.goal_id}", "idle", g.title, g.title)
             for g in self.idle_goals
@@ -430,14 +555,91 @@ def _my_items(session: Session, user_id: int, period: Period) -> list[JournalIte
     )
 
 
-def pending_total(session: Session, user_id: int) -> int:
-    """지금 확인을 기다리는 내 연결 수 (우체통 '확인할 연결')."""
-    return session.scalar(
-        select(func.count(GoalLink.id))
+def pending_now(session: Session, user_id: int, base_url: str | None) -> list[PendingNote]:
+    """지금 확인을 기다리는 내 일지 항목 (우체통 '확인 필요'와 같은 묶음: 항목마다 1건)."""
+    rows = session.execute(
+        select(GoalLink.journal_item_id, Goal.title)
+        .join(Goal, Goal.id == GoalLink.goal_id)
         .join(JournalItem, JournalItem.id == GoalLink.journal_item_id)
         .join(Journal, Journal.id == JournalItem.journal_id)
         .where(Journal.user_id == user_id, GoalLink.status == LinkStatus.PENDING)
-    )
+        .order_by(Journal.work_date, JournalItem.id, GoalLink.confidence.desc())
+    ).all()
+    titles: dict[int, list[str]] = {}
+    for item_id, title in rows:
+        titles.setdefault(item_id, []).append(title)
+    if not titles:
+        return []
+    items = {
+        it.id: it
+        for it in session.scalars(
+            select(JournalItem)
+            .where(JournalItem.id.in_(titles))
+            .options(selectinload(JournalItem.journal))
+        )
+    }
+    return [
+        PendingNote(
+            item_id=i,
+            item_text=items[i].text,
+            work_date=items[i].journal.work_date,
+            goal_titles=t,
+            evidence=evidence(items[i], base_url),
+        )
+        for i, t in titles.items()
+    ]
+
+
+_PLAN_TAIL = re.compile(r"\s*(?:할\s*)?(?:예정(?:입니다)?|계획(?:입니다)?)\s*[.。]?$")
+
+
+def _plan_key(text: str) -> str:
+    """계획 문장 비교용: '~ 할 예정' 꼬리와 공백을 뺀다."""
+    return re.sub(r"\s+", "", _PLAN_TAIL.sub("", text.strip()))
+
+
+STALE_AFTER_DAYS = (
+    3  # 한 번만 적은 계획은 기간 끝에서 이만큼 지나도 수행 기록이 없을 때만 미뤄진 것으로 본다
+)
+
+
+def stalled_plans(
+    plans: list["TaggedItem"], done: list[Evidence], until: date
+) -> list[StalledPlan]:
+    """계획에 적은 뒤 같은 날이나 그 뒤에 그 일을 했다는 수행 기록이 없는 계획.
+
+    같은 일인지는 띄어쓰기를 뺀 문장이 서로를 포함하는지로 본다. (LLM 없이 코드로 계산)
+    두 번 이상 적었거나, 한 번 적고 STALE_AFTER_DAYS일 넘게 지난 것만 넣는다.
+    (금요일에 '다음 주에 할 일'로 적은 계획은 아직 미룬 것이 아니다)
+    """
+    groups: dict[str, list[TaggedItem]] = {}
+    for p in plans:
+        groups.setdefault(_plan_key(p.evidence.quote), []).append(p)
+    out = []
+    for key, group in groups.items():
+        if not key:
+            continue
+        first = min(p.evidence.work_date for p in group)
+        did = any(
+            e.work_date >= first
+            and (key in (k := re.sub(r"\s+", "", e.quote)) or (len(k) >= 4 and k in key))
+            for e in done
+        )
+        if did:
+            continue
+        group = sorted(group, key=lambda p: p.evidence.work_date)
+        dates = sorted({p.evidence.work_date for p in group})
+        if len(dates) < 2 and (until - dates[-1]).days < STALE_AFTER_DAYS:
+            continue
+        out.append(
+            StalledPlan(
+                text=group[-1].evidence.quote.strip(),
+                dates=dates,
+                goal_titles=list(dict.fromkeys(t for p in group for t in p.goal_titles)),
+                evidence=group[-1].evidence,
+            )
+        )
+    return sorted(out, key=lambda s: (-s.times, s.dates[0]))
 
 
 def collect(
@@ -593,7 +795,12 @@ def collect(
         blockers=blockers,
         plans=plans,
         excluded=excluded,
-        pending_total=pending_total(session, user_id),
+        pending_now=pending_now(session, user_id, slack_base_url),
+        stalled_plans=stalled_plans(
+            plans,
+            [all_items[i] for i in recognized if i in all_items],
+            min(period.end, (now or local_now()).date()),
+        ),
         item_counts=counts,
         recognized=recognized,
         all_items=all_items,
@@ -613,6 +820,9 @@ def fmt_num(value: float, unit: str = "") -> str:
 
 
 def fmt_delta(value: float, unit: str = "") -> str:
+    """변화량. 단위가 %인 값의 차이는 퍼센트포인트(%p)다. (0.79% → 0.76%는 –0.03%p)"""
+    if unit == "%":
+        unit = "%p"
     if round(value, 3) == 0:
         return f"0{unit}"
     # 빼기는 – (U+2013). 수학 기호 U+2212는 리포트 글꼴(NanumGothic)에 없어서

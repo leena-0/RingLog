@@ -98,7 +98,7 @@ class TestWeeklyHtml:
         assert "AI 문장을 만들지 못해" in text
         assert 'class="ai"' not in html  # AI 작성 표시가 하나도 없다
         # 숫자는 코드가 계산한 값
-        assert "0.85%" in text and "–0.15%" in text and "50%" in text
+        assert "0.85%" in text and "–0.15%p" in text and "50%" in text
         # 원문 강조, Slack 링크
         assert "<mark>재시도 로직 수정</mark>" in html
         assert "https://acme.slack.com/archives/C0123ABCD/p1764496800123456" in html
@@ -107,6 +107,31 @@ class TestWeeklyHtml:
             assert s in text
         # 등록 가설을 그대로 보여준다
         assert "등록 가설" in text and "재시도 개선 → 실패율 감소" in text
+
+    def test_appendix_lists_mailbox_pending(self, weekly: ReportFacts) -> None:
+        """'확인할 연결 N건'과 인정 기준의 '부록에 따로 적습니다'가 가리키는 부록이 있다."""
+        html = render_html(weekly, Narrative(error="down"))
+        text = text_of(html)
+        assert "부록: 확인을 기다리는 연결과 거절된 연결" in text
+        appendix = text[text.index("부록: 확인을") :]
+        assert "고객 안내 문서 작성" in appendix and "확인 대기" in appendix
+        assert "결제 화면 문서화" in appendix and "거절" in appendix
+        assert f"{weekly.pending_total}건 확인할 연결" in text
+
+    def test_no_list_bullets_and_page_break_rules(self, weekly: ReportFacts) -> None:
+        """빈 글머리표가 남지 않게 목록(li)을 쓰지 않고, 카드·표 머리를 쪽에서 가르지 않는다."""
+        html = render_html(weekly, Narrative(error="down"))
+        assert "<li" not in html and "<ul" not in html
+        style = html[html.index("<style>") : html.index("</style>")]
+        assert "break-after: avoid" in style and ".blocker" in style and ".keep" in style
+        assert "<thead>" in html
+
+    def test_tile_labels(self, weekly: ReportFacts) -> None:
+        text = text_of(render_html(weekly, Narrative(error="down")))
+        assert "목표별 작업일 합계" in text
+        # 두 목표에 걸린 항목이 없으면 '중복 제외'를 붙이지 않는다 (있을 때는 facts 테스트에서 센다)
+        assert weekly.multi_goal_items == 0
+        assert "인정된 수행 항목" in text and "중복 제외" not in text
 
     def test_raw_text_is_escaped(self, weekly: ReportFacts) -> None:
         html = render_html(weekly, Narrative())

@@ -740,17 +740,38 @@ select:not(.cozy-field):not([multiple]) {
     #fffdf8; /* 여러 겹 배경에서 색은 맨 아래 한 겹에만 올 수 있어서, 유리 색은 같은 색 그라데이션 한 겹으로 둔다 */
 }
 
-/* 새 방명록 알림: 긴 이름 말풍선(.goal-label-full)·인사 말풍선과 같은 크림색·나무색 테두리 */
+/* 새 방명록 알림: 링링이가 방명록 포스트잇 한 장을 들고 오른쪽 아래로 뛰어 들어온다.
+   포스트잇은 방명록 게시판 메모(.sticky-note)와 같은 종이색·도토리 압정(.sticky-tape), 링링이 손 쪽으로 살짝 기울인다 */
 .guestbook-toast {
-  position: fixed; right: 16px; top: 112px; z-index: 30; display: block;
-  max-width: min(90vw, 320px); padding: 10px 16px; border-radius: 14px;
-  background: #fffaf0; border: 1px solid #c3ac87; box-shadow: 0 8px 20px rgb(80 60 30 / .16);
-  font-size: 14px; font-weight: 600; line-height: 1.4; color: #4b5141; text-align: left; word-break: keep-all; overflow-wrap: anywhere;
-  transition: background 150ms ease, transform 150ms ease;
+  position: fixed; right: 16px; bottom: 56px; z-index: 30; display: flex; align-items: flex-end;
+  width: min(360px, calc(100vw - 24px)); pointer-events: none;
+  animation: guestbook-toast-in 520ms cubic-bezier(.2, .9, .3, 1.25) both;
 }
-.guestbook-toast:hover { background: #fff6e4; transform: translateY(-1px); }
-.guestbook-toast:focus-visible { outline: 2px solid #b5855a; outline-offset: 3px; }
-@media (min-width: 640px) { .guestbook-toast { top: 80px; } }
+@keyframes guestbook-toast-in { from { opacity: 0; transform: translateX(40px) translateY(10px); } to { opacity: 1; transform: none; } }
+.guestbook-toast-note {
+  position: relative; flex: 1; min-width: 0; margin-right: -36px; margin-bottom: 30px; pointer-events: auto;
+  border-radius: 3px; background: #fbf0c8; rotate: -3deg; transform-origin: 100% 60%;
+  box-shadow: 0 1px 1px rgb(60 40 20 / .12), 0 16px 26px -16px rgb(60 40 20 / .6);
+  animation: guestbook-note-wave 2.8s ease-in-out 700ms infinite;
+}
+/* 종이 아래 모서리가 살짝 말려 올라간 그림자 */
+.guestbook-toast-note::after { content: ""; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; background: linear-gradient(135deg, transparent 50%, rgb(120 90 40 / .14) 50%, #f1e1a8 60%); border-radius: 0 0 3px 0; }
+@keyframes guestbook-note-wave { 0%, 100% { rotate: -3deg; } 50% { rotate: -1.2deg; } }
+.guestbook-toast-note .sticky-tape { left: 22px; }
+.guestbook-toast-main { display: block; width: 100%; padding: 20px 52px 16px 18px; text-align: left; border-radius: 3px; }
+.guestbook-toast-main:focus-visible, .guestbook-toast-close:focus-visible { outline: 2px solid #b5855a; outline-offset: 2px; }
+.guestbook-toast-cta { display: inline-block; margin-top: 8px; font-size: 12.5px; font-weight: 800; color: var(--color-bark); }
+.guestbook-toast-main:hover .guestbook-toast-cta { text-decoration: underline; text-underline-offset: 3px; }
+.guestbook-toast-close { position: absolute; top: 8px; right: 26px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; color: #a08a6c; transition: background 150ms ease, color 150ms ease; }
+.guestbook-toast-close:hover { background: rgb(160 120 60 / .14); color: #6b4a2b; }
+/* 링링이: 포스트잇 오른쪽 아래에 서서 종이 모서리를 든다 */
+.guestbook-toast-agent { position: relative; z-index: 1; flex-shrink: 0; width: 96px; height: auto; pointer-events: none; filter: drop-shadow(0 8px 10px rgb(60 40 20 / .22)); animation: agent-hop 1.6s ease-in-out infinite; transform-origin: 50% 100%; }
+@media (max-width: 640px) {
+  .guestbook-toast { left: 12px; right: 12px; width: auto; bottom: 52px; }
+  .guestbook-toast-agent { width: 78px; }
+  .guestbook-toast-note { margin-bottom: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .guestbook-toast, .guestbook-toast-note, .guestbook-toast-agent { animation: none; } }
 
 /* ---------- 지난 분기 앨범 ---------- */
 .album-cover {

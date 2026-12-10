@@ -11,9 +11,13 @@ depends_on = None
 
 def upgrade():
     with op.batch_alter_table("company_goals", schema=None) as batch_op:
-        batch_op.alter_column("title", existing_type=sa.String(length=200), type_=sa.Text(), existing_nullable=False)
+        batch_op.alter_column(
+            "title", existing_type=sa.String(length=200), type_=sa.Text(), existing_nullable=False
+        )
 
 
 def downgrade():
     with op.batch_alter_table("company_goals", schema=None) as batch_op:
-        batch_op.alter_column("title", existing_type=sa.Text(), type_=sa.String(length=200), existing_nullable=False)
+        batch_op.alter_column(
+            "title", existing_type=sa.Text(), type_=sa.String(length=200), existing_nullable=False
+        )

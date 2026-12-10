@@ -36,12 +36,12 @@ class AdminCompanyGoalOut(CompanyGoalOut):
 
 
 class CompanyGoalIn(BaseModel):
-    title: str = Field(min_length=2, max_length=200)
+    title: str = Field(min_length=2)  # 글자수 상한 없음
     kpi: str | None = Field(default=None, max_length=500)  # KPI·측정 기준 설명. 없으면 정성 목표
 
 
 class CompanyGoalPatch(BaseModel):
-    title: str | None = Field(default=None, min_length=2, max_length=200)
+    title: str | None = Field(default=None, min_length=2)
     kpi: str | None = Field(default=None, max_length=500)
 
 

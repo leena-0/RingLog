@@ -32,7 +32,7 @@ class CompanyGoal(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     quarter_id: Mapped[int] = mapped_column(ForeignKey("quarters.id"), index=True)
-    title: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(Text)  # 글자수 제한 없음
     description: Mapped[str | None] = mapped_column(Text)
 
 

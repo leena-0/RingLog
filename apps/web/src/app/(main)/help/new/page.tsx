@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ClipText } from "@/components/ui/ClipText";
 import { Agent } from "@/components/ui/Agent";
 import { TopBar } from "@/components/ui/TopBar";
 import { useCreateHelpCard, useVillage } from "@/lib/hooks/queries";
@@ -15,9 +16,6 @@ const TITLE_MAX = 50;
  * 새 해결 노트. 채팅 앱의 '새 대화' 첫 화면처럼 링링이가 묻고,
  * 막힌 업무 한 줄 + 관련 목표(선택)만 받아 바로 대화로 넘어간다.
  */
-/** 같은 너비 칸에서 …로 줄어들 만한 목표 이름 길이. 이보다 길면 마우스를 올렸을 때 전체 이름 말풍선을 띄운다 */
-const GOAL_FULL_FROM = 12;
-
 export default function NewHelpNotePage() {
   const router = useRouter();
   const village = useVillage();
@@ -71,12 +69,13 @@ export default function NewHelpNotePage() {
         <fieldset className="mt-7">
           <legend className="cozy-label">관련 목표 <small>(선택)</small></legend>
           <p className="cozy-hint mt-0.5">어떤 목표의 일인지 골라 두면 노트 목록에서 함께 보여요.</p>
-          {/* 같은 너비 칸으로 나눠 양 끝을 위 입력칸과 맞춘다. 칸보다 긴 목표 이름은 …로 줄인다 */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" role="radiogroup" aria-label="관련 목표">
+          {/* 같은 너비 칸으로 나눠 양 끝을 위 입력칸과 맞춘다. 칸보다 긴 목표 이름은 …로 줄이고, 잘린 것만 마우스를 올리면 전체 이름을 보여 준다.
+              휴대폰은 한 줄에 한 칸씩 넓게 써서 이름이 잘 잘리지 않게 한다 (손가락으로는 마우스를 올릴 수 없다) */}
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-4" role="radiogroup" aria-label="관련 목표">
             {[{ id: null, title: "선택 안 함" }, ...goals.map((g) => ({ id: g.id as number | null, title: g.title }))].map((g) => (
               <button key={g.id ?? "none"} type="button" role="radio" aria-checked={goalId === g.id}
                 className={clsx("newnote-goal", goalId === g.id && "is-on")} onClick={() => setGoalId(g.id)}>
-                {goalId === g.id && <span aria-hidden="true" className="shrink-0">✓</span>}<span className="truncate">{g.title}</span>{g.title.length > GOAL_FULL_FROM && <span className="goal-label-full" aria-hidden="true">{g.title}</span>}
+                {goalId === g.id && <span aria-hidden="true" className="shrink-0">✓</span>}<ClipText text={g.title} className="truncate" />
               </button>
             ))}
           </div>

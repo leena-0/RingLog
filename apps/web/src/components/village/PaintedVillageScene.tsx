@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { Flower, Village } from "@/lib/api/types";
 import { FoldText } from "@/components/ui/FoldText";
 import { shortDate } from "@/lib/format";
+import { ClipText } from "@/components/ui/ClipText";
 import { ISLAND_FILTER, type LandTheme } from "@/lib/customize";
 import { ART, ArtSprite, PaintedCharacter } from "./ArtSprite";
 import { PaintedBuilding, buildingHeight, labelOffset } from "./PaintedBuilding";
@@ -15,8 +16,6 @@ import { MAX_RINGS, RingCover, ringBandY } from "./RingCover";
 const ISLAND_SRC_HEIGHT = 1024;
 const ISLAND_WIDTH = 1240;
 const SCENE_WIDTH = 1320;
-/** 이름표가 두 줄을 넘겨 …로 줄어들 만한 길이. 이보다 길면 마우스를 올렸을 때 전체 이름 말풍선을 띄운다 */
-const LABEL_FULL_FROM = 16;
 const ISLAND_X = 600 - ISLAND_WIDTH / 2;
 const ISLAND_X_SCALE = ISLAND_WIDTH / 1536;
 const ISLAND_BOTTOM = 931 / ISLAND_SRC_HEIGHT; // 뿌리 끝(불투명 영역 하단)
@@ -184,7 +183,7 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   {/* 이웃 마을: 함께 세운 건물의 이름만 */}
   {visiting && !preview && positions.map(({ goal, x, y }) => (
     <span key={goal.id} className="goal-label goal-label-static" style={pct(x, y - labelOffset(goal))}>
-      <span className="goal-label-title">{goal.title}</span>{goal.title.length > LABEL_FULL_FROM && <span className="goal-label-full" aria-hidden="true">{goal.title}</span>}
+      <ClipText text={goal.title} className="goal-label-title" axis="y" />
     </span>
   ))}
   {!visiting && !preview && positions.map(({ goal, x, y }) => {
@@ -192,7 +191,7 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     return <button key={goal.id} type="button" className="goal-label" style={pct(x, y - labelOffset(goal))}
       onClick={onSelectGoal ? () => onSelectGoal(goal.id) : undefined}
       aria-label={`${goal.title}, ${goal.floors}층, ${goal.workDays}작업일${status ? `, ${status}` : ""}`} tabIndex={-1}>
-      <span className="goal-label-title">{goal.title}</span>{goal.title.length > LABEL_FULL_FROM && <span className="goal-label-full" aria-hidden="true">{goal.title}</span>}
+      <ClipText text={goal.title} className="goal-label-title" axis="y" />
       <span className="goal-label-meta" aria-hidden="true">{goal.floors}층 · {goal.workDays}일{status && ` · ${status}`}</span>
     </button>;
   })}

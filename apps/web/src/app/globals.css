@@ -306,6 +306,7 @@ select:not(.cozy-field):not([multiple]) {
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 120ms ease-out, visibility 120ms;
 }
 .goal-label:hover, .goal-label:focus-visible { z-index: 6; }
+/* 말풍선은 이름이 실제로 잘렸을 때만 만들어진다 (components/ui/ClipText.tsx) */
 .goal-label:hover .goal-label-full, .goal-label:focus-visible .goal-label-full { opacity: 1; visibility: visible; }
 /* 이웃 마을 이름표는 누를 수 없지만, 이름 위에 마우스를 올리면 말풍선은 보이게 한다 */
 .goal-label-static { cursor: default; }

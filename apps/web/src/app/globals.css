@@ -444,6 +444,7 @@ select.cozy-field {
 .login-pop { animation: pop 700ms cubic-bezier(.3, 1.4, .5, 1) both, login-float 6s ease-in-out 700ms infinite; }
 .login-ripple { transform-box: fill-box; transform-origin: center; animation: login-ripple 3.9s ease-out infinite; opacity: 0; }
 .login-mailbox { transform-box: fill-box; transform-origin: 50% 100%; animation: mailbox-shake 3s ease-in-out infinite; }
+.login-guestbook { transform-box: fill-box; transform-origin: 50% 100%; animation: mailbox-shake 3s ease-in-out 1.5s infinite; }
 @keyframes login-ripple { 0% { opacity: .8; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.35); } }
 /* 로그인 그림 움직임: 섬이 둥실, 캐릭터는 인사·폴짝·통통, 하트가 떠오르고 별이 반짝 */
 .login-float { animation: login-float 6s ease-in-out infinite; }
@@ -467,7 +468,7 @@ select.cozy-field {
 @keyframes login-sparkle { 0%, 100% { opacity: .25; transform: scale(.6) rotate(0); } 50% { opacity: 1; transform: scale(1.15) rotate(20deg); } }
 @keyframes login-shine { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
 @media (prefers-reduced-motion: reduce) {
-  .login-pop, .login-ripple, .login-mailbox, .login-float, .login-glow, .login-wave, .login-hop, .login-bounce, .login-sway, .login-bubble, .login-sparkle, .login-drift, .slack-login::after { animation: none; }
+  .login-pop, .login-ripple, .login-mailbox, .login-guestbook, .login-float, .login-glow, .login-wave, .login-hop, .login-bounce, .login-sway, .login-bubble, .login-sparkle, .login-drift, .slack-login::after { animation: none; }
   .login-heart { display: none; }
 }
 .login-cloud { position: absolute; aspect-ratio: 2.4; border-radius: 999px; background: rgb(255 255 255 / .85); filter: blur(.5px); }

@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { ART, ArtSprite, FloorArt, PaintedCharacter } from "@/components/village/ArtSprite";
-import { LoginGuestbookBoard } from "@/components/auth/LoginGuestbookBoard";
+import { GuestbookBoard } from "@/components/guestbook/GuestbookBoard";
 import { LandBackdrop } from "@/components/village/LandBackdrop";
 import { FLOOR_HEIGHT, GROUND_HEIGHT, PaintedCrane } from "@/components/village/PaintedBuilding";
 import { landOf } from "@/lib/customize";
@@ -92,7 +92,7 @@ const ISLETS = [[30, 230, 360, 0], [1520, 170, 340, -2]] as const;
 /** 작은 섬 위 물건. (cx, base)는 섬 잔디 가운데 바닥, w는 섬 너비 */
 function IsletProp({ i, cx, base, w }: { i: number; cx: number; base: number; w: number }) {
   const k = w / 360;
-  if (i === 0) return <g transform={`translate(${cx} ${base}) scale(${1.2 * k})`}><LoginGuestbookBoard x={0} y={0} /></g>;
+  if (i === 0) return <g transform={`translate(${cx} ${base}) scale(${1.2 * k})`}><g className="login-guestbook"><GuestbookBoard x={0} y={0} label={false} /></g></g>;
   return <g className="login-mailbox"><ArtSprite cell={11} x={cx - 62 * k} y={base - 160 * k} width={124 * k} height={152 * k} /></g>;
 }
 

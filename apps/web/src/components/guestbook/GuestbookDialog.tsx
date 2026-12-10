@@ -6,7 +6,8 @@ import { api } from "@/lib/api";
 import { keys } from "@/lib/hooks/queries";
 import { ErrorBox, Loading } from "@/components/ui/States";
 
-const colors = ["#fff0b5", "#fbdcd8", "var(--color-leaf-line)", "#d5e8f3", "#e6dcf4"];
+/** 메모 종이 색: 채도를 낮춘 아이보리·모래·세이지·장밋빛·안개 */
+const colors = ["#fbf6ea", "#f4ead8", "#e9eedf", "#f5e6e1", "#e9ecef"];
 
 export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = false }: {
   userId: number; villageName: string; open: boolean; onClose: () => void; isOwner?: boolean;
@@ -43,16 +44,23 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
       <div className="guestbook-wall">
         <header className="guestbook-heading">
           <div>
-            <h2 id="guestbook-title" className="mt-1 text-2xl font-semibold text-[#725748]">{villageName}의 방명록</h2>
-            <p className="mt-2 text-sm text-[#816d54]">잠깐 들른 마음을, 한 장의 메모에 담아 주세요.</p></div>
-          <button type="button" autoFocus className="guestbook-close" onClick={() => dialog.current?.close()} aria-label="방명록 닫기">×</button>
+            <h2 id="guestbook-title" className="text-[22px] font-bold text-[#3b3226]">{villageName}의 방명록</h2>
+            <p className="mt-1 text-[13.5px] leading-6 text-[#6b5a46]">잠깐 들른 마음을, 한 장의 메모에 담아 주세요.</p></div>
+          <button type="button" autoFocus className="candy candy-white candy-icon shrink-0" onClick={() => dialog.current?.close()} aria-label="방명록 닫기">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
         </header>
-        <div className="flex flex-wrap items-center justify-end gap-3 px-5 py-4 sm:px-8">
-          <button type="button" className="candy candy-mint" onClick={() => { setWriting(true); setAnnouncement(""); }}>＋ 포스트잇 남기기</button>
-        </div>
         <p role="status" className="sr-only">{announcement}</p>
         {open && isOwner && book.isSuccess && !book.isFetching && <GuestbookReadReceipt key={book.dataUpdatedAt} />}
+        <div className="guestbook-board">
+        <div className="guestbook-cork">
         <div className="guestbook-notes">
+          {/* 새 포스트잇 붙이기 칸: 늘 맨 앞. 따로 '포스트잇 남기기' 버튼을 두지 않는다 */}
+          {!writing && book.isSuccess && <button type="button" className="sticky-note sticky-empty" onClick={() => { setWriting(true); setAnnouncement(""); }}>
+            <span className="sticky-plus" aria-hidden="true">＋</span>
+            <span className="mt-3.5 block font-semibold text-[#5d4a38]">{book.data.length === 0 ? "첫 번째 인사를 기다려요" : "메모 남기기"}</span>
+            <span className="mt-1.5 block text-sm">{book.data.length === 0 ? "여기에 메모를 붙여 볼까요?" : "눌러서 한마디 남겨 주세요"}</span>
+          </button>}
           {writing && <form className="sticky-note sticky-compose" onSubmit={event => {
             event.preventDefault(); if (text.trim() && !write.isPending) write.mutate();
           }}>
@@ -63,29 +71,27 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
             <p className="text-xs text-[#8b784d]">방문한 동료들에게 공개돼요 · {text.length}/500</p>
             <div className="mt-4 flex justify-end gap-3">
               <button type="button" disabled={write.isPending} onClick={() => setWriting(false)} className="candy candy-white">접어 두기</button>
-              <button disabled={!text.trim() || write.isPending} className="candy candy-mint">{write.isPending ? "붙이는 중…" : "붙이기 ↗"}</button>
+              <button disabled={!text.trim() || write.isPending} className="candy candy-wood">{write.isPending ? "붙이는 중…" : "붙이기"}</button>
             </div>
             {write.error && <ErrorBox error={write.error} />}
           </form>}
           {book.data?.map(entry => {
             const hash = [...entry.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-            return <article key={entry.id} className="sticky-note" style={{ backgroundColor: colors[hash % colors.length], rotate: `${(hash % 5 - 2) * .65}deg` }}>
+            return <article key={entry.id} className="sticky-note" style={{ backgroundColor: colors[hash % colors.length], rotate: `${(hash % 5 - 2) * .4}deg` }}>
               <span className="sticky-tape" aria-hidden="true" />
               <p className="sticky-message">{entry.text}</p>
-              <footer className="mt-5 flex flex-wrap items-end justify-between gap-2 border-t border-black/10 pt-3 text-xs text-[#746652]">
+              <footer className="mt-5 flex flex-wrap items-end justify-between gap-2 border-t border-black/[.06] pt-3 text-xs">
                 <strong className="text-sm">From. {entry.authorName}</strong>
                 <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString("ko-KR")}</time>
               </footer>
             </article>;
           })}
-          {!writing && book.data?.length === 0 && <button type="button" className="sticky-note sticky-empty" onClick={() => setWriting(true)}>
-            <span className="sticky-tape" aria-hidden="true" /><span className="text-4xl font-light">＋</span>
-            <span className="mt-4 block font-semibold">첫 번째 인사를 기다려요</span><span className="mt-2 block text-sm">여기에 포스트잇을 붙여 볼까요?</span>
-          </button>}
         </div>
         {book.isPending && <Loading label="메모를 모으는 중" />}
-        {book.error && <div><ErrorBox error={book.error} /><button className="candy candy-mint mx-8 mb-6" onClick={() => book.refetch()}>다시 불러오기</button></div>}
-        <p className="px-6 pb-6 text-center text-xs font-semibold text-[#5e4128]">서로의 하루에 작은 응원을 남겨 주세요.</p>
+        </div>
+        {book.error && <div><ErrorBox error={book.error} /><button className="candy candy-white mx-8 mb-6" onClick={() => book.refetch()}>다시 불러오기</button></div>}
+        <p className="pt-4 text-center text-[12.5px] text-[#8a7a64]">서로의 하루에 작은 응원을 남겨 주세요.</p>
+        </div>
       </div>
     </dialog>
   );

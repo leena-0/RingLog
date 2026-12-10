@@ -207,10 +207,9 @@ export function HelpChat({ card }: { card: HelpCardDetail }) {
                 </button>
               </form>
             )}
-            {!lastIsReadyNote && !finding && (
-              <p id="help-count" className={clsx("text-right text-[11.5px]", text.length >= MESSAGE_MAX ? "text-pink-deep" : "text-[#a3937a]")}>
-                Enter로 보내기 · Shift+Enter 줄바꿈 · {text.length}/{MESSAGE_MAX}자{text.length >= MESSAGE_MAX ? " · 나눠서 보내 주세요" : ""}
-              </p>
+            {/* 입력 안내(Enter로 보내기·글자 수)는 늘 띄우지 않고, 한 번에 보낼 수 있는 길이를 다 채웠을 때만 알린다 */}
+            {!lastIsReadyNote && !finding && text.length >= MESSAGE_MAX && (
+              <p id="help-count" role="status" className="text-right text-[11.5px] text-pink-deep">한 번에 {MESSAGE_MAX}자까지 보낼 수 있어요. 나눠서 보내 주세요</p>
             )}
           </footer>
         )}

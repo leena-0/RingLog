@@ -17,15 +17,24 @@ type Editing = Group | "guide" | null;
 
 const field = "w-full rounded-lg border border-[#cdd3c4] bg-[#fffdf8] px-3 py-2 text-[14px] leading-6 outline-none focus:border-[var(--color-leaf-deep)]";
 
-/** 문서형 리포트: 왼쪽 목차, 오른쪽 내용과 수정 버튼 */
-function Section({ title, onEdit, children }: { title: string; onEdit?: () => void; children: React.ReactNode }) {
+/** 번호 동그라미: 해결 경험 고르기 칸의 번호와 같은 연한 갈색 */
+function Num({ n, small = false }: { n: number; small?: boolean }) {
   return (
-    <section className="grid gap-3 border-b border-[#deded0] py-6 last:border-0 sm:grid-cols-[8rem_1fr] sm:gap-7">
-      <h3 className="font-semibold text-[15px]">{title}</h3>
+    <span aria-hidden="true" className={small
+      ? "mt-1 grid size-5 shrink-0 place-items-center rounded-full bg-[#ecd6b2] text-[11px] font-extrabold leading-none text-[#7a5636]"
+      : "grid size-6 shrink-0 place-items-center rounded-full bg-[#ecd6b2] text-[12px] font-extrabold leading-none text-[#7a5636]"}>{n}</span>
+  );
+}
+
+/** 문서형 리포트 한 칸: 왼쪽 번호와 제목, 오른쪽 내용과 수정 버튼 */
+function Section({ n, title, onEdit, children }: { n: number; title: string; onEdit?: () => void; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-3 border-b border-[#efe6d4] py-6 first:pt-2 last:border-0 last:pb-0 sm:grid-cols-[9rem_1fr] sm:gap-7">
+      <h3 className="flex items-center gap-2 text-[15px] font-bold text-[#3b3226] sm:items-start"><Num n={n} />{title}</h3>
       <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1 text-[14px] leading-7">{children}</div>
+        <div className="min-w-0 flex-1 text-[14px] leading-7 text-[#3b3226]">{children}</div>
         {onEdit && (
-          <button type="button" onClick={onEdit} className="detail-action shrink-0" aria-label={`${title} 수정하기`}>
+          <button type="button" onClick={onEdit} className="candy candy-white candy-sm shrink-0" aria-label={`${title} 수정하기`}>
             수정
           </button>
         )}
@@ -35,12 +44,12 @@ function Section({ title, onEdit, children }: { title: string; onEdit?: () => vo
 }
 
 function Rows({ rows, empty }: { rows: HelpReportRow[]; empty: string }) {
-  if (!rows.length) return <p className="text-ink-soft">{empty}</p>;
+  if (!rows.length) return <p className="text-[#8a7a64]">{empty}</p>;
   return (
-    <dl className="flex flex-col gap-1.5">
+    <dl className="flex flex-col gap-2">
       {rows.map((r) => (
         <div key={r.label}>
-          <dt className="inline font-semibold">{r.label}</dt>
+          <dt className="inline font-bold text-[#7a5636]">{r.label}</dt>
           <dd className="inline"> · {r.text}</dd>
         </div>
       ))}
@@ -54,7 +63,7 @@ function Actions({ pending, error, onCancel }: { pending: boolean; error: unknow
       {error ? <p role="alert" className="text-[13px] text-pink-deep">{error instanceof Error ? error.message : "저장하지 못했어요"}</p> : null}
       <div className="flex gap-2">
         <button type="button" className="candy candy-white" onClick={onCancel}>취소</button>
-        <button type="submit" className="candy candy-mint" disabled={pending}>{pending ? "저장 중…" : "저장"}</button>
+        <button type="submit" className="candy candy-wood" disabled={pending}>{pending ? "저장 중…" : "저장"}</button>
       </div>
     </>
   );
@@ -143,8 +152,8 @@ export function HelpReport({ card }: { card: HelpCardDetail }) {
   const save = (edit: Parameters<typeof editReport.mutate>[0]) => editReport.mutate(edit, { onSuccess: close });
   const targets = (group: Group) => card.targets.filter((t) => t.group === group);
 
-  const rowsSection = (group: Group, title: string, rows: HelpReportRow[], empty: string) => (
-    <Section title={title} onEdit={editing ? undefined : open(group)}>
+  const rowsSection = (n: number, group: Group, title: string, rows: HelpReportRow[], empty: string) => (
+    <Section n={n} title={title} onEdit={editing ? undefined : open(group)}>
       {editing === group ? (
         <RowsEditor targets={targets(group)} rows={rows} pending={editReport.isPending} error={editReport.error}
           onCancel={close} onSave={(next) => save({ [group]: next })} />
@@ -155,43 +164,51 @@ export function HelpReport({ card }: { card: HelpCardDetail }) {
   );
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px]">
-      <div className="min-w-0">
-        <div className="border-b border-[#d9d9ca] pb-4"><p className="detail-kicker">SOLUTION GUIDE</p><h2 className="mt-1 text-[22px] font-bold">해결 가이드 리포트</h2><p className="mt-1 text-sm text-ink-soft">대화에서 정리한 상황과 참고한 경험을 한눈에 확인하세요. 내용이 다르면 직접 고칠 수 있어요.</p></div>
-        <div>
-          {rowsSection("detail", "상세 정보", r.detail, "대화에서 나오지 않았어요")}
-          {rowsSection("task", "담당 업무", r.task, "대화에서 나오지 않았어요")}
-          {rowsSection("blocker", "막힌 점", r.blocker, card.title)}
-          <Section title="참고한 해결">
+    // 흰 카드 안에 문서처럼: 제목 → 번호 붙은 칸 다섯 개. 오른쪽(좁은 화면은 아래)에 AI가 거친 단계
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
+      <article className="min-w-0 rounded-[22px] border border-[#ebe3d2] bg-white p-5 shadow-[0_8px_24px_-16px_rgb(120_90_50_/_0.28)] sm:p-8">
+        <header className="border-b border-[#efe6d4] pb-5">
+          <h2 className="text-[22px] font-bold text-[#3b3226]">해결 가이드 리포트</h2>
+          <p className="mt-1 text-[13.5px] leading-6 text-[#6b5a46]">대화에서 정리한 상황과 참고한 경험을 한눈에 확인하세요. 내용이 다르면 직접 고칠 수 있어요.</p>
+        </header>
+        <div className="pt-6">
+          {rowsSection(1, "detail", "상세 정보", r.detail, "대화에서 나오지 않았어요")}
+          {rowsSection(2, "task", "담당 업무", r.task, "대화에서 나오지 않았어요")}
+          {rowsSection(3, "blocker", "막힌 점", r.blocker, card.title)}
+          <Section n={4} title="참고한 해결">
             {r.solution ? (
               <>
-                <p className="font-semibold">{r.solution.title}</p>
+                <p className="font-bold">{r.solution.title}</p>
                 <p>{r.solution.summary}</p>
-                <p className="mt-1 text-[12px] text-ink-soft">{r.solution.why} · 이 경험을 남긴 동료 정원에 꽃이 피었어요 🌸</p>
+                <p className="mt-1 text-[12.5px] text-[#8a7a64]">{r.solution.why} · 이 경험을 남긴 동료 정원에 꽃이 피었어요 🌸</p>
               </>
             ) : (
-              <p className="text-ink-soft">맞는 동료 해결 경험이 없어서, 대화한 내용만으로 가이드를 만들었어요.</p>
+              <p className="text-[#8a7a64]">맞는 동료 해결 경험이 없어서, 대화한 내용만으로 가이드를 만들었어요.</p>
             )}
           </Section>
-          <Section title="해결 가이드" onEdit={editing ? undefined : open("guide")}>
+          <Section n={5} title="해결 가이드" onEdit={editing ? undefined : open("guide")}>
             {editing === "guide" ? (
               <GuideEditor guide={r.guide} pending={editReport.isPending} error={editReport.error} onCancel={close} onSave={(guide) => save({ guide })} />
             ) : (
               <>
-                <p className="font-semibold">{r.guide.headline}</p>
-                <ol className="mt-1.5 flex list-decimal flex-col gap-1 pl-5">
+                <p className="font-bold">{r.guide.headline}</p>
+                <ol className="mt-2 flex flex-col gap-2">
                   {r.guide.steps.map((s, i) => (
-                    <li key={i}>{s}</li>
+                    <li key={i} className="flex gap-2.5"><Num n={i + 1} small /><span className="min-w-0 flex-1">{s}</span></li>
                   ))}
                 </ol>
-                {r.guide.check && <p className="mt-3 border-l-2 border-[#dfbd68] bg-[#f7efd7] px-3 py-2 text-[13px]">확인하기 · {r.guide.check}</p>}
+                {r.guide.check && (
+                  <p className="mt-4 rounded-xl bg-[var(--color-leaf-soft)] px-4 py-2.5 text-[13.5px] text-[var(--color-leaf-ink)]">
+                    <strong className="font-bold">확인하기</strong> · {r.guide.check}
+                  </p>
+                )}
               </>
             )}
           </Section>
         </div>
-      </div>
-      <details className="h-fit border-t border-[var(--color-leaf-line)] pt-4 lg:border-t-0 lg:border-l lg:pl-6">
-        <summary className="cursor-pointer font-semibold text-[15px]">AI가 거친 단계 보기</summary>
+      </article>
+      <details className="h-fit rounded-[22px] border border-[#ebe3d2] bg-white p-5 shadow-[0_8px_24px_-16px_rgb(120_90_50_/_0.28)]">
+        <summary className="cursor-pointer text-[15px] font-bold text-[#3b3226]">AI가 거친 단계 보기</summary>
         <div className="mt-3">
           <AgentSteps steps={card.steps} />
         </div>

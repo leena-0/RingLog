@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { Flower, Village } from "@/lib/api/types";
 import { FoldText } from "@/components/ui/FoldText";
 import { shortDate } from "@/lib/format";
+import { ClipText } from "@/components/ui/ClipText";
 import { ISLAND_FILTER, type LandTheme } from "@/lib/customize";
 import { ART, ArtSprite, PaintedCharacter } from "./ArtSprite";
 import { PaintedBuilding, buildingHeight, labelOffset } from "./PaintedBuilding";
@@ -39,7 +40,7 @@ interface Props {
   greeting?: string;
 }
 
-const GREETING_MS = 5000;
+const GREETING_MS = 1800;
 
 const CHARACTER_SIZE = 200;
 const AVATAR_BAND = 563 / ISLAND_SRC_HEIGHT; // 잔디 앞쪽, 나이테 시작 전
@@ -159,7 +160,12 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
       <text y={17} textAnchor="middle" fontSize={15} fontWeight={600} fill="#725748">우체통</text>
     </g>}
     {onOpenGuestbook && <GuestbookBoard x={420} y={gardenY - 20} onOpen={onOpenGuestbook} unreadCount={visiting ? 0 : guestbookUnreadCount} />}
-    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}><PaintedCharacter person={me.personId} kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>}
+    {me && <g role={onEditAvatar ? "button" : undefined} tabIndex={onEditAvatar ? 0 : undefined} aria-label="아바타 수정" onClick={onEditAvatar} onKeyDown={(e) => { if (onEditAvatar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onEditAvatar(); } }} style={{ cursor: onEditAvatar ? "pointer" : undefined }}>
+      {/* 그림 상자(200×200)는 대부분 투명이라, 상자 전체가 눌리면 아바타 뒤의 건물·부지를 누를 수 없다.
+          그림은 클릭을 받지 않고, 사람 몸 크기의 투명한 판만 클릭을 받는다 */}
+      <g pointerEvents="none"><PaintedCharacter person={me.personId} kind={me.characterId} outfitId={me.outfitId} x={600} y={avatarY} size={CHARACTER_SIZE} active /></g>
+      <rect x={600 - CHARACTER_SIZE * .19} y={avatarY - CHARACTER_SIZE * .78} width={CHARACTER_SIZE * .38} height={CHARACTER_SIZE * .76} rx={CHARACTER_SIZE * .12} fill="transparent" pointerEvents={onEditAvatar ? "all" : "none"} />
+    </g>}
     {tooltip && <g transform={`translate(${tooltip.x} ${tooltip.y})`} pointerEvents="none" aria-hidden="true"><g className="map-tooltip">
       <rect x={-Math.max(66, tooltip.name.length * 14 + 22) / 2} y={-36} width={Math.max(66, tooltip.name.length * 14 + 22)} height={28} rx={10} fill="#fffaf0" stroke="#c3ac87" />
       <path d="M-5 -8L0 -2L5 -8" fill="#fffaf0" />
@@ -176,8 +182,8 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
   </div>
   {/* 이웃 마을: 함께 세운 건물의 이름만 */}
   {visiting && !preview && positions.map(({ goal, x, y }) => (
-    <span key={goal.id} className="goal-label pointer-events-none" style={pct(x, y - labelOffset(goal))}>
-      <span className="goal-label-title">{goal.title}</span>
+    <span key={goal.id} className="goal-label goal-label-static" style={pct(x, y - labelOffset(goal))}>
+      <ClipText text={goal.title} className="goal-label-title" axis="y" />
     </span>
   ))}
   {!visiting && !preview && positions.map(({ goal, x, y }) => {
@@ -185,7 +191,7 @@ export function VillageScene({ village, me, villageName, onSelectGoal, onSelectR
     return <button key={goal.id} type="button" className="goal-label" style={pct(x, y - labelOffset(goal))}
       onClick={onSelectGoal ? () => onSelectGoal(goal.id) : undefined}
       aria-label={`${goal.title}, ${goal.floors}층, ${goal.workDays}작업일${status ? `, ${status}` : ""}`} tabIndex={-1}>
-      <span className="goal-label-title">{goal.title}</span>
+      <ClipText text={goal.title} className="goal-label-title" axis="y" />
       <span className="goal-label-meta" aria-hidden="true">{goal.floors}층 · {goal.workDays}일{status && ` · ${status}`}</span>
     </button>;
   })}

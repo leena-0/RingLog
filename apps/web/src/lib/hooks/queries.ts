@@ -4,6 +4,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { CompanyGoalInput, CreateGoalInput, UpdateGoalInput } from "../api/types";
 
+/** 해결 노트에 보내는 답. base는 보낼 때 대화에 있던 말 수 (답이 도착했는지 화면이 알아보는 데 쓴다, HelpChat) */
+export type HelpSend = { text: string; base: number };
+
+/** 링링이 답·해결 경험 찾기·해결 방법 고르기를 기다리는 최소 시간 */
+const REPLY_MIN_MS = 3000;
+/** 요청이 ms보다 빨리 끝나도 ms까지 기다렸다가 결과를 돌려준다. 요청이 실패하면 기다리지 않고 바로 실패한다 */
+function atLeast<T>(request: Promise<T>, ms: number): Promise<T> {
+  return Promise.all([request, new Promise((resolve) => setTimeout(resolve, ms))]).then(([value]) => value);
+}
+
 /** 서버 상태는 전부 여기서 TanStack Query로 가져온다. 키를 한곳에 모아 갱신을 쉽게 한다. */
 export const keys = {
   me: ["me"] as const,
@@ -91,8 +101,12 @@ export function useUpdateGoal(id: number) {
   return useMutation({ mutationFn: (input: UpdateGoalInput) => api.updateGoal(id, input), onSuccess: invalidate });
 }
 export function useDeleteGoal() {
-  const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: (id: number) => api.deleteGoal(id), onSuccess: invalidate });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.deleteGoal(id),
+    // 지운 목표 자신은 다시 불러오지 않는다. 다시 불러오면 404가 나서, 목록으로 넘어가기 전에 상세 화면이 '공사 중' 화면으로 바뀐다
+    onSuccess: (_data, id) => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" && !(q.queryKey[0] === "goal" && q.queryKey[1] === id) }),
+  });
 }
 export function useCompleteGoal() {
   const invalidate = useInvalidateAll();
@@ -120,12 +134,14 @@ export function useHelpCardActions(id: number) {
   // 끝나면 성공·실패와 상관없이 카드를 다시 받아 화면을 서버와 맞춘다.
   const onSettled = () => qc.invalidateQueries({ queryKey: keys.helpCard(id) });
   return {
-    send: useMutation({ mutationKey: helpMutationKey("send", id), mutationFn: (text: string) => api.sendHelpMessage(id, text), onSuccess, onSettled }),
-    find: useMutation({ mutationKey: helpMutationKey("find", id), mutationFn: () => api.findSolutions(id), onSuccess, onSettled }),
+    // 답이 너무 빨리 와도 생각 중 표시가 번쩍했다 사라지지 않게 최소 3초는 보여 준다 (실패는 바로 알린다)
+    send: useMutation({ mutationKey: helpMutationKey("send", id), mutationFn: ({ text }: HelpSend) => atLeast(api.sendHelpMessage(id, text), REPLY_MIN_MS), onSuccess, onSettled }),
+    // 해결 경험 찾기·해결 방법 고르기도 같은 이유로 진행 표시를 최소 3초는 보여 준다
+    find: useMutation({ mutationKey: helpMutationKey("find", id), mutationFn: () => atLeast(api.findSolutions(id), REPLY_MIN_MS), onSuccess, onSettled }),
     choose: useMutation({
       mutationKey: helpMutationKey("choose", id),
       onSettled,
-      mutationFn: (solutionId: number | null) => api.chooseSolution(id, solutionId),
+      mutationFn: (solutionId: number | null) => atLeast(api.chooseSolution(id, solutionId), REPLY_MIN_MS),
       onSuccess: (card) => {
         onSuccess(card);
         qc.invalidateQueries({ queryKey: keys.village }); // 꽃

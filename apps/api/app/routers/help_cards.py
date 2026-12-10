@@ -182,8 +182,8 @@ def _card(db: Session, card_id: int, me: User) -> HelpCard:
 
 
 class CardIn(BaseModel):
-    # 막힌 업무 이름. 앞뒤 공백을 지운 뒤 길이를 본다
-    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+    # 막힌 업무 이름(노트 제목). 앞뒤 공백을 지운 뒤 한 글자 이상, 50자까지
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
     goal_id: int | None = None
 
 

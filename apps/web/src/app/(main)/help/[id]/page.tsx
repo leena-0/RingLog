@@ -37,11 +37,12 @@ export default function HelpCardPage() {
           confirming ? (
             <span className="flex items-center gap-1.5 text-[13px]">
               <span className="text-ink-soft">카드를 지울까요?</span>
-              <button type="button" className="candy candy-sm candy-danger-solid" onClick={() => remove.mutate(card.id, { onSuccess: () => router.replace("/help") })}>
-                지우기
-              </button>
+              {/* 목표 삭제 확인과 같은 순서·모양: 취소(흰색) 다음 지우기(카드 삭제 버튼과 같은 연분홍) */}
               <button type="button" className="candy candy-sm candy-white" onClick={() => setConfirming(false)}>
                 취소
+              </button>
+              <button type="button" className="candy candy-sm candy-danger" disabled={remove.isPending} onClick={() => remove.mutate(card.id, { onSuccess: () => router.replace("/help") })}>
+                {remove.isPending ? "지우는 중…" : "지우기"}
               </button>
             </span>
           ) : (

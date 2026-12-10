@@ -17,8 +17,8 @@ export function HelpCardItem({ card }: { card: HelpCard }) {
   const s = STATUS[card.status];
   return (
     <Link href={`/help/${card.id}`} className="note-card group">
-      {/* 왼쪽 스프링: 링이 종이 구멍을 꿰고 있다. 카드 높이만큼만 보인다 */}
-      <span className="note-spiral" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</span>
+      {/* 왼쪽 스프링: 가는 링이 종이 구멍을 꿰고 있다 (그림은 globals.css .note-spiral) */}
+      <span className="note-spiral" aria-hidden="true" />
       <span className="flex h-7 items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-7">{card.title}</span>
         <Pill tone={s.tone}>{s.label}</Pill>

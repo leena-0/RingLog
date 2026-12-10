@@ -36,7 +36,7 @@ const TEAM_ID = /^[TE][A-Z0-9]{2,30}$/;
 export default function LoginPage() {
   return (
     <main className={`login-stage ${jua.variable} relative isolate min-h-dvh overflow-hidden`}>
-      <LandBackdrop land={landOf("forest")} />
+      <LandBackdrop land={landOf("forest")} dense />
       <span className="login-cloud login-drift left-[6%] top-[8%] w-[160px]" aria-hidden="true" />
       <span className="login-cloud login-drift right-[8%] top-[14%] w-[120px] [animation-delay:-5s]" aria-hidden="true" />
       <span className="login-cloud login-drift left-[40%] top-[3%] w-[90px] [animation-delay:-2s]" aria-hidden="true" />

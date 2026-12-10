@@ -288,6 +288,7 @@ select:not(.cozy-field):not([multiple]) {
   100% { opacity: 0; transform: translate(-50%, -108%); }
 }
 @media (prefers-reduced-motion: reduce) { .speech-bubble { animation: none; } }
+/* 건물 이름표: 글씨만 (크림색 글씨 테두리로 배경 위에서도 읽힌다) */
 .goal-label { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; cursor: pointer; pointer-events: auto; background: none; border: 0; padding: 0 .4em; color: #3f3a2c; line-height: 1.15; text-shadow: 0 0 .25em #fffdf4, 0 0 .5em #fffdf4, 0 1px 0 #fffdf4; }
 /* 긴 이름은 이웃 건물 이름표와 겹치지 않게 폭을 정해 두 줄까지만 보이고 나머지는 …로 줄인다 (전체 이름은 마우스를 올리면 마을 말풍선과 같은 모양으로 보인다).
    한글은 낱말 단위로 줄을 바꾸고, 띄어쓰기 없이 긴 이름만 아무 데서나 끊는다 */

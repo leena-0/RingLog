@@ -71,8 +71,9 @@ export function ProfileEditor({ mode }: { mode: "onboarding" | "edit" }) {
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10 lg:items-start">
-      {/* 넓은 화면: 오른쪽 고르기 칸이 스크롤돼도 미리보기는 화면 세로 가운데쯤에 머문다 */}
-      <div className="lg:sticky lg:top-4">
+      {/* 넓은 화면: 미리보기 윗선을 오른쪽 단계 탭과 맞추고, 고르기 칸을 내려도 미리보기는 화면에 붙어 있다.
+          (단계마다 오른쪽 길이가 달라서 세로 가운데로 맞추면 단계를 바꿀 때마다 미리보기가 위아래로 움직인다) */}
+      <div className="lg:sticky lg:top-6">
         <div className="relative isolate rounded-[var(--radius-blob)] overflow-hidden shadow-[var(--shadow-soft)] border-2 border-paper" style={{ background: landSky(theme) }}>
           <LandBackdrop land={theme} />
           <VillageScene village={EXAMPLE_VILLAGE} preview onOpenGuestbook={() => undefined} theme={theme} me={{ personId, characterId, outfitId }} villageName={villageName || undefined} />

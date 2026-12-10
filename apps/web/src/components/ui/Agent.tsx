@@ -4,9 +4,9 @@ import { preload } from "react-dom";
 /** 그림 파일과 크기. 원본 일러스트에서 배경을 지우고 줄인 것 */
 const POSES = {
   /** 팔·다리가 달린 전신. 로딩 화면, 안내 가이드, 말풍선 (scripts/art/agent.py) */
-  arms: { src: "/art/agent/agent-legs.webp", width: 360, height: 407 },
+  arms: { src: "/art/agent/agent-ringring.webp", width: 360, height: 404 },
   /** 같은 전신을 작게. 해결 노트 대화창 */
-  avatar: { src: "/art/agent/agent-legs-avatar.webp", width: 96, height: 109 },
+  avatar: { src: "/art/agent/agent-ringring-avatar.webp", width: 96, height: 108 },
   /** 안전모를 쓴 전신. 페이지를 찾지 못할 때 */
   hardhat: { src: "/art/agent/agent-hardhat.webp", width: 480, height: 539 },
 } as const;

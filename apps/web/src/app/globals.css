@@ -612,14 +612,12 @@ select:not(.cozy-field):not([multiple]) {
 /* 제목과 내용 사이 가로줄 하나 */
 .note-card-rule { display: block; height: 1px; margin: 8px 0 6px; background: rgb(190 205 220 / .7); }
 .note-card:focus-visible { outline: 2px solid var(--color-leaf-deep); outline-offset: 3px; }
-.note-spiral { position: absolute; left: -9px; top: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; padding: 0 2px; pointer-events: none; }
-.note-spiral i {
-  position: relative; flex-shrink: 0; width: 26px; height: 8px; border-radius: 999px;
-  background: linear-gradient(180deg, #9a6a45 0%, #6b4428 45%, #4e3019 55%, #7a5232 100%);
-  box-shadow: 0 1px 1px rgb(40 22 10 / .35);
+.note-spiral {
+  /* 가는 철사 링 하나(24×18) 그림을 세로로 이어 붙인다. round라서 카드 높이에 맞게 링 수가 정해지고 아래가 반쯤 잘리지 않는다 */
+  position: absolute; left: -8px; top: 10px; bottom: 10px; width: 24px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='18' viewBox='0 0 24 18'%3E%3Ccircle cx='19' cy='9' r='2.3' fill='%23dccdb3'/%3E%3Cpath d='M3 9H18.6' stroke='%23866143' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M4 8.3H17.6' stroke='%23c9a27a' stroke-width='.8' stroke-linecap='round'/%3E%3C/svg%3E") center top / 24px 18px;
+  background-repeat: no-repeat round;
 }
-/* 링이 지나가는 종이 구멍 */
-.note-spiral i::after { content: ""; position: absolute; right: 1px; top: 50%; width: 7px; height: 7px; border-radius: 50%; transform: translateY(-50%); background: #3a2412; box-shadow: 0 0 0 1.5px #efe6d6; }
 @media (prefers-reduced-motion: reduce) { .note-card { transition: none; } .note-card:hover { transform: none; } }
 
 /* 링링이 말풍선 (해결 노트 안내): 꼬리가 아래 링링이를 가리킨다 */
@@ -627,9 +625,10 @@ select:not(.cozy-field):not([multiple]) {
   position: relative; width: 100%; padding: 16px 18px; border-radius: 20px; border: 2px solid #c9a26f; background: #fffaf0;
   box-shadow: 0 10px 22px -14px rgb(74 50 28 / .55); animation: pop 420ms ease-out both;
 }
+/* 말풍선 꼬리: 왼쪽에 선 링링이 쪽을 가리킨다 */
 .ringring-bubble::after {
-  content: ""; position: absolute; left: 50%; bottom: -9px; width: 16px; height: 16px; transform: translateX(-50%) rotate(45deg);
-  background: #fffaf0; border-right: 2px solid #c9a26f; border-bottom: 2px solid #c9a26f;
+  content: ""; position: absolute; left: -9px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%) rotate(45deg);
+  background: #fffaf0; border-left: 2px solid #c9a26f; border-bottom: 2px solid #c9a26f;
 }
 
 /* 목표 상세: 건물 그림 + 진행 히어로, 숫자 타일 */

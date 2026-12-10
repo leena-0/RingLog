@@ -2,8 +2,8 @@
 다리 달린 링링이 그림의 회색 바탕을 지워 투명 webp 두 장을 만든다.
 
     python3 -I agent.py <원본.png>
-    # -> public/art/agent/agent-legs.webp        (360px 폭, 로딩·안내 가이드·말풍선)
-    # -> public/art/agent/agent-legs-avatar.webp (96px 폭, 해결 노트 대화창)
+    # -> public/art/agent/agent-ringring.webp        (360px 폭, 로딩·안내 가이드·말풍선)
+    # -> public/art/agent/agent-ringring-avatar.webp (96px 폭, 해결 노트 대화창)
 
 원본(1024x1024)은 회색 얼룩 바탕 위에 링링이가 그려져 있다. 테두리와 이어진 채도 낮은 회색을
 바탕으로 보고 지운다. 갈색 테두리 선이 몸을 감싸고 있어 몸 안(나이테 무늬)까지 번지지 않는다.
@@ -68,7 +68,7 @@ pad = 6
 box = (max(xs.min() - pad, 0), max(ys.min() - pad, 0), min(xs.max() + pad, W), min(ys.max() + pad, H))
 img = Image.fromarray(rgba).crop(box)
 
-for name, width in [("agent-legs", 360), ("agent-legs-avatar", 96)]:
+for name, width in [("agent-ringring", 360), ("agent-ringring-avatar", 96)]:
     out = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
     out.save(OUT / f"{name}.webp", quality=92, method=6)
     print(name, out.size)

@@ -77,6 +77,7 @@ docker compose logs -f api   # "Running upgrade ..." 다음 "Uvicorn running"이
 | Variable | `DEPLOY_USER` | SSH 사용자 (docker 그룹) |
 | Variable | `DEPLOY_PATH` | 서버의 체크아웃 경로 (기본 `~/Ringtopia`) |
 | Secret | `DEPLOY_SSH_KEY` | 그 사용자의 SSH 개인 키 |
+| Variable | `IMAGE_PLATFORMS` | (선택) 이미지 아키텍처. 비우면 `linux/amd64`. ARM 서버면 `linux/arm64` |
 
 배포는 그 커밋의 이미지 태그(`sha-xxxxxxx`)를 그대로 쓰고, 그 태그를 서버 `.env`의 `TAG`에 적어 둔다.
 그래서 서버에서 손으로 `docker compose up -d`를 해도 마지막으로 배포한 버전이 뜬다.
@@ -101,3 +102,42 @@ docker compose cp api:/data/backup.db ./ringlog-$(date +%F).db
 ```
 
 **리포트 정기 작업**: `scheduler` 서비스가 1분마다 확인한다. 시각 판단은 `TIMEZONE` 기준이라 서버 시간대와 상관없다. 따로 cron을 둘 필요가 없다.
+
+## 7. AI 모델 바꾸기 (Ollama ↔ Claude Code)
+
+일지 분류, 해결 노트 대화, 리포트 문장은 `LLM_PROVIDER`가 정한 곳에서 돌린다.
+
+| 값 | 장점 | 주의 |
+|---|---|---|
+| `ollama` (기본) | 데이터가 서버 밖으로 나가지 않는다 | GPU 없는 서버에서는 느리다. vCPU 2개에서 gemma3:4b는 초당 2~3토큰이라 기본 제한 시간(120초)에 자주 걸린다 |
+| `claude_code` | GPU 없이도 몇 초 안에 끝난다 | 일지와 대화 내용이 Anthropic으로 전송된다. Claude 구독 계정의 사용량을 쓴다 |
+
+해결 경험 검색 임베딩(`EMBED_MODEL`)은 어느 쪽이든 Ollama를 쓰므로 `COMPOSE_PROFILES=llm`은 그대로 둔다.
+
+**Claude Code로 바꾸기**
+
+1. Claude Code에 로그인된 컴퓨터에서 장기 토큰을 만든다.
+
+   ```bash
+   claude setup-token
+   ```
+
+2. 서버 `.env`에 넣고 다시 띄운다.
+
+   ```bash
+   LLM_PROVIDER=claude_code
+   CLAUDE_CODE_OAUTH_TOKEN=<1에서 받은 토큰>
+   CLAUDE_MODEL=haiku
+   ```
+
+   ```bash
+   docker compose up -d api scheduler
+   docker compose exec api claude --version        # 이미지에 CLI가 있는지
+   docker compose exec api python -m app.services.linker   # 분석 못 한 일지 다시 처리
+   ```
+
+3. Langfuse에서는 `claude-code` 이름으로 호출 시간·토큰·비용이 남는다.
+
+되돌리려면 `LLM_PROVIDER=ollama`로 바꾸고 다시 띄운다.
+
+Claude는 도구를 모두 끈 상태(`--tools ""`)로, MCP 서버와 설정 파일 없이 빈 임시 폴더에서 실행한다. 일지에 지시문이 섞여 있어도 명령이나 파일을 건드릴 수 없다.

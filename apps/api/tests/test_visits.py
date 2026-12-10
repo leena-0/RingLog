@@ -1,6 +1,8 @@
 # ruff: noqa: F811
 # Imported pytest fixtures are injected by parameter name.
-from app.models import Company
+from datetime import date
+
+from app.models import Company, Quarter
 from tests.test_mvp_api import client, fixed_today, h, world  # noqa: F401
 
 
@@ -10,8 +12,11 @@ def test_visit_only_shared_exteriors(client, world):
     assert [g["id"] for g in data["village"]["goals"]] == [world["payment"].id]
     assert data["village"]["flowers"] == []
     assert data["village"]["mailbox_count"] == 0
-    assert data["village"]["rings"] == []
+    # 나이테 개수만 같게, 친구의 분기별 목표 수는 감춘다
+    assert data["village"]["rings"] == [{"quarter_id": world["q3"].id, "label": "2026 Q3",
+                                         "goal_count": 0, "completed_count": 0}]  # fmt: skip
     goal = data["village"]["goals"][0]
+    assert goal["title"] == world["payment"].title  # 공동 목표라 이름은 보인다
     assert goal["done_criteria"] == "" and goal["members"] == []
     assert "my_links" not in goal
     data = client.get(f"/api/visits/{na.id}", headers=h(other)).json()
@@ -92,3 +97,15 @@ def test_neighbors_are_signed_up_colleagues_only(client, world, session):
     assert client.get(f"/api/visits/{ghost.id}", headers=h(na)).status_code == 404
     book = f"/api/visits/{ye.id}/guestbook"
     assert client.post(book, headers=h(na), json={"text": "안녕"}).status_code == 404
+
+
+def test_rings_only_this_year(client, world, session):
+    """지난해 분기는 나이테에서 빠진다 (기록은 남는다). 올해 지난 분기만 최대 3개."""
+    old = Quarter(company_id=world["q3"].company_id, year=2025, quarter=4,
+                  start_date=date(2025, 10, 1), end_date=date(2025, 12, 31))  # fmt: skip
+    session.add(old)
+    session.flush()
+    na = world["users"]["이나영"]
+    rings = client.get("/api/village", headers=h(na)).json()["rings"]
+    assert [r["label"] for r in rings] == ["2026 Q3"]
+    assert session.get(Quarter, old.id) is not None

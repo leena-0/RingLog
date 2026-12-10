@@ -16,16 +16,16 @@ const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 export function HelpCardItem({ card }: { card: HelpCard }) {
   const s = STATUS[card.status];
   return (
-    <Link
-      href={`/help/${card.id}`}
-      className="group block py-5 transition-colors hover:bg-[var(--color-leaf-soft)] focus-visible:bg-[var(--color-leaf-soft)]"
-    >
-      <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{card.title}</span>
+    <Link href={`/help/${card.id}`} className="note-card group">
+      {/* 왼쪽 스프링: 링이 종이 구멍을 꿰고 있다. 카드 높이만큼만 보인다 */}
+      <span className="note-spiral" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</span>
+      <span className="flex h-7 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-7">{card.title}</span>
         <Pill tone={s.tone}>{s.label}</Pill>
         <span aria-hidden="true" className="text-lg text-[var(--color-leaf-deep)] transition-transform group-hover:translate-x-1">↗</span>
       </span>
-      <dl className="mt-2 grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1 text-[13px]">
+      <span className="note-card-rule" aria-hidden="true" />
+      <dl className="grid grid-cols-[4.5rem_1fr] items-center gap-x-2 text-[13px] leading-7">
         <dt className="text-ink-soft">진행도</dt>
         <dd className="flex items-center gap-2">
           <span className="w-9 tabular-nums">{card.progress}%</span>

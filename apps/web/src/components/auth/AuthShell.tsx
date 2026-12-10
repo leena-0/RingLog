@@ -1,31 +1,31 @@
 import type { ReactNode } from "react";
 import { Agent } from "@/components/ui/Agent";
 
-/** 로그인·가입·비밀번호 화면의 공통 틀 */
+/** 로그인·가입 화면의 공통 틀: 가운데 링링이와 인사, 그 아래 종이 카드 */
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <div className="detail-shell min-h-dvh">
-    <main className="mx-auto max-w-md min-h-dvh px-6 pt-safe pb-safe flex flex-col">
-      <header className="mt-10 mb-6 text-center">
-        <div className="mx-auto w-fit"><Agent pose="arms" size={84} /></div>
-        <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] leading-tight">{title}</h1>
-        {subtitle && <p className="mt-2 text-[15px] text-ink-soft leading-relaxed">{subtitle}</p>}
+    <main className="mx-auto flex min-h-dvh max-w-[520px] flex-col px-5 pt-safe pb-safe">
+      <header className="mb-5 mt-10 text-center">
+        <div className="mx-auto w-fit"><Agent pose="arms" size={88} /></div>
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-[26px] font-extrabold leading-tight text-[#3b3226]">{title}</h1>
+        {subtitle && <p className="mt-2 text-[15px] leading-relaxed text-[#73654f]">{subtitle}</p>}
       </header>
-      <div className="flex flex-col gap-3 mb-8">{children}</div>
+      <div className="cozy-card mb-10 flex flex-col gap-4 p-6 sm:p-7">{children}</div>
     </main>
     </div>
   );
 }
 
-export const fieldClass =
-  "min-h-12 w-full rounded-2xl border-2 border-line bg-white px-4 text-[16px] outline-none focus:border-[var(--color-leaf-deep)]";
+export const fieldClass = "cozy-field";
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** 이름표·입력 칸·도움말 한 묶음. optional이면 이름표 옆에 '선택', required면 '필수' */
+export function Field({ label, hint, need, children }: { label: string; hint?: string; need?: "required" | "optional"; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-[13px] text-ink-soft">{label}</span>
+      <span className="cozy-label">{label}{need && <small>{need === "required" ? "필수" : "선택"}</small>}</span>
       {children}
-      {hint && <span className="text-[12px] text-ink-soft">{hint}</span>}
+      {hint && <span className="cozy-hint">{hint}</span>}
     </label>
   );
 }

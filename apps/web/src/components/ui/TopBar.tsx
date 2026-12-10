@@ -42,19 +42,22 @@ export function TopBar({ title, back, right, sub, icon, kicker }: {
   }
 
   return (
-    <header className="detail-header pt-safe px-5 lg:px-0 pb-4 lg:pb-5 mb-2">
-      {back && (
-        <Link href={back} aria-label="뒤로" className="detail-back -ml-2 mb-1 grid size-10 place-items-center">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-        </Link>
-      )}
+    // 뒤로 가기는 제목 옆에 둔다. 위에 따로 두면 제목이 목표 탭(나이테 배너)보다 한참 아래에서 시작한다
+    <header className="detail-header px-5 lg:px-0 pb-4 lg:pb-5 mb-2">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <h1 className="detail-title font-[family-name:var(--font-display)] text-[29px] lg:text-[38px] font-bold leading-tight tracking-tight">
-            <RingMark />
-            {title}
-          </h1>
-          {sub && <div className="text-[14px] text-ink-soft mt-2 leading-relaxed">{sub}</div>}
+        <div className="flex min-w-0 items-start gap-3">
+          {back && (
+            <Link href={back} aria-label="뒤로" className="candy candy-white candy-icon mt-0.5 shrink-0 lg:mt-1.5">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            </Link>
+          )}
+          <div className="min-w-0">
+            <h1 className="detail-title font-[family-name:var(--font-display)] text-[29px] lg:text-[38px] font-bold leading-tight tracking-tight">
+              <RingMark />
+              {title}
+            </h1>
+            {sub && <div className="text-[14px] text-ink-soft mt-2 leading-relaxed">{sub}</div>}
+          </div>
         </div>
         {right && <div className="flex shrink-0 items-center gap-2 pb-1">{right}</div>}
       </div>

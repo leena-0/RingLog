@@ -22,7 +22,7 @@ from app.models import Flower, Goal, GoalMember, HelpCard, HelpCardStatus, User
 from app.reports.periods import local_date_from_db
 from app.services import help_agent
 from app.services.embeddings import Embedder, EmbedError, OllamaEmbedder
-from app.services.llm import LLM, OllamaLLM
+from app.services.llm import LLM, default_llm
 
 logger = logging.getLogger("ringlog.help")
 
@@ -34,15 +34,13 @@ DB = Annotated[Session, Depends(get_db)]
 @cache
 def get_llm() -> LLM:
     """해결 경험 요약·검색어 바꾸기·가이드 작성."""
-    return OllamaLLM()
+    return default_llm()
 
 
 @cache
 def get_chat_llm() -> LLM:
     """대화(답 판단·항목 정리·다시 묻기). 빠른 전용 모델."""
-    return OllamaLLM(
-        model=settings.help_model or settings.llm_model, max_tokens=settings.help_max_tokens
-    )
+    return default_llm(settings.help_model or None, max_tokens=settings.help_max_tokens)
 
 
 @cache

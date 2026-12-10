@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -71,6 +72,14 @@ class Settings(BaseSettings):
     # 리포트 LLM 컨텍스트(프롬프트 + 응답 토큰). 분기 입력이 4천 토큰 가까이 되어
     # Ollama 기본값(4096)으로는 앞부분이 잘린다.
     report_llm_num_ctx: int = 16384
+
+    # LLM 제공자. ollama(기본): 로컬 모델, 데이터가 서버 밖으로 나가지 않는다.
+    # claude_code: Claude Code 헤드리스(`claude -p`). GPU 없는 서버에서도 몇 초 안에 끝난다.
+    # 해결 경험 검색 임베딩(EMBED_MODEL)은 어느 쪽이든 Ollama를 쓴다.
+    llm_provider: Literal["ollama", "claude_code"] = "ollama"
+    claude_model: str = "haiku"  # claude_code일 때 모델. 별칭(haiku, sonnet)이나 전체 이름
+    claude_effort: str = "low"  # 생각하는 양. 분류·요약은 low로 충분하고 빠르다. 비우면 기본값
+    claude_bin: str = "claude"
 
     # LLM (로컬 Ollama). 일지 분류·목표 연결, 리포트 문장, 막힌 일 도우미 모두 이 모델을 쓴다.
     # experiments/help_agent_models 비교에서 gemma3:4b가 속도·품질 균형이 가장 좋아 통일했다.

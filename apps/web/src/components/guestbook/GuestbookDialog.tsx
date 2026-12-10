@@ -48,7 +48,7 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
           <button type="button" autoFocus className="guestbook-close" onClick={() => dialog.current?.close()} aria-label="방명록 닫기">×</button>
         </header>
         <div className="flex flex-wrap items-center justify-end gap-3 px-5 py-4 sm:px-8">
-          <button type="button" className="guestbook-write" onClick={() => { setWriting(true); setAnnouncement(""); }}>＋ 포스트잇 남기기</button>
+          <button type="button" className="candy candy-mint" onClick={() => { setWriting(true); setAnnouncement(""); }}>＋ 포스트잇 남기기</button>
         </div>
         <p role="status" className="sr-only">{announcement}</p>
         {open && isOwner && book.isSuccess && !book.isFetching && <GuestbookReadReceipt key={book.dataUpdatedAt} />}
@@ -62,8 +62,8 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
               maxLength={500} required disabled={write.isPending} placeholder="오늘도 멋진 마을이네요. 잘 보고 가요!" />
             <p className="text-xs text-[#8b784d]">방문한 동료들에게 공개돼요 · {text.length}/500</p>
             <div className="mt-4 flex justify-end gap-3">
-              <button type="button" disabled={write.isPending} onClick={() => setWriting(false)} className="min-h-10 text-sm">접어 두기</button>
-              <button disabled={!text.trim() || write.isPending} className="sticky-submit">{write.isPending ? "붙이는 중…" : "붙이기 ↗"}</button>
+              <button type="button" disabled={write.isPending} onClick={() => setWriting(false)} className="candy candy-white">접어 두기</button>
+              <button disabled={!text.trim() || write.isPending} className="candy candy-mint">{write.isPending ? "붙이는 중…" : "붙이기 ↗"}</button>
             </div>
             {write.error && <ErrorBox error={write.error} />}
           </form>}
@@ -84,8 +84,8 @@ export function GuestbookDialog({ userId, villageName, open, onClose, isOwner = 
           </button>}
         </div>
         {book.isPending && <Loading label="메모를 모으는 중" />}
-        {book.error && <div><ErrorBox error={book.error} /><button className="guestbook-write mx-8 mb-6" onClick={() => book.refetch()}>다시 불러오기</button></div>}
-        <p className="px-6 pb-6 text-center text-xs text-[#9a8568]">서로의 하루에 작은 응원을 남겨 주세요.</p>
+        {book.error && <div><ErrorBox error={book.error} /><button className="candy candy-mint mx-8 mb-6" onClick={() => book.refetch()}>다시 불러오기</button></div>}
+        <p className="px-6 pb-6 text-center text-xs font-semibold text-[#5e4128]">서로의 하루에 작은 응원을 남겨 주세요.</p>
       </div>
     </dialog>
   );

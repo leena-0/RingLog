@@ -490,6 +490,11 @@ SOLVED: dict[str, list[tuple[str, str]]] = {
             "스테이징과 운영의 결제 설정이 달라 배포 후 오류",
             "환경별 결제 설정을 체크리스트로 만들고 배포 전에 설정 차이를 비교하는 단계를 추가",
         ),
+        (
+            "배포 후 결제 오류가 늘었는데 롤백 기준이 없어 대응이 늦어짐",
+            "결제 실패율이 2%를 넘으면 바로 이전 버전으로 되돌리는 기준과 롤백 체크리스트를 만들어"
+            " 대응 시간을 40분에서 10분으로 줄임",
+        ),
     ],
     "고객 문의 자동 분류": [
         (
@@ -500,6 +505,16 @@ SOLVED: dict[str, list[tuple[str, str]]] = {
         (
             "라벨링 데이터가 적어 분류 정확도가 낮음",
             "최근 3개월 문의를 더 모으고 비슷한 카테고리를 합쳐 12개를 7개로 줄임",
+        ),
+        (
+            "비밀번호 재설정 같은 반복 문의 응대에 하루 2시간 넘게 씀",
+            "많이 들어오는 문의 10개를 답변 템플릿과 FAQ로 만들고, 문의 접수 화면에 FAQ를 먼저 보여"
+            " 줘서 응대 시간을 40% 줄임",
+        ),
+        (
+            "야간 장애 알림이 너무 많아 중요한 알림을 놓침",
+            "알림을 심각도 3단계로 나누고 가장 높은 단계만 바로 전화가 가게,"
+            " 나머지는 아침 요약으로 받게 바꿈",
         ),
     ],
     "온보딩 가이드 리뉴얼": [
@@ -635,6 +650,19 @@ def seed(session: Session) -> None:
     # 시연용 로그인이 가입 화면 없이 마을로 가도록 가입·동의를 마친 상태로 둔다.
     for user in (nayoung, yerin, seoyeon):
         user.signed_up_at = user.consented_at = datetime(2026, 10, 1, 9)
+    # 캐릭터·땅·마을 이름도 골라 둔다 (온보딩 없이 마을이 보이게).
+    # --keep-accounts면 실제 계정 값으로 바뀐다.
+    for user, (person, hat, outfit, land, village) in zip(
+        (nayoung, yerin, seoyeon),
+        [
+            ("girl1", "sprout", "mint", "forest", "이나영의 숲속"),
+            ("girl2", "blossom", "pink", "blossom", "이예린의 마을"),
+            ("girl1", "mushroom", "lemon", "autumn", "서연의 단풍 마을"),
+        ],
+        strict=True,
+    ):
+        user.person_id, user.character_id, user.outfit_id = person, hat, outfit
+        user.land_id, user.village_name = land, village
     session.add_all([nayoung, yerin, seoyeon])
     session.flush()
 
@@ -827,6 +855,74 @@ def seed(session: Session) -> None:
     session.commit()
 
 
+# --keep-accounts: 지우기 전에 실제 Slack 계정·워크스페이스 설치 정보를 기억했다가,
+# 같은 이름의 시드 인물에 다시 붙인다. 그러면 같은 Slack 계정으로 로그인했을 때 시드 마을이 보이고,
+# 봇 설치(토큰·일지 채널)도 그대로 남는다.
+COMPANY_KEEP = (
+    "name",
+    "slack_team_id",
+    "slack_team_domain",
+    "slack_bot_token_enc",
+    "slack_bot_user_id",
+    "installed_by_slack_user_id",
+    "installed_at",
+    "journal_channel_id",
+)
+USER_KEEP = (
+    "email",
+    "email_verified_at",
+    "slack_user_id",
+    "role",
+    "session_version",
+    "person_id",
+    "character_id",
+    "outfit_id",
+    "land_id",
+    "village_name",
+)
+
+
+PROFILE_FIELDS = {"person_id", "character_id", "outfit_id", "land_id", "village_name"}
+
+
+def snapshot_accounts(session: Session) -> tuple[dict | None, dict[str, dict]]:
+    """Slack 워크스페이스와 이어진 첫 회사, 그 회사 사람들(이름별 첫 계정)의 로그인·꾸미기 정보."""
+    company = session.scalar(
+        select(Company).where(Company.slack_team_id.is_not(None)).order_by(Company.id)
+    )
+    if company is None:
+        return None, {}
+    kept = {k: getattr(company, k) for k in COMPANY_KEEP}
+    users: dict[str, dict] = {}
+    for u in session.scalars(select(User).where(User.company_id == company.id).order_by(User.id)):
+        users.setdefault(u.name, {k: getattr(u, k) for k in USER_KEEP})
+    return kept, users
+
+
+def restore_accounts(
+    session: Session, company_values: dict | None, users: dict[str, dict]
+) -> list[str]:
+    """시드 회사·인물에 기억해 둔 값을 붙인다. 시드에 없는 이름은 돌려준다."""
+    company = session.scalar(select(Company).order_by(Company.id))
+    if company is None:
+        return list(users)
+    if company_values:
+        for k, v in company_values.items():
+            setattr(company, k, v)
+    missing = []
+    for name, values in users.items():
+        user = session.scalar(select(User).where(User.company_id == company.id, User.name == name))
+        if user is None:
+            missing.append(name)
+            continue
+        for k, v in values.items():
+            # 꾸미기는 실제 계정에서 고른 값만 덮는다 (안 고른 칸은 시드 기본값 유지)
+            if v is not None or k not in PROFILE_FIELDS:
+                setattr(user, k, v)
+    session.commit()
+    return missing
+
+
 def reset(session: Session) -> None:
     for table in reversed(Base.metadata.sorted_tables):
         session.execute(delete(table))
@@ -836,14 +932,28 @@ def reset(session: Session) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ringtopia 시연 데이터")
     parser.add_argument("--reset", action="store_true", help="기존 데이터를 지우고 다시 넣는다")
+    parser.add_argument(
+        "--keep-accounts",
+        action="store_true",
+        help="--reset과 함께: 실제 Slack 계정·봇 설치 정보를 같은 이름의 시드 인물에 다시 붙인다",
+    )
     args = parser.parse_args()
+    if args.keep_accounts and not args.reset:
+        raise SystemExit("--keep-accounts는 --reset과 함께 써 주세요.")
 
     with SessionLocal() as session:
+        company_values, accounts = snapshot_accounts(session) if args.keep_accounts else (None, {})
         if args.reset:
             reset(session)
         elif session.scalar(select(User.id).limit(1)) is not None:
             raise SystemExit("이미 데이터가 있습니다. 다시 넣으려면 --reset 을 붙이세요.")
         seed(session)
+        if args.keep_accounts:
+            missing = restore_accounts(session, company_values, accounts)
+            joined = ", ".join(n for n in accounts if n not in missing) or "없음"
+            print(f"계정을 이어 붙였습니다: {joined}")
+            if missing:
+                print(f"시드에 같은 이름이 없어 빠진 계정: {', '.join(missing)}")
         print("시연 데이터를 넣었습니다.")
 
 

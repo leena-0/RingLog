@@ -9,6 +9,8 @@ const POSES = {
   avatar: { src: "/art/agent/agent-ringring-avatar.webp", width: 96, height: 108 },
   /** 시무룩한 링링이(눈썹이 처지고 눈물 한 방울, 두 팔을 내림). 해결 경험을 찾지 못했을 때 */
   sad: { src: "/art/agent/agent-ringring-sad.webp", width: 360, height: 414 },
+  /** 신난 링링이(두 팔을 들고 반짝이). 동료 해결 경험을 찾았을 때 */
+  excited: { src: "/art/agent/agent-ringring-excited.webp", width: 360, height: 373 },
   /** 안전모를 쓴 전신. 페이지를 찾지 못할 때 */
   hardhat: { src: "/art/agent/agent-hardhat.webp", width: 480, height: 539 },
 } as const;

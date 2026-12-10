@@ -44,7 +44,7 @@ export default function LoginPage() {
       {/* 앞쪽 큰 캐릭터: 왼쪽 여자, 오른쪽 남자, 가운데 아래 링링이 */}
       <Hero person="girl2" kind="blossom" outfit="mint" className="login-wave bottom-[-3%] left-[-4%] w-[min(46vw,460px)]" />
       <Hero person="boy1" kind="acorn" outfit="lemon" className="login-hop bottom-[-3%] right-[-4%] w-[min(46vw,460px)]" />
-      <Image src="/art/agent/agent-arms.webp" alt="" width={360} height={367} unoptimized priority
+      <Image src="/art/agent/agent-ringring.webp" alt="" width={360} height={404} unoptimized priority
         className="login-bounce pointer-events-none absolute bottom-[19%] left-[calc(50%-min(30vw,330px))] z-[5] hidden w-[min(20vw,170px)] md:block" />
       <div className="relative z-10 flex min-h-dvh flex-col items-center justify-between px-6 pb-safe pt-safe">
         <div className="mt-[4vh] text-center">
@@ -56,7 +56,7 @@ export default function LoginPage() {
         </div>
         <div className="mb-[4vh] flex w-full max-w-sm flex-col gap-3">
           {/* 좁은 화면에서는 링링이가 버튼에 가리지 않게 버튼 바로 위에 선다 */}
-          <Image src="/art/agent/agent-arms.webp" alt="" width={360} height={367} unoptimized className="login-bounce pointer-events-none -mb-2 ml-3 w-[92px] self-start md:hidden" />
+          <Image src="/art/agent/agent-ringring.webp" alt="" width={360} height={404} unoptimized className="login-bounce pointer-events-none -mb-2 ml-3 w-[92px] self-start md:hidden" />
           <Suspense fallback={null}>{API_MODE === "live" ? <LiveLogin /> : <DemoLogin />}</Suspense>
         </div>
       </div>

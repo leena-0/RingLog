@@ -352,36 +352,31 @@ select:not(.cozy-field):not([multiple]) {
 .guestbook-dialog {
   position: fixed; inset: 0; margin: auto; padding: 0;
   width: min(960px, calc(100vw - 28px)); max-height: min(88dvh, 900px);
-  border: 1px solid #ebe3d2; border-radius: 26px; color: #3b3226; overflow: auto;
-  /* 다른 화면 바탕(.detail-shell)과 같은 베이지에 나이테 무늬 */
-  background-color: #f8f4ec;
-  background-image:
-    repeating-radial-gradient(circle at 100% 0%, transparent 0 34px, rgb(201 154 99 / 0.09) 34px 36px),
-    radial-gradient(ellipse 70% 55% at 100% 0%, rgb(243 227 196 / 0.75), transparent 70%),
-    radial-gradient(ellipse 60% 45% at 0% 100%, rgb(204 233 210 / 0.45), transparent 70%);
-  background-size: 640px 640px, 100% 100%, 100% 100%;
-  background-position: top right, 0 0, 0 0;
-  background-repeat: no-repeat;
-  font-family: var(--font-body);
-  box-shadow: 0 1px 0 #fff inset, 0 30px 80px -30px rgb(60 40 20 / .45);
-}
-.guestbook-dialog::backdrop { background: rgb(60 48 34 / .35); backdrop-filter: blur(4px); }
-.guestbook-wall { display: flex; flex-direction: column; min-height: 400px; }
-.guestbook-heading {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
-  padding: 26px 30px 20px; border-bottom: 1px solid #efe6d4;
-}
-/* 게시판: 크림색 카드 안에 나무 테두리를 두른 코르크판. 색은 채도를 낮춰 차분하게, 알갱이는 아주 옅게 */
-.guestbook-board { flex: 1; padding: 22px 26px 18px; }
-.guestbook-cork {
-  border-radius: 14px; border: 9px solid #a07650;
-  box-shadow: inset 0 0 0 1px rgb(60 40 20 / .25), inset 0 6px 14px rgb(60 40 20 / .18), 0 1px 0 #fff, 0 10px 24px -16px rgb(60 40 20 / .5);
+  /* 바깥 카드 없이 나무 테두리 코르크 게시판 한 장만 띄운다 */
+  border: 10px solid #a07650; border-radius: 20px; color: #3b3226; overflow: auto;
   background-color: #cdb08a;
   background-image:
     radial-gradient(rgb(150 115 75 / .35) .8px, transparent 1.3px), radial-gradient(rgb(235 215 180 / .45) .8px, transparent 1.4px),
     radial-gradient(rgb(140 105 65 / .25) 1.2px, transparent 1.8px);
   background-size: 9px 11px, 13px 9px, 29px 23px; background-position: 0 0, 4px 6px, 11px 3px;
+  font-family: var(--font-body);
+  box-shadow: inset 0 0 0 1px rgb(60 40 20 / .25), inset 0 6px 14px rgb(60 40 20 / .18), 0 30px 80px -30px rgb(40 26 12 / .6);
 }
+.guestbook-dialog::backdrop { background: rgb(60 48 34 / .35); backdrop-filter: blur(4px); }
+.guestbook-wall { display: flex; flex-direction: column; min-height: 400px; }
+.guestbook-heading {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+  padding: 26px 28px 0;
+}
+/* 제목은 게시판에 꽂아 둔 종이 한 장 */
+.guestbook-title-card {
+  position: relative; padding: 16px 22px 14px; border-radius: 3px; background: #fbf6ea; rotate: -.4deg;
+  box-shadow: 0 1px 1px rgb(60 40 20 / .12), 0 12px 20px -14px rgb(60 40 20 / .55);
+}
+.guestbook-title-card .sticky-tape { left: 22px; }
+/* 게시판: 크림색 카드 안에 나무 테두리를 두른 코르크판. 색은 채도를 낮춰 차분하게, 알갱이는 아주 옅게 */
+.guestbook-board { flex: 1; }
+.guestbook-cork { min-width: 0; }
 /* 방명록 메모: 채도를 낮춘 종이가 코르크판에 압정으로 꽂혀 있다. 아주 살짝만 기울인다 */
 .guestbook-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 26px 22px; padding: 30px 28px 32px; }
 .sticky-note {
@@ -408,8 +403,9 @@ select:not(.cozy-field):not([multiple]) {
 .sticky-plus { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #c9a26f; color: #9a6a40; font-size: 22px; font-weight: 300; line-height: 1; }
 @media (max-width: 760px) { .guestbook-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) {
-  .guestbook-dialog { border-radius: 20px; }
-  .guestbook-heading { padding: 20px 18px 16px; gap: 8px; }
+  .guestbook-dialog { border-width: 8px; border-radius: 16px; }
+  .guestbook-heading { padding: 20px 18px 0; gap: 8px; }
+  .guestbook-title-card { padding: 14px 16px 12px; }
   .guestbook-heading h2 { font-size: 20px; }
   .guestbook-notes { grid-template-columns: 1fr; padding: 18px 22px 28px; }
   .sticky-compose { grid-column: auto; }
@@ -516,7 +512,7 @@ select:not(.cozy-field):not([multiple]) {
 @keyframes login-glow { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes login-wave { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 @keyframes login-hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-22px); } }
-@keyframes login-bounce { 0%, 100% { transform: translateY(0) scale(1.04, .96); } 50% { transform: translateY(-26px) scale(.97, 1.03); } }
+@keyframes login-bounce { 0%, 100% { transform: translateY(0) scale(1.04, .96); } 50% { transform: translateY(-26px); } }
 @keyframes login-bubble { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.06) rotate(-2deg); } }
 @keyframes login-heart { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-150px) scale(1.2); } }
 @keyframes login-sparkle { 0%, 100% { opacity: .25; transform: scale(.6) rotate(0); } 50% { opacity: 1; transform: scale(1.15) rotate(20deg); } }
@@ -742,3 +738,15 @@ select:not(.cozy-field):not([multiple]) {
     linear-gradient(color-mix(in srgb, var(--glass-tint) 58%, transparent), color-mix(in srgb, var(--glass-tint) 58%, transparent)),
     #fffdf8; /* 여러 겹 배경에서 색은 맨 아래 한 겹에만 올 수 있어서, 유리 색은 같은 색 그라데이션 한 겹으로 둔다 */
 }
+
+/* 새 방명록 알림: 긴 이름 말풍선(.goal-label-full)·인사 말풍선과 같은 크림색·나무색 테두리 */
+.guestbook-toast {
+  position: fixed; right: 16px; top: 112px; z-index: 30; display: block;
+  max-width: min(90vw, 320px); padding: 10px 16px; border-radius: 14px;
+  background: #fffaf0; border: 1px solid #c3ac87; box-shadow: 0 8px 20px rgb(80 60 30 / .16);
+  font-size: 14px; font-weight: 600; line-height: 1.4; color: #4b5141; text-align: left; word-break: keep-all; overflow-wrap: anywhere;
+  transition: background 150ms ease, transform 150ms ease;
+}
+.guestbook-toast:hover { background: #fff6e4; transform: translateY(-1px); }
+.guestbook-toast:focus-visible { outline: 2px solid #b5855a; outline-offset: 3px; }
+@media (min-width: 640px) { .guestbook-toast { top: 80px; } }

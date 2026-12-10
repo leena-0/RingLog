@@ -128,7 +128,7 @@ export function GoalForm({
           {pending ? pendingLabel : submitLabel}
         </button>
       </div>
-      {Boolean(error) && <ErrorBox error={error} />}
+      {Boolean(error) && <ErrorBox error={error} inline />}
     </form>
   );
 }

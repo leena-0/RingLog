@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { ApiError } from "@/lib/api/client";
 import { Agent } from "./Agent";
 import { NotFoundScene } from "./NotFoundScene";
@@ -30,17 +31,31 @@ export function LoadingScreen({ label, overlay = false }: { label: string; overl
   );
 }
 
-/** 불러오기 실패. 없는 항목(404)이면 공사장 화면을 보여 준다 */
-export function ErrorBox({ error }: { error: unknown }) {
+/** 사람이 읽을 오류 문장. 서버에 닿지 못한 경우(브라우저의 "Failed to fetch")는 영어 대신 우리말로 */
+function errorMessage(error: unknown): ReactNode {
+  if (error instanceof TypeError) return <>서버와 연결이 잠시 끊겼어요<br />잠시 후 다시 시도해 주세요</>;
+  if (error instanceof Error && error.message) return error.message;
+  return "잠시 후 다시 시도해 주세요";
+}
+
+/**
+ * 불러오기 실패. 없는 항목(404)이면 공사장 화면을 보여 준다.
+ * 화면 전체가 실패하면 시무룩한 링링이와 '다시 시도하기' 버튼 (onRetry가 없으면 새로고침).
+ * inline이면 폼 아래에 짧은 문장만 (저장 실패처럼 쓰던 내용을 지키며 다시 누를 수 있게).
+ */
+export function ErrorBox({ error, onRetry, inline = false }: { error: unknown; onRetry?: () => void; inline?: boolean }) {
+  if (inline) {
+    return <p role="alert" className="text-[13.5px] leading-relaxed text-[#9a6a40]">{errorMessage(error)}</p>;
+  }
   if (error instanceof ApiError && error.status === 404) {
     return <NotFoundScene message={<>{error.message}<br />마을로 돌아가서 다시 찾아볼까요?</>} />;
   }
-  const msg = error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요";
   return (
-    <div role="alert" className="mx-5 my-8 grid place-items-center gap-1 rounded-2xl border border-[#e3dccb] bg-[#fffdf8] p-6 text-center lg:mx-0">
-      <Agent pose="arms" size={72} />
-      <p className="mt-2 font-[family-name:var(--font-display)] text-lg">앗, 불러오지 못했어요</p>
-      <p className="text-sm text-ink-soft break-all">{msg}</p>
+    <div role="alert" className="flex w-full flex-col items-center px-5 py-14 text-center">
+      <Agent pose="sad" size={130} alt="" />
+      <p className="mt-5 font-[family-name:var(--font-display)] text-[22px] font-bold text-[#3b3226] sm:text-[24px]">앗, 불러오지 못했어요</p>
+      <p className="mt-2 text-[15px] leading-relaxed text-ink-soft break-keep">{errorMessage(error)}</p>
+      <button type="button" className="candy candy-wood mt-6" onClick={() => (onRetry ? onRetry() : window.location.reload())}>다시 시도하기</button>
     </div>
   );
 }

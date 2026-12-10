@@ -348,56 +348,68 @@ select:not(.cozy-field):not([multiple]) {
 .guestbook-sign-body { transform-origin: 0 12px; transition: transform 180ms ease; }
 .guestbook-sign:hover .guestbook-sign-body,
 .guestbook-sign:focus-visible .guestbook-sign-body { transform: translateY(-4px) rotate(-2deg); }
+/* 방명록: 다른 카드처럼 크림색 카드. 위는 제목, 아래는 연한 베이지 게시판에 포스트잇이 도토리 핀으로 붙는다 */
 .guestbook-dialog {
   position: fixed; inset: 0; margin: auto; padding: 0;
   width: min(960px, calc(100vw - 28px)); max-height: min(88dvh, 900px);
-  border: 12px solid #a87a4c; border-radius: 22px;
-  background: #d6b07c; color: #725748; overflow: auto;
-  font-family: var(--font-body);
-  box-shadow: 0 24px 90px #32251f55, inset 0 0 0 2px #7d5634, inset 0 0 24px #6e4a2e55;
-}
-.guestbook-dialog::backdrop { background: #53644880; backdrop-filter: blur(4px); }
-/* 코르크판: 베이지 바탕에 크고 작은 알갱이 */
-.guestbook-wall {
-  min-height: 400px;
-  background-color: #d6b07c;
+  border: 1px solid #ebe3d2; border-radius: 26px; color: #3b3226; overflow: auto;
+  /* 다른 화면 바탕(.detail-shell)과 같은 베이지에 나이테 무늬 */
+  background-color: #f8f4ec;
   background-image:
-    radial-gradient(#c19866 .8px, transparent 1.4px), radial-gradient(#e4c595 .9px, transparent 1.5px),
-    radial-gradient(#b08857 1.2px, transparent 1.9px), radial-gradient(#cfa673 .7px, transparent 1.3px);
-  background-size: 7px 11px, 13px 9px, 23px 19px, 37px 41px;
-  background-position: 0 0, 4px 5px, 11px 2px, 19px 23px;
+    repeating-radial-gradient(circle at 100% 0%, transparent 0 34px, rgb(201 154 99 / 0.09) 34px 36px),
+    radial-gradient(ellipse 70% 55% at 100% 0%, rgb(243 227 196 / 0.75), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 0% 100%, rgb(204 233 210 / 0.45), transparent 70%);
+  background-size: 640px 640px, 100% 100%, 100% 100%;
+  background-position: top right, 0 0, 0 0;
+  background-repeat: no-repeat;
+  font-family: var(--font-body);
+  box-shadow: 0 1px 0 #fff inset, 0 30px 80px -30px rgb(60 40 20 / .45);
 }
-/* 머리말: 이끼 얹은 나무 판자와 그 아래 파스텔 깃발 줄 */
+.guestbook-dialog::backdrop { background: rgb(60 48 34 / .35); backdrop-filter: blur(4px); }
+.guestbook-wall { display: flex; flex-direction: column; min-height: 400px; }
 .guestbook-heading {
-  position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
-  padding: 24px 28px 46px; background: linear-gradient(180deg, #fbf3e1, #f3e4c6);
-  border-bottom: 3px solid #a87a4c; box-shadow: inset 0 5px 0 #9bbd6c, 0 2px 0 #7d5634;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+  padding: 26px 30px 20px; border-bottom: 1px solid #efe6d4;
 }
-.guestbook-heading::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 31px; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='22'%3E%3Cpath d='M0 3 Q75 12 150 3' fill='none' stroke='%238a6a48' stroke-width='1'/%3E%3Cpath d='M8 4.5h12l-6 13z' fill='%23f4b6c2'/%3E%3Cpath d='M38 7.4h12l-6 13z' fill='%23bfe0c9'/%3E%3Cpath d='M69 8h12l-6 13z' fill='%23fbe3a0'/%3E%3Cpath d='M100 7.4h12l-6 13z' fill='%23cfc3ec'/%3E%3Cpath d='M130 4.5h12l-6 13z' fill='%23f9c9a8'/%3E%3C/svg%3E") repeat-x left top / 210px 31px;
+/* 게시판: 크림색 카드 안에 나무 테두리를 두른 코르크판. 색은 채도를 낮춰 차분하게, 알갱이는 아주 옅게 */
+.guestbook-board { flex: 1; padding: 22px 26px 18px; }
+.guestbook-cork {
+  border-radius: 14px; border: 9px solid #a07650;
+  box-shadow: inset 0 0 0 1px rgb(60 40 20 / .25), inset 0 6px 14px rgb(60 40 20 / .18), 0 1px 0 #fff, 0 10px 24px -16px rgb(60 40 20 / .5);
+  background-color: #cdb08a;
+  background-image:
+    radial-gradient(rgb(150 115 75 / .35) .8px, transparent 1.3px), radial-gradient(rgb(235 215 180 / .45) .8px, transparent 1.4px),
+    radial-gradient(rgb(140 105 65 / .25) 1.2px, transparent 1.8px);
+  background-size: 9px 11px, 13px 9px, 29px 23px; background-position: 0 0, 4px 6px, 11px 3px;
 }
-.guestbook-close { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; font-size: 28px; background: #e9dcc6; color: #745d41; }
-.guestbook-close:hover { background: #dfcdb0; }
-.guestbook-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 28px 22px; padding: 20px 30px 36px; }
-.sticky-note { position: relative; min-width: 0; min-height: 220px; padding: 30px 21px 20px; border-radius: 2px 3px 18px 2px; box-shadow: 2px 7px 9px #5c4c3024, inset 0 1px 0 #ffffff80; }
-.sticky-note::after { content: ""; position: absolute; bottom: 0; right: 0; width: 18px; height: 18px; background: linear-gradient(135deg, #ffffff15 50%, #66513620 51%); border-radius: 0 0 16px 0; pointer-events: none; }
-/* 도토리 압정. 세 장마다 하나는 하트 압정 */
-.sticky-tape { position: absolute; top: -9px; left: calc(50% - 8px); width: 16px; height: 19px; border-radius: 50% 50% 48% 48% / 40% 40% 62% 62%; background: radial-gradient(circle at 35% 70%, #d69a5c, #a86a34 70%); box-shadow: 0 2px 2px #4a321c40; }
-.sticky-tape::before { content: ""; position: absolute; left: -2px; right: -2px; top: -1px; height: 9px; border-radius: 9px 9px 4px 4px; background: repeating-linear-gradient(45deg, #6e4a2c 0 2px, #84603b 2px 4px); }
-.sticky-tape::after { content: ""; position: absolute; left: 7px; top: -4px; width: 2px; height: 4px; border-radius: 1px; background: #57391f; }
-.guestbook-notes > :nth-child(3n + 2) .sticky-tape { top: -8px; width: 18px; height: 16px; border-radius: 0; background: none; box-shadow: none; }
-.guestbook-notes > :nth-child(3n + 2) .sticky-tape::before { left: 0; top: 0; right: auto; width: 18px; height: 16px; border-radius: 0; background: #e26a78; clip-path: path("M9 16 C-1 9 0 1 5 1 C7 1 8.5 2.5 9 4 C9.5 2.5 11 1 13 1 C18 1 19 9 9 16 Z"); }
-.guestbook-notes > :nth-child(3n + 2) .sticky-tape::after { display: none; }
-.sticky-message { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.9; min-height: 110px; }
-.sticky-compose { background: #fff0b5; grid-column: span 2; rotate: -.5deg; }
-.sticky-compose textarea { display: block; resize: vertical; width: 100%; min-height: 150px; margin: 12px 0; padding: 8px 0; border: 0; border-radius: 0; line-height: 28px; background: repeating-linear-gradient(transparent 0 27px, #ac966b33 27px 28px); color: #594a37; }
-.sticky-compose textarea::placeholder { color: #9d895e; }
-.sticky-empty { background: #fff6d5; text-align: center; color: #9b835a; border: 1px dashed #c5af7e; cursor: pointer; }
+/* 방명록 메모: 채도를 낮춘 종이가 코르크판에 압정으로 꽂혀 있다. 아주 살짝만 기울인다 */
+.guestbook-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 26px 22px; padding: 30px 28px 32px; }
+.sticky-note {
+  position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 190px; padding: 28px 22px 16px;
+  border-radius: 3px; box-shadow: 0 1px 1px rgb(60 40 20 / .12), 0 12px 20px -14px rgb(60 40 20 / .55);
+}
+/* 압정: 도토리. 세 장마다 하나는 장밋빛 하트 */
+.sticky-tape { position: absolute; top: -8px; left: calc(50% - 7px); width: 14px; height: 17px; border-radius: 50% 50% 48% 48% / 40% 40% 62% 62%; background: radial-gradient(circle at 35% 70%, #c99466, #946238 70%); box-shadow: 0 2px 2px rgb(60 40 20 / .3); }
+.sticky-tape::before { content: ""; position: absolute; left: -2px; right: -2px; top: -1px; height: 8px; border-radius: 8px 8px 4px 4px; background: repeating-linear-gradient(45deg, #6b4a30 0 2px, #7f5d3d 2px 4px); }
+.sticky-tape::after { content: ""; position: absolute; left: 6px; top: -4px; width: 2px; height: 4px; border-radius: 1px; background: #57391f; }
+.guestbook-notes > :nth-child(3n) .sticky-tape { top: -7px; width: 16px; height: 14px; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 1.5px 1px rgb(60 40 20 / .3)); }
+.guestbook-notes > :nth-child(3n) .sticky-tape::before { left: 0; top: 0; right: auto; width: 16px; height: 14px; border-radius: 0; background: #c47a82; clip-path: path("M8 14 C-1 8 0 1 4.5 1 C6.2 1 7.5 2.2 8 3.5 C8.5 2.2 9.8 1 11.5 1 C16 1 17 8 8 14 Z"); }
+.guestbook-notes > :nth-child(3n) .sticky-tape::after { display: none; }
+.sticky-message { flex: 1; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; font-size: 15px; line-height: 1.85; color: #3b3226; min-height: 96px; }
+.sticky-note footer { color: #8a7a64; }
+.sticky-note footer strong { color: #5d4a38; font-weight: 600; letter-spacing: .01em; }
+.sticky-compose { background: #fbf6ea; grid-column: span 2; rotate: -.3deg; }
+.sticky-compose textarea { display: block; resize: vertical; width: 100%; min-height: 150px; margin: 12px 0; padding: 8px 0; border: 0; border-radius: 0; line-height: 28px; background: repeating-linear-gradient(transparent 0 27px, rgb(140 110 70 / .16) 27px 28px); color: #3b3226; outline: none; }
+.sticky-compose textarea::placeholder { color: #b3a48c; }
+/* 새 메모 붙이기 칸: 늘 맨 앞 (따로 '포스트잇 남기기' 버튼을 두지 않는다) */
+.sticky-empty { align-items: center; justify-content: center; background: rgb(255 253 248 / .82); text-align: center; color: #8a7a64; border: 1px dashed #b5946a; cursor: pointer; transition: background 150ms ease, border-color 150ms ease; }
+.sticky-empty:hover { background: #fffdf8; border-color: #8a6a4f; }
+.sticky-empty:focus-visible { outline: 2px solid #b5855a; outline-offset: 3px; }
+.sticky-plus { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #c9a26f; color: #9a6a40; font-size: 22px; font-weight: 300; line-height: 1; }
 @media (max-width: 760px) { .guestbook-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) {
-  .guestbook-dialog { border-width: 8px; border-radius: 18px; }
-  .guestbook-heading { padding: 20px 16px 38px; gap: 8px; }
+  .guestbook-dialog { border-radius: 20px; }
+  .guestbook-heading { padding: 20px 18px 16px; gap: 8px; }
   .guestbook-heading h2 { font-size: 20px; }
   .guestbook-notes { grid-template-columns: 1fr; padding: 18px 22px 28px; }
   .sticky-compose { grid-column: auto; }

@@ -139,8 +139,9 @@ def test_update_and_delete(client: TestClient, session: Session, w: dict) -> Non
 
 def test_validation(client: TestClient, w: dict) -> None:
     hd = h(w["admin"])
-    assert client.post(URL, json={"title": "가"}, headers=hd).status_code == 422
-    assert client.post(URL, json={"title": "  가  "}, headers=hd).status_code == 422
+    # 글자수 제한은 없다. 한 글자도 되고, 빈칸만 있으면 안 된다
+    assert client.post(URL, json={"title": "   "}, headers=hd).status_code == 422
+    assert client.post(URL, json={"title": "  가  "}, headers=hd).json()["title"] == "가"
     client.post(URL, json={"title": "고객 경험"}, headers=hd)
     assert client.post(URL, json={"title": "고객 경험"}, headers=hd).status_code == 409
 

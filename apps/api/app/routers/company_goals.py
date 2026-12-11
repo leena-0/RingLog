@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/admin/company-goals", tags=["admin"])
 DB = Annotated[Session, Depends(get_db)]
 
 DUPLICATE = "이번 분기에 같은 이름의 상위 목표가 있어요"
-SHORT = "상위 목표 이름을 두 글자 이상 적어 주세요"
+SHORT = "상위 목표 이름을 적어 주세요"
 IN_USE = "이 상위 목표를 고른 목표가 있어 지울 수 없어요. 이름을 고쳐 주세요"
 
 
@@ -36,12 +36,12 @@ class AdminCompanyGoalOut(CompanyGoalOut):
 
 
 class CompanyGoalIn(BaseModel):
-    title: str = Field(min_length=2)  # 글자수 상한 없음
+    title: str = Field(min_length=1)  # 글자수 제한 없음 (빈칸만 아니면 된다)
     kpi: str | None = Field(default=None, max_length=500)  # KPI·측정 기준 설명. 없으면 정성 목표
 
 
 class CompanyGoalPatch(BaseModel):
-    title: str | None = Field(default=None, min_length=2)
+    title: str | None = Field(default=None, min_length=1)
     kpi: str | None = Field(default=None, max_length=500)
 
 
@@ -83,7 +83,7 @@ def create_company_goal(body: CompanyGoalIn, db: DB, admin: AdminUser) -> AdminC
     """이번 분기 상위 목표를 추가한다. 분기가 없는 새 회사면 달력 분기를 먼저 만든다."""
     q = _quarter(db, admin)
     title = _clean(body.title)
-    if title is None or len(title) < 2:
+    if title is None:
         raise HTTPException(status_code=422, detail=SHORT)
     same = select(CompanyGoal.id).where(
         CompanyGoal.quarter_id == q.id, func.lower(CompanyGoal.title) == title.lower()
@@ -104,7 +104,7 @@ def update_company_goal(
     c = _mine(db, admin, company_goal_id)
     if body.title is not None:
         title = _clean(body.title)
-        if title is None or len(title) < 2:
+        if title is None:
             raise HTTPException(status_code=422, detail=SHORT)
         same = select(CompanyGoal.id).where(
             CompanyGoal.quarter_id == c.quarter_id,

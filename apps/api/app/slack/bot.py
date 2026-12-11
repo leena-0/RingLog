@@ -10,6 +10,7 @@ uv run python -m app.slack backfill   # 채널 과거 메시지 가져오기 (�
 """
 
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -195,6 +196,12 @@ def create_app(
         publish_home(
             event["user"], client, profile_fetcher(client), session_factory, company_id=company_id
         )
+
+    @app.action(re.compile(".*"))
+    def on_link_button(ack) -> None:
+        """앱 홈의 'Ringtopia로 가기'·목표 버튼은 링크라 할 일은 없지만, Slack은 누를 때마다
+        이 주소로 알려 주고 답(ack)을 기다린다. 답이 없으면 버튼 옆에 경고 아이콘이 뜬다."""
+        ack()
 
     return app
 

@@ -100,7 +100,7 @@ function myCompanyGoal(store: MockStore, id: number): CompanyGoal {
 
 function checkCompanyGoal(store: MockStore, title: string, selfId?: number): string {
   const t = title.split(/\s+/).filter(Boolean).join(" ");
-  if (t.length < 2) throw new ApiError(422, "상위 목표 이름을 두 글자 이상 적어 주세요");
+  if (!t) throw new ApiError(422, "상위 목표 이름을 적어 주세요");
   const q = currentQuarter(store).id;
   if (store.companyGoals.some((c) => c.quarterId === q && c.id !== selfId && c.title.toLowerCase() === t.toLowerCase()))
     throw new ApiError(409, "이번 분기에 같은 이름의 상위 목표가 있어요");

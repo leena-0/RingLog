@@ -106,7 +106,7 @@ function NewGoal() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (value.title.trim().length < 2) return;
+    if (!value.title.trim()) return;
     create.mutate(clean(value), { onSuccess: () => setValue({ title: "", kpi: null }) });
   };
 
@@ -116,7 +116,7 @@ function NewGoal() {
       <p className="mb-2 text-[13px] font-bold text-[var(--color-leaf-ink)]">＋ 상위 목표 추가</p>
       <div className="grid gap-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] md:items-end">
         <GoalFields value={value} onChange={setValue} />
-        <button type="submit" className="candy candy-mint" disabled={value.title.trim().length < 2 || create.isPending}>
+        <button type="submit" className="candy candy-mint" disabled={!value.title.trim() || create.isPending}>
           {create.isPending ? "추가하는 중" : "추가하기"}
         </button>
       </div>
@@ -164,7 +164,7 @@ function GoalRow({ goal }: { goal: AdminCompanyGoal }) {
             >
               취소
             </button>
-            <button type="submit" className="candy candy-mint flex-1" disabled={value.title.trim().length < 2 || update.isPending}>
+            <button type="submit" className="candy candy-mint flex-1" disabled={!value.title.trim() || update.isPending}>
               {update.isPending ? "저장하는 중" : "저장"}
             </button>
           </div>

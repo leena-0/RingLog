@@ -1,9 +1,11 @@
 """Ringtopia Slack 앱 홈에 사용자별 마을과 목표 진행 상황, 업무일지 양식을 보여준다."""
 
 import logging
+import time
 from collections.abc import Callable
 from urllib.parse import urljoin
 
+import httpx
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from sqlalchemy import select
@@ -186,6 +188,33 @@ def without_images(view: dict) -> dict:
     return {**view, "blocks": [b for b in view["blocks"] if b["type"] != "image"]}
 
 
+# 마을 그림을 미리 그려 둘 때 기다리는 최대 시간(초). 처음 그리는 데 몇 초 걸린다.
+WARM_TIMEOUT = 25.0
+
+
+def warm_images(view: dict) -> None:
+    """게시하기 전에 마을 그림 주소를 먼저 한 번 불러 웹이 그림을 그려 캐시해 두게 한다.
+
+    views.publish 때 Slack이 그림을 바로 가져가는데, 처음 그리는 데 몇 초 걸리면
+    Slack이 기다리지 않고 뷰 전체를 거절해서 그림 없는 홈이 게시됐다.
+    미리 그려 두면 Slack은 캐시된 그림을 바로 받는다.
+    """
+    for block in view["blocks"]:
+        url = block.get("image_url") if block.get("type") == "image" else None
+        if not url:
+            continue
+        started = time.monotonic()
+        try:
+            res = httpx.get(url, timeout=WARM_TIMEOUT, follow_redirects=True)
+            logger.info(
+                "마을 그림 미리 그림 status=%s %.1fs", res.status_code, time.monotonic() - started
+            )
+        except httpx.HTTPError:
+            logger.warning(
+                "마을 그림을 미리 그리지 못함 %.1fs", time.monotonic() - started, exc_info=True
+            )
+
+
 def publish_home(
     slack_user_id: str,
     client: WebClient,
@@ -198,6 +227,7 @@ def publish_home(
         user = get_or_create_user(session, slack_user_id, fetch_profile, company_id)
         session.commit()
         view = home_view(session, user.id, user.name)
+    warm_images(view)
     try:
         client.views_publish(user_id=slack_user_id, view=view)
     except SlackApiError:

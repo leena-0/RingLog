@@ -41,6 +41,11 @@ settings:
       - app_home_opened
       - message.channels
       - message.groups
+  interactivity:
+    # 앱 홈 버튼(Ringtopia로 가기, 목표 열기)을 누르면 Slack이 이 주소로 알린다. 꺼져 있으면 버튼 옆에
+    # '대화식 응답으로 처리하도록 구성되지 않았습니다' 경고가 뜬다. 이벤트와 같은 주소를 쓴다.
+    is_enabled: true
+    request_url: https://api.example.com/slack/events
   socket_mode_enabled: false
   org_deploy_enabled: false
   token_rotation_enabled: false

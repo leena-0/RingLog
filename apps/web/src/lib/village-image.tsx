@@ -41,17 +41,22 @@ export async function renderVillageImage({ village, profile }: VillageSnapshot):
   const scene = /<svg[\s\S]*<\/svg>/.exec(markup)?.[0];
   if (!scene) throw new Error("마을 그림을 그리지 못했어요");
   // 구름은 장면 맨 위 구석에 있어서, 남겨 두면 빈 하늘을 잘라 낼 수 없다. 배경에 따로 그린다
-  const svg = scene.replace(/<g[^>]*class="painted-clouds"[^>]*>[\s\S]*?<\/g>/, "");
+  // 우체통·방명록·정원 이름표도 Slack 그림에서는 작아서 읽히지 않으니 뺀다
+  const svg = scene
+    .replace(/<g[^>]*class="painted-clouds"[^>]*>[\s\S]*?<\/g>/, "")
+    .replace(/<text[^>]*>(?:정원|우체통|방명록)<\/text>/g, "");
   const viewBox = /viewBox="([^"]+)"/.exec(svg)![1].split(" ").map(Number);
-  const [, y, width, height] = viewBox; // 장면 가운데는 x=600
+  const [vx, y, width, height] = viewBox; // 장면 가운데는 x=600
   const sky = landOf(profile.landId).sky;
 
   // 1) 하늘 없이(투명) 마을만 그리고, 그림이 있는 부분만 남긴다
   const inlined = await inlineArt(svg);
+  // 장면 <svg>는 이 바깥 그림 안에 x=0부터 놓인다. 장면 좌표(가운데 600)를 바깥 좌표로 옮기려면 viewBox 시작점만큼 뺀다
+  // (전에는 600에 그려서 이름 현판이 섬 가운데보다 왼쪽에 있었다)
   const doc = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${viewBox.join(" ")}" width="${width}" height="${height}">
 <defs>${inlined.defs}</defs>
 ${inlined.svg}
-${nameplate(profile.villageName, 600, nameplateY(svg) ?? y + height - 46)}
+${nameplate(profile.villageName, 600 - vx, (nameplateY(svg) ?? y + height - 46) - y)}
 </svg>`;
   const content = await sharp(Buffer.from(doc)).png().trim().resize({ height: CONTENT_HEIGHT }).toBuffer({ resolveWithObject: true });
 
@@ -67,7 +72,20 @@ ${nameplate(profile.villageName, 600, nameplateY(svg) ?? y + height - 46)}
 
 /** 웹 마을 배경(bg-sky-<땅>.webp)을 가로형으로 자른 것. 그림이 없으면 같은 땅의 하늘색과 구름 */
 const SKY_ART = ["forest", "blossom", "snow", "autumn"];
+const backdropCache = new Map<string, Promise<Buffer>>();
 async function backdrop(landId: string | null, w: number, h: number, sky: readonly string[]): Promise<Buffer> {
+  // 같은 땅·크기의 배경은 한 번만 자른다 (큰 풍경 그림을 매번 줄이면 그림마다 1초 가까이 더 걸린다)
+  const key = `${landOf(landId).id}:${w}x${h}`;
+  let cached = backdropCache.get(key);
+  if (!cached) {
+    cached = makeBackdrop(landId, w, h, sky);
+    backdropCache.set(key, cached);
+    cached.catch(() => backdropCache.delete(key));
+  }
+  return cached;
+}
+
+async function makeBackdrop(landId: string | null, w: number, h: number, sky: readonly string[]): Promise<Buffer> {
   const land = landOf(landId).id;
   try {
     const file = path.join(process.cwd(), "public", ART, `bg-sky-${SKY_ART.includes(land) ? land : "forest"}.webp`);

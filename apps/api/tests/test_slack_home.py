@@ -1,6 +1,8 @@
 from datetime import date, datetime
 from urllib.parse import parse_qs, urlparse
 
+import httpx
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -16,6 +18,25 @@ class FakeClient:
 
     def views_publish(self, **kwargs) -> None:
         self.published.append(kwargs)
+
+
+@pytest.fixture(autouse=True)
+def no_warm(monkeypatch) -> list[str]:
+    """테스트에서는 마을 그림을 미리 그리러 웹에 실제로 요청하지 않는다. 부른 주소만 모은다."""
+    called: list[str] = []
+
+    def fake_get(url: str, **kw) -> httpx.Response:
+        called.append(url)
+        return httpx.Response(200)
+
+    monkeypatch.setattr(home.httpx, "get", fake_get)
+    return called
+
+
+def test_warm_images_fetches_village_picture_first(no_warm: list[str]) -> None:
+    view = {"blocks": [{"type": "header"}, {"type": "image", "image_url": "https://web/x.jpg"}]}
+    home.warm_images(view)
+    assert no_warm == ["https://web/x.jpg"]
 
 
 def texts(view: dict) -> list[str]:

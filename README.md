@@ -116,7 +116,7 @@ Slack 일지 채널에 평소처럼 쓰면 링링이가 업무일지에서 **실
 
 <div align="center">
 
-<img src="https://github.com/user-attachments/assets/c8e1a8b3-9673-4b85-b474-f6378c543ac6" alt="Ringtopia 예시 마을: 완공된 건물, 공사 중인 건물과 크레인, 우체통, 방명록, 정원, 나이테가 있는 섬" width="820" />
+<img src="https://github.com/user-attachments/assets/c8e1a8b3-9673-4b85-b474-f6378c543ac6" alt="Ringtopia 예시 마을: 완공된 건물, 공사 중인 건물과 크레인, 우체통, 방명록, 정원, 나이테가 있는 섬" width="640" />
 
 </div>
 

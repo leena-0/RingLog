@@ -172,15 +172,44 @@ Slack 일지 채널에 평소처럼 쓰면 링링이가 업무일지에서 **실
 ## 🏗️ 아키텍처
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {
+  "fontFamily": "Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif",
+  "primaryColor": "#fff8ef", "primaryBorderColor": "#9a6a40", "primaryTextColor": "#4a3651",
+  "lineColor": "#9a6a40", "edgeLabelBackground": "#fff8ef",
+  "clusterBkg": "#fffdf8", "clusterBorder": "#edcf9f"
+}}}%%
 flowchart LR
-    S[Slack<br/>업무일지 채널] -->|이벤트| B[Slack 봇<br/>Bolt]
-    B --> API[FastAPI]
-    W[웹 · Next.js] <-->|REST| API
-    API <--> DB[(SQLite)]
-    API <--> L[Ollama<br/>gemma3:4b · bge-m3]
-    SC[리포트 스케줄러] --> DB
-    SC -->|PDF · DM| S
-    API -->|앱 홈 마을 그림| S
+    subgraph SL["💬 Slack"]
+        CH["업무일지 채널"]
+        HOME["앱 홈 · DM"]
+    end
+
+    subgraph SV["🏝️ Ringtopia"]
+        BOT["Slack 봇<br/>Bolt"]
+        API["FastAPI"]
+        WEB["웹<br/>Next.js"]
+        SC["리포트 스케줄러"]
+        DB[("SQLite")]
+    end
+
+    subgraph AI["🌱 링링이"]
+        LLM["Ollama<br/>gemma3:4b · bge-m3"]
+    end
+
+    CH -->|일지 이벤트| BOT --> API
+    WEB <-->|REST| API
+    API <--> DB
+    API <-->|연결 · 해결 노트 · 리포트 문장| LLM
+    SC --> DB
+    SC -->|평가 근거 PDF| HOME
+    API -->|마을 그림| HOME
+
+    classDef slack fill:#fff6d6,stroke:#e2ad37,color:#4a3651
+    classDef ai fill:#eef3e6,stroke:#6f8f5e,color:#4e6644
+    classDef store fill:#edcf9f,stroke:#9a6a40,color:#4a3651
+    class CH,HOME slack
+    class LLM ai
+    class DB store
 ```
 
 | 영역 | 사용한 것 |
@@ -213,6 +242,12 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --port 8000
 ```
 LLM을 쓰려면 `ollama pull gemma3:4b && ollama pull bge-m3`을 먼저 해 주세요. 프론트 `.env.local`을 `NEXT_PUBLIC_API_MODE=live`로 바꾸면 API에 붙어요. 자세한 내용은 [apps/web/README.md](apps/web/README.md)에 있어요.
+
+### 테스트
+```bash
+cd apps/api && uv run pytest
+cd apps/web && npm run lint
+```
 
 ---
 

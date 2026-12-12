@@ -286,10 +286,10 @@ Ringtopia/
 <table>
   <tr>
     <td align="center" width="160">
-      <a href="[https://github.com/아이디1](https://github.com/leena-0)"><img src="[https://github.com/아이디1.png](https://github.com/leena-0.png)" width="88" /><br /><b>이나영</b></a>
+      <a href="https://github.com/leena-0"><img src="https://github.com/leena-0.png" width="88" /><br /><b>이나영</b></a>
     </td>
     <td align="center" width="160">
-      <a href="[https://github.com/아이디2](https://github.com/lynnnnii)"><img src="[https://github.com/아이디2.png](https://github.com/lynnnnii.png)" width="88" /><br /><b>이예린</b></a>
+      <a href="https://github.com/lynnnnii"><img src="https://github.com/lynnnnii.png" width="88" /><br /><b>이예린</b></a>
     </td>
   </tr>
 </table>

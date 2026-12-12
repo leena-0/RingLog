@@ -191,7 +191,6 @@ flowchart LR
 | AI | Ollama `gemma3:4b` (목표 연결, 해결 노트 대화, 리포트 문장), `bge-m3` (해결 경험 검색), Langfuse (추적·비교) |
 | 리포트 | WeasyPrint (평가 근거 PDF) |
 | 배포 | Docker Compose, Caddy, GitHub Actions (main 푸시 시 자동 배포) |
-
 ---
 
 ## 🚀 로컬에서 실행하기
